@@ -1,3 +1,4 @@
+import { bindSceneObjectList } from './scene-object-list.js';
 import { CAPACITY_MESSAGE, MAX_ENTITIES } from './graphics/entity-capacity.js';
 import { bindLocalInput } from './edit-gestures.js';
 import { bindGeometryControls } from './geometry-controls.js';
@@ -12,7 +13,10 @@ export function createControlsPanel(root, sceneControls, { getLock, isLocked, on
   const materialControls = bindMaterialControls(root, sceneControls, signal, syncSelectedEntity);
   const cameraControls = bindCameraControls(root, sceneControls, signal);
   const trajectoryControls = bindTrajectoryControls(root.querySelector('[data-trajectory-controls]'), sceneControls, signal);
-  const sceneObjectList = root.querySelector('#scene-object-list');
+  const objects = bindSceneObjectList(root.querySelector('#scene-object-list'), {
+    onSelect: sceneControls.selectEntity,
+    focusFallback: () => root.querySelector('#scene-objects-title').focus(),
+  }, signal);
   const duplicateObjectButton = root.querySelector('[data-duplicate-object]');
   const deleteObjectButton = root.querySelector('[data-delete-object]');
   const copyPropertiesButton = root.querySelector('[data-copy-properties]');
@@ -54,10 +58,7 @@ export function createControlsPanel(root, sceneControls, { getLock, isLocked, on
   }
 
   function updateObjectListSelection() {
-    const selectedId = sceneControls.getSelectedEntity()?.id;
-    sceneObjectList.querySelectorAll('[data-entity-id]').forEach((button) => {
-      button.setAttribute('aria-pressed', String(button.dataset.entityId === selectedId));
-    });
+    objects.select(sceneControls.getSelectedEntity()?.id);
   }
 
   function syncSelectedEntity() {
@@ -138,7 +139,8 @@ export function createControlsPanel(root, sceneControls, { getLock, isLocked, on
   function renderEntityList() {
     const count = sceneControls.count();
     const full = atCapacity();
-    entityCapacity.textContent = `${count}/${MAX_ENTITIES} objetos`;
+    const capacity = `${count}/${MAX_ENTITIES} objetos`;
+    if (entityCapacity.textContent !== capacity) entityCapacity.textContent = capacity;
     entityCapacityMessage.textContent = count > MAX_ENTITIES
       ? `A cena existente tem ${count} objetos. Os dados foram preservados. Reduza para menos de ${MAX_ENTITIES} para adicionar outro objeto.`
       : CAPACITY_MESSAGE;
@@ -146,38 +148,13 @@ export function createControlsPanel(root, sceneControls, { getLock, isLocked, on
     addObjectButton.disabled = full;
     const selected = sceneControls.getSelectedEntity();
     duplicateObjectButton.disabled = full || !selected || isLocked(selected.id);
-    const items = sceneControls.getEntities().map((entity) => {
-      const item = root.ownerDocument.createElement('div');
-      item.className = 'scene-object-item';
-      item.setAttribute('role', 'listitem');
-
-      const button = root.ownerDocument.createElement('button');
-      button.className = 'scene-object-option';
-      button.type = 'button';
-      button.dataset.entityId = entity.id;
-      const lock = getLock(entity.id);
-      button.textContent = lock
-        ? `${entity.name} · ${lock.participantName}`
-        : entity.lastEditor
-          ? `${entity.name} · ${entity.lastEditor}`
-          : entity.name;
-      button.title = lock
-        ? `Editando: ${lock.participantName}`
-        : entity.lastEditor
-          ? `Última edição: ${entity.lastEditor}`
-          : entity.name;
-      button.setAttribute('aria-pressed', 'false');
-      item.append(button);
-      return item;
-    });
-    sceneObjectList.replaceChildren(...items);
-    updateObjectListSelection();
+    objects.render(sceneControls.getEntities(), getLock, selected?.id);
   }
 
-  sceneObjectList.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-entity-id]');
-    if (button) sceneControls.selectEntity(button.dataset.entityId);
-  }, { signal });
+  function focusAfterDelete(id) {
+    if (!deleteObjectButton.disabled && sceneControls.getSelectedEntity()?.id === id) deleteObjectButton.focus();
+    else objects.focus(id);
+  }
 
   transformModeButtons.forEach((button) => {
     button.addEventListener('click', () => {
@@ -330,6 +307,7 @@ export function createControlsPanel(root, sceneControls, { getLock, isLocked, on
 
   return {
     reportObjectAction,
+    focusAfterDelete,
     syncSelectedEntity,
     renderEntityList,
     cancelLocalInputs,

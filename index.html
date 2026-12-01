@@ -19,11 +19,12 @@
         </a>
         <div class="topbar-actions">
           <span id="collaboration-status" class="collaboration-status" data-state="disconnected" role="status">
-            Colaboração desconectada · modo local
+            Modo local · desconectado
           </span>
-          <button id="collaboration-open" class="collaboration-open" type="button">
-            Conectar
+          <button id="collaboration-open" class="collaboration-open" type="button" aria-haspopup="dialog">
+            Entrar na sala
           </button>
+          <button class="collaboration-open" type="button" data-leave-room hidden>Voltar ao modo local</button>
           <span class="technology-badge">Three.js <span aria-hidden="true">·</span> WebGL</span>
         </div>
       </header>
@@ -32,13 +33,24 @@
         <form id="collaboration-form" method="dialog">
           <p class="eyebrow">LABORATÓRIO COMPARTILHADO</p>
           <h2 id="collaboration-title">Entrar na colaboração</h2>
-          <p>Escolha um nome de exibição para participar da sala compartilhada.</p>
+          <p>Escolha um nome de exibição para participar. Ao ingressar em uma sala existente, a cena compartilhada será carregada. Seus modelos particulares ficam reservados até você voltar ao modo local.</p>
           <label for="collaboration-name">Nome de exibição</label>
           <input id="collaboration-name" name="displayName" maxlength="32" required autocomplete="nickname" />
           <p id="collaboration-message" class="collaboration-message" role="status" aria-live="polite"></p>
           <div class="collaboration-dialog-actions">
             <button class="object-action" type="button" data-collaboration-local>Continuar no modo local</button>
             <button class="collaboration-submit" type="submit">Conectar</button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog id="delete-entity-dialog" class="collaboration-dialog" aria-labelledby="delete-entity-title" aria-describedby="delete-entity-description">
+        <form method="dialog">
+          <h2 id="delete-entity-title">Excluir objeto compartilhado?</h2>
+          <p id="delete-entity-description">O objeto <strong data-delete-entity-name></strong> será excluído para todos os participantes. A ação não poderá ser desfeita.</p>
+          <div class="collaboration-dialog-actions">
+            <button class="object-action" type="button" data-delete-entity-cancel autofocus>Cancelar</button>
+            <button class="object-action object-action--danger" type="submit">Excluir objeto</button>
           </div>
         </form>
       </dialog>
@@ -88,17 +100,16 @@
           </div>
 
           <section class="scene-objects-controls" aria-labelledby="scene-objects-title">
-            <h3 id="scene-objects-title" class="control-section-title">Objetos da cena</h3>
+            <h3 id="scene-objects-title" tabindex="-1" class="control-section-title">Objetos da cena</h3>
             <div class="add-object-options" role="group" aria-label="Adicionar objeto à cena">
               <select id="add-object-shape" class="geometry-select" aria-label="Forma do novo objeto"></select>
               <button class="add-object-option" type="button" data-add-object>Adicionar</button>
             </div>
-            <div
+            <ul
               id="scene-object-list"
               class="scene-object-list"
-              role="list"
               aria-label="Objetos presentes na cena"
-            ></div>
+            ></ul>
             <div class="object-management-actions">
               <button class="object-action" type="button" data-duplicate-object disabled>
                 Duplicar objeto

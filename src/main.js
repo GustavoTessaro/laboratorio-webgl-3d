@@ -1,3 +1,5 @@
+import { bindLocalModeExit } from './local-mode-exit.js';
+import { bindDeleteConfirmation } from './delete-confirmation.js';
 import { classifyRoomFailure } from './room-operation-result.js';
 import { MAX_ENTITIES, requireEntityCapacity } from './graphics/entity-capacity.js';
 import './style.css';
@@ -31,6 +33,7 @@ const collaborationSubmitButton = collaborationForm.querySelector('[type="submit
 const collaborationNameInput = document.querySelector('#collaboration-name');
 const collaborationMessage = document.querySelector('#collaboration-message');
 const participantList = document.querySelector('#participant-list');
+const leaveRoomButton = document.querySelector('[data-leave-room]');
 const useLocalButton = document.querySelector('[data-collaboration-local]');
 
 function sameEntityState(first, second) {
@@ -57,6 +60,7 @@ try {
   const participants = new Map();
   const editLocks = new Map();
   const pendingOperations = [];
+  const scheduledOperations = new Set();
   const provisionalCreations = new Map();
   sceneControls.setReservedCapacity(() => {
     if (!lightingSession.shared && !connectionAttemptInProgress) return 0;
@@ -76,6 +80,8 @@ try {
   let collaborationClient = null;
   let collaborationConnected = false;
   let operationQueue = Promise.resolve();
+  let roomEpoch = 0;
+  let roomRequested = false;
   let displayName = '';
   let connectionAttemptInProgress = false;
   let connectionAttemptId = 0;
@@ -83,18 +89,44 @@ try {
 
   const panel = createControlsPanel(document.querySelector('.controls-panel'), sceneControls, {
     getLock: (id) => editLocks.get(id),
-    isLocked(id) {
-      const lock = editLocks.get(id);
-      return Boolean(lock && lock.participantId !== collaborationClient?.connection.connectionId);
-    },
+    isLocked: isLockedByAnother,
     onDelete(id) {
-      if (collaborationConnected) enqueueOperation({ kind: 'delete', id });
-      else sceneControls.removeEntity(id);
+      if (!roomRequested) {
+        sceneControls.removeEntity(id);
+        return;
+      }
+      if (!collaborationConnected) {
+        panel.reportObjectAction('Reconecte à sala ou volte ao modo local para excluir o objeto.');
+        return;
+      }
+      if ([...scheduledOperations, ...pendingOperations].some((item) => item.kind === 'delete' && item.id === id)) return;
+      deleteConfirmation.open(sceneControls.getEntity(id));
     },
   });
+  const deleteConfirmation = bindDeleteConfirmation(document.querySelector('#delete-entity-dialog'), {
+    validate(id) {
+      if (!collaborationConnected) return 'A conexão com a sala foi interrompida.';
+      if (!serverEntities.has(id)) return 'O objeto não está confirmado na sala.';
+      if (sceneControls.getSelectedEntity()?.id !== id) return 'A seleção mudou. Solicite a exclusão novamente.';
+      if (isLockedByAnother(id)) return 'O objeto está bloqueado por outro participante.';
+      return null;
+    },
+    deleteEntity: (id) => enqueueOperation({ kind: 'delete', id, confirmedByUser: true }),
+    report: panel.reportObjectAction,
+    restoreFocus(id) {
+      if (roomRequested) panel.focusAfterDelete(id);
+    },
+  }, signal);
+
+  function isLockedByAnother(id) {
+    const lock = editLocks.get(id);
+    return Boolean(lock && lock.participantId !== collaborationClient?.connection.connectionId);
+  }
+
   const { syncSelectedEntity, cancelLocalInputs } = panel;
   function renderEntityList() {
     panel.renderEntityList();
+    deleteConfirmation.checkExists((id) => Boolean(sceneControls.getEntity(id)));
     modelControls.sync(sceneControls.getSelectedEntity());
   }
   const lightingSession = createLightingSession({
@@ -193,7 +225,9 @@ try {
     if (unresolvedEnvironment && unresolvedEnvironment !== command) {
       throw new Error('Confirme primeiro a tentativa anterior usando o mesmo ambiente e modo.');
     }
+    const epoch = roomEpoch;
     await operationQueue;
+    if (epoch !== roomEpoch) throw new Error('A aplicação do ambiente foi encerrada neste navegador.');
     if (pendingOperations.length || activeEdits.size) {
       throw new Error('Conclua a sincronização das edições antes de aplicar um ambiente.');
     }
@@ -203,9 +237,11 @@ try {
     unresolvedEnvironment = command;
     try {
       const ids = await client.applyEnvironment(command);
+      if (epoch !== roomEpoch) throw new Error('A aplicação do ambiente foi encerrada neste navegador.');
       unresolvedEnvironment = null;
       return ids;
     } catch (error) {
+      if (epoch !== roomEpoch) throw error;
       const result = classifyRoomFailure(error, client.connected);
       if (result.terminal) {
         unresolvedEnvironment = null;
@@ -233,14 +269,17 @@ try {
   function setCollaborationStatus(state, text) {
     if (signal.aborted) return;
     collaborationStatus.dataset.state = state;
-    collaborationStatus.textContent = text;
+    const mode = state === 'connected' || lightingSession.shared ? 'Modo colaborativo' : 'Modo local';
+    collaborationStatus.textContent = !roomRequested ? 'Modo local · desconectado' : `${mode} · ${state === 'disconnected' ? 'desconectado da sala' : text}`;
+    localModeExit.setRoomRequested(roomRequested);
+    collaborationOpenButton.hidden = state === 'connected';
     collaborationConnected = state === 'connected';
     const buttonText = {
       connected: 'Conectado',
       connecting: 'Conectando à sala...',
       reconnecting: 'Reconectando à sala...',
       error: 'Tentar novamente',
-      disconnected: 'Conectar',
+      disconnected: 'Entrar na sala',
     }[state] ?? 'Conectar';
     const loading = state === 'connecting' || state === 'reconnecting';
     collaborationOpenButton.textContent = buttonText;
@@ -364,7 +403,7 @@ try {
   }
 
   function deferOperation(operation) {
-    if (!pendingOperations.includes(operation)) pendingOperations.push(operation);
+    if (operation.epoch === roomEpoch && !pendingOperations.includes(operation)) pendingOperations.push(operation);
   }
 
   function finishEdit(operation) {
@@ -378,6 +417,7 @@ try {
 
   async function processEdit(operation) {
     const { entity, final } = operation;
+    const current = () => operation.epoch === roomEpoch && !signal.aborted;
     const client = collaborationClient;
     if (final && editJournal.hasEarlier(operation)) {
       deferOperation(operation);
@@ -386,8 +426,11 @@ try {
     const connectionId = client?.connection.connectionId;
     const sameConnection = () => client?.connected && client.connection.connectionId === connectionId;
     try {
-      const result = await deliverEntityEdit(client, operation, (id) => serverEntities.has(id));
-      if (!final) return;
+      const result = await deliverEntityEdit(client, {
+        ...operation,
+        isCurrent: () => current() && (!operation.isCurrent || operation.isCurrent()),
+      }, (id) => serverEntities.has(id));
+      if (!current() || !final) return;
       if (result.status === 'offline' || (result.status === 'locked' && result.lock.ownerName)) {
         deferOperation(operation);
         if (result.lock) showCollaborationMessage(`Edição aguardando o bloqueio de ${result.lock.ownerName}.`);
@@ -400,7 +443,7 @@ try {
       }
       finishEdit(operation);
     } catch (error) {
-      if (!final || signal.aborted) return;
+      if (!final || !current()) return;
       const result = classifyRoomFailure(error, sameConnection());
       if (result.terminal) {
         finishEdit(operation);
@@ -409,7 +452,7 @@ try {
         retryOperation(operation, result);
       }
     } finally {
-      if (sameConnection() && !activeEdits.has(entity.id) && client.heldLocks.has(entity.id)) {
+      if (current() && sameConnection() && !activeEdits.has(entity.id) && client.heldLocks.has(entity.id)) {
         try { await client.releaseEditLock(entity.id); }
         catch (error) { showCollaborationMessage(`Falha ao liberar o bloqueio: ${error.message}`); }
       }
@@ -438,7 +481,7 @@ try {
 
   async function processOperation(operation) {
     const id = operation.entity?.id ?? operation.id;
-    if (operation.cancelled || operation.confirmed || (operation.isCurrent && !operation.isCurrent())) return;
+    if (operation.epoch !== roomEpoch || operation.cancelled || operation.confirmed || (operation.isCurrent && !operation.isCurrent())) return;
     if (operation.kind !== 'create' && provisionalCreations.has(id) && !serverEntities.has(id)) {
       if (operation.final !== false) deferOperation(operation);
       return;
@@ -458,13 +501,14 @@ try {
       if (operation.kind === 'delete') {
         if (!serverEntities.has(id)) return;
         const lock = await client.acquireEditLock(id);
+        if (operation.epoch !== roomEpoch) return;
         if (!sameConnection()) {
           deferOperation(operation);
           return;
         }
         if (!lock.granted) {
-          if (lock.ownerName) deferOperation(operation);
-          showCollaborationMessage(lock.reason ?? `Objeto bloqueado por ${lock.ownerName}.`);
+          if (lock.ownerName && !operation.confirmedByUser) deferOperation(operation);
+          reportOperationResult({ message: lock.reason ?? `Objeto bloqueado por ${lock.ownerName}.` });
           return;
         }
         try {
@@ -479,11 +523,12 @@ try {
       }
 
       if (!serverEntities.has(id)) await client.createEntity(operation.entity);
+      if (operation.epoch !== roomEpoch) return;
       confirmCreation(id);
       renderEntityList();
       if (pendingOperations.length) void flushPendingOperations();
     } catch (error) {
-      if (signal.aborted || operation.confirmed || operation.cancelled) return;
+      if (signal.aborted || operation.epoch !== roomEpoch || operation.confirmed || operation.cancelled) return;
       const result = classifyRoomFailure(error, sameConnection());
       if (!result.terminal) {
         retryOperation(operation, result);
@@ -504,14 +549,15 @@ try {
     if (operation.entity?.type === PRIVATE_MODEL || sceneControls.getEntity(operation.id)?.privateModel) {
       return Promise.resolve();
     }
+    operation.epoch = roomEpoch;
     if (operation.kind === 'create') provisionalCreations.set(operation.entity.id, operation);
-    if (operation.kind === 'delete' && !lightingSession.shared && !connectionAttemptInProgress) {
+    if (operation.kind === 'delete' && !roomRequested) {
       const creation = provisionalCreations.get(operation.id);
       if (creation) {
         creation.cancelled = true;
         abandonCreation(operation.id);
-        return Promise.resolve();
       }
+      return Promise.resolve();
     }
     if (operation.kind === 'update' && operation.final) {
       if (!operation.before || sameEntityState(operation.before, operation.entity)) return Promise.resolve();
@@ -521,7 +567,9 @@ try {
       if (operation.final !== false) deferOperation(operation);
       return Promise.resolve();
     }
-    operationQueue = operationQueue.then(() => processOperation(operation)).catch(console.error);
+    scheduledOperations.add(operation);
+    operationQueue = operationQueue.then(() => processOperation(operation)).catch(console.error)
+      .finally(() => scheduledOperations.delete(operation));
     return operationQueue;
   }
 
@@ -532,14 +580,20 @@ try {
   }
 
   function flushPendingOperations() {
+    const epoch = roomEpoch;
     operationQueue = operationQueue.then(async () => {
+      if (epoch !== roomEpoch) return;
       const batch = pendingOperations.splice(0);
-      for (const operation of batch) {
-        if (retryTimers.has(operation)) {
-          deferOperation(operation);
-          continue;
+      for (const operation of batch) scheduledOperations.add(operation);
+      try {
+        for (const operation of batch) {
+          if (epoch !== roomEpoch) break;
+          if (retryTimers.has(operation)) deferOperation(operation);
+          else await processOperation(operation);
+          scheduledOperations.delete(operation);
         }
-        await processOperation(operation);
+      } finally {
+        for (const operation of batch) scheduledOperations.delete(operation);
       }
     }).catch(console.error);
     return operationQueue;
@@ -574,7 +628,7 @@ try {
 
   function createCollaborationClient() {
     if (collaborationClient) return collaborationClient;
-    collaborationClient = new CollaborationClient({
+    const handlers = {
       onStatus: setCollaborationStatus,
       onSnapshot: applyRoomSnapshot,
       onEnvironment: (change) => applyEnvironmentChange(change, true),
@@ -633,8 +687,14 @@ try {
       onTransportError: (error) => {
         showCollaborationMessage(`Falha ao renovar o bloqueio: ${error.message}`);
       },
-    });
-    return collaborationClient;
+    };
+    const client = new CollaborationClient(Object.fromEntries(Object.entries(handlers).map(([event, handler]) =>
+      [event, (...args) => {
+        if (collaborationClient === client && !signal.aborted) handler(...args);
+      }],
+    )));
+    collaborationClient = client;
+    return client;
   }
 
   sceneControls.setCollaborationHandlers({
@@ -699,21 +759,45 @@ try {
     collaborationNameInput.focus();
   }, { signal });
 
-  useLocalButton.addEventListener('click', () => {
+  const localModeExit = bindLocalModeExit(leaveRoomButton, useLocalButton, {
+    dialog: collaborationDialog,
+    hasPending: () => pendingOperations.length > 0 ||
+      [...scheduledOperations].some((operation) => operation.final !== false && !operation.confirmed) ||
+      activeEdits.size > 0 || lightingSession.pending || particleSession.pending || Boolean(unresolvedEnvironment),
+    confirm: (message) => window.confirm(message),
+    leave: returnToLocal,
+  }, signal);
+
+  function returnToLocal() {
+    const client = collaborationClient;
+    collaborationClient = null;
+    if (roomRequested) {
+      roomEpoch += 1;
+      operationQueue = Promise.resolve();
+      pendingOperations.length = 0;
+      scheduledOperations.clear();
+      for (const timer of retryTimers.values()) clearTimeout(timer);
+      retryTimers.clear();
+      editJournal.clear();
+      provisionalCreations.clear();
+    }
+    roomRequested = false;
     unresolvedEnvironment = null;
     connectionAttemptId += 1;
     connectionAttemptInProgress = false;
     collaborationDialog.close();
+    deleteConfirmation.cancel();
+    modelControls.cancel('Carregamento cancelado ao voltar ao modo local.');
     lightingSession.leave();
     particleSession.leave();
-    setCollaborationStatus('disconnected', 'Colaboração desconectada · modo local');
+    setCollaborationStatus('disconnected', 'Desconectado');
+    showCollaborationMessage('');
+    serverEntities.clear();
     modelControls.setParked(sceneControls.setPrivateModelsVisible(true));
-    if (collaborationClient) {
-      void collaborationClient.stop().catch((error) => {
-        showCollaborationMessage(`Não foi possível encerrar a conexão: ${error.message}`);
-      });
-    }
-  }, { signal });
+    collaborationOpenButton.focus();
+    // Closing the transport releases server-side locks through OnDisconnectedAsync.
+    void client?.stop().catch(console.warn);
+  }
 
   collaborationForm.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -726,6 +810,7 @@ try {
       return;
     }
 
+    roomRequested = true;
     connectionAttemptInProgress = true;
     modelControls.cancel('Carregamento cancelado ao conectar à sala.');
     modelControls.setParked(sceneControls.setPrivateModelsVisible(false));

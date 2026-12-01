@@ -565,7 +565,7 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     if (!entity.privateModel) onEntityDeleted(id);
 
     if (selectedEntityId === id) {
-      selectedEntityId = entities.keys().next().value ?? null;
+      selectedEntityId = null;
       onSelectionChange(getSelectedEntity());
     }
     return true;
