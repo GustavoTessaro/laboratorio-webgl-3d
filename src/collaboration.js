@@ -5,8 +5,10 @@ import {
   LogLevel,
 } from '@microsoft/signalr';
 
-export const COLLABORATION_PROTOCOL_VERSION = 11;
-export const COLLABORATION_ROOM_ID = 'laboratorio-principal';
+import { COLLABORATION_PROTOCOL_VERSION } from './collaboration-protocol.js';
+import { createRoomDelivery } from './room-delivery.js';
+
+export { COLLABORATION_PROTOCOL_VERSION, COLLABORATION_ROOM_ID } from './collaboration-protocol.js';
 const HUB_URL = import.meta.env.VITE_COLLABORATION_URL?.trim()
   || (import.meta.env.DEV ? 'http://localhost:5080/hubs/laboratory' : null);
 
@@ -46,23 +48,35 @@ export class CollaborationClient {
       .configureLogging(LogLevel.Warning)
       .build();
 
-    this.connection.on('ParticipantJoined', (participant) => this.handlers.onParticipantJoined?.(participant));
-    this.connection.on('ParticipantLeft', (participantId) => this.handlers.onParticipantLeft?.(participantId));
-    const orderedRoomEvent = (event, handler) => this.connection.on(event, (value) => {
-      if (this.joined) this.handlers[handler]?.(value);
-      else this.queuedRoomEvents.push([handler, value]);
+    this.delivery = createRoomDelivery({
+      prepare: (event, value, signal) => this.handlers.prepareRoomEvent?.(event, value, signal),
+      apply: (event, value) => this.handlers[event]?.(value),
+      onError: (error) => {
+        this.joined = false;
+        this.handlers.onStatus?.('error', 'Não foi possível carregar a cena compartilhada. Entre na sala para tentar novamente.');
+        this.handlers.onRoomLoadError?.(error);
+      },
     });
+    const orderedRoomEvent = (event, handler) => this.connection.on(event, (value) => {
+      if (this.joined) this.delivery.push(handler, value);
+      else if (this.joinPromise && !this.delivery.signal.aborted) this.queuedRoomEvents.push([handler, value]);
+    });
+    orderedRoomEvent('ParticipantJoined', 'onParticipantJoined');
+    orderedRoomEvent('ParticipantLeft', 'onParticipantLeft');
     orderedRoomEvent('EntityUpserted', 'onEntityUpserted');
     orderedRoomEvent('EntityPreviewed', 'onEntityPreviewed');
     orderedRoomEvent('EntityDeleted', 'onEntityDeleted');
-    this.connection.on('RoomLightingChanged', (state) => this.handlers.onLighting?.(state));
-    this.connection.on('RoomParticlesChanged', (state) => this.handlers.onParticles?.(state));
+    orderedRoomEvent('RoomLightingChanged', 'onLighting');
+    orderedRoomEvent('RoomParticlesChanged', 'onParticles');
     orderedRoomEvent('EnvironmentApplied', 'onEnvironment');
     orderedRoomEvent('EnvironmentReconciled', 'onSnapshot');
     orderedRoomEvent('LockChanged', 'onLockChanged');
     orderedRoomEvent('LockExpired', 'onLockChanged');
     this.connection.onreconnecting(() => {
+      this.connectionGeneration += 1;
       this.joined = false;
+      this.delivery.reset();
+      this.joinPromise = null;
       this.queuedRoomEvents.length = 0;
       this.heldLocks.clear();
       this.pendingLocks.clear();
@@ -88,6 +102,8 @@ export class CollaborationClient {
     });
     this.connection.onclose(() => {
       this.joined = false;
+      this.delivery.reset();
+      this.joinPromise = null;
       this.queuedRoomEvents.length = 0;
       this.heldLocks.clear();
       this.pendingLocks.clear();
@@ -149,24 +165,32 @@ export class CollaborationClient {
     if (this.joinPromise) return this.joinPromise;
     if (this.joined && this.lastSnapshot) return this.lastSnapshot;
 
+    this.delivery.reset();
+    const firstDelivery = this.delivery.signal;
     this.queuedRoomEvents.length = 0;
     const attempt = this.connection.invoke(
       'JoinRoom',
       this.displayName,
       COLLABORATION_PROTOCOL_VERSION,
       this.initialEntities,
-    ).then((snapshot) => {
+    ).then(async (snapshot) => {
+      const loading = this.handlers.prepareRoomEvent?.('onSnapshot', snapshot, firstDelivery);
+      if (loading) await loading;
+      firstDelivery.throwIfAborted();
       if (generation !== this.connectionGeneration) {
         throw new Error('A tentativa de conexão foi cancelada.');
       }
       this.joined = true;
       this.lastSnapshot = snapshot;
       this.handlers.onStatus?.('connected', `Conectado à sala ${snapshot.roomId}`);
-      this.handlers.onSnapshot?.(snapshot);
-      for (const [handler, value] of this.queuedRoomEvents.splice(0)) this.handlers[handler]?.(value);
+      this.handlers.onSnapshot?.(snapshot, true);
+      for (const [handler, value] of this.queuedRoomEvents.splice(0)) this.delivery.push(handler, value);
+      await this.delivery.drain();
+      firstDelivery.throwIfAborted();
+      this.handlers.onRoomReady?.();
       return snapshot;
     }).catch((error) => {
-      if (generation === this.connectionGeneration) this.joined = false;
+      if (generation === this.connectionGeneration && !firstDelivery.aborted) this.joined = false;
       throw error;
     });
     this.joinPromise = attempt;
@@ -221,12 +245,21 @@ export class CollaborationClient {
     if (this.heldLocks.size === 0) this.stopRenewal();
   }
 
-  async createEntity(entity) {
-    return this.connection.invoke('CreateEntity', entity);
+  async invokeConfirmed(method, ...args) {
+    const signal = this.delivery.signal;
+    const result = await this.connection.invoke(method, ...args);
+    signal.throwIfAborted();
+    await this.delivery.drain();
+    signal.throwIfAborted();
+    return result;
   }
 
-  async updateEntity(edit) {
-    return this.connection.invoke('UpdateEntity', edit);
+  createEntity(entity) {
+    return this.invokeConfirmed('CreateEntity', entity);
+  }
+
+  updateEntity(edit) {
+    return edit.final ? this.invokeConfirmed('UpdateEntity', edit) : this.connection.invoke('UpdateEntity', edit);
   }
 
   updateLighting({ group, patch }) {
@@ -238,11 +271,11 @@ export class CollaborationClient {
   }
 
   applyEnvironment(command) {
-    return this.connection.invoke('ApplyEnvironment', command);
+    return this.invokeConfirmed('ApplyEnvironment', command);
   }
 
   async deleteEntity(entityId) {
-    await this.connection.invoke('DeleteEntity', entityId);
+    await this.invokeConfirmed('DeleteEntity', entityId);
     this.heldLocks.delete(entityId);
     if (this.heldLocks.size === 0) this.stopRenewal();
   }
@@ -250,6 +283,8 @@ export class CollaborationClient {
   async stop() {
     if (this.stopPromise) return this.stopPromise;
     this.connectionGeneration += 1;
+    this.delivery.reset();
+    this.queuedRoomEvents.length = 0;
     this.joined = false;
     this.stopRenewal();
     this.heldLocks.clear();

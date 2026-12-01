@@ -4,7 +4,8 @@ import { classifyRoomFailure } from './room-operation-result.js';
 import { MAX_ENTITIES, requireEntityCapacity } from './graphics/entity-capacity.js';
 import './style.css';
 import { createScene } from './scene.js';
-import { CollaborationClient, COLLABORATION_PROTOCOL_VERSION } from './collaboration.js';
+import { COLLABORATION_PROTOCOL_VERSION } from './collaboration-protocol.js';
+import { prepareCatalogModels } from './room-delivery.js';
 import { sameGeometryParameters } from './graphics/geometries.js';
 import { sameMaterialSettings } from './graphics/object-materials.js';
 import { createTransformPreviews } from './edit-gestures.js';
@@ -20,7 +21,7 @@ import { ENVIRONMENT_VERSION, prepareEnvironment } from './graphics/environment-
 import { sameTrajectory } from './graphics/trajectory-settings.js';
 import { changeParticles, EMPTY_PARTICLES, sameParticleSettings } from './graphics/particle-settings.js';
 import { createModelLibrary } from './graphics/model-assets.js';
-import { modelCatalog, PRIVATE_MODEL } from './graphics/model-settings.js';
+import { isCatalogModel, PRIVATE_MODEL } from './graphics/model-settings.js';
 import { bindModelControls } from './model-controls.js';
 
 const container = document.querySelector('#scene-container');
@@ -157,7 +158,7 @@ try {
   const particleControls = bindParticleControls(
     document.querySelector('.particle-controls'), particleSession, sceneControls.particles, signal,
   );
-  const allowsPrivate = () => !connectionAttemptInProgress && !collaborationConnected && !lightingSession.shared;
+  const allowsPrivate = () => !roomRequested;
   const modelControls = bindModelControls(document.querySelector('[data-model-import]'), {
     scene: sceneControls, library: modelLibrary, allowsPrivate,
   }, signal);
@@ -599,7 +600,7 @@ try {
     return operationQueue;
   }
 
-  function applyRoomSnapshot(snapshot) {
+  function applyRoomSnapshot(snapshot, joining = false) {
     if (snapshot.protocolVersion !== COLLABORATION_PROTOCOL_VERSION) {
       throw new Error('A sala usa uma versão de protocolo incompatível.');
     }
@@ -623,14 +624,24 @@ try {
     renderEntityList();
     syncSelectedEntity();
     renderParticipants();
-    void flushPendingOperations();
+    if (!joining) void flushPendingOperations();
   }
 
-  function createCollaborationClient() {
+  function createCollaborationClient(CollaborationClient) {
     if (collaborationClient) return collaborationClient;
     const handlers = {
+      prepareRoomEvent(event, message, deliverySignal) {
+        const entities = event === 'onEntityUpserted' ? [message] :
+          (event === 'onSnapshot' || event === 'onEnvironment') ? message.entities : [];
+        return prepareCatalogModels(entities, modelLibrary, isCatalogModel, deliverySignal);
+      },
+      onRoomLoadError(error) { reportOperationResult({ message: error.message }); },
       onStatus: setCollaborationStatus,
       onSnapshot: applyRoomSnapshot,
+      onRoomReady() {
+        if (collaborationDialog.open) collaborationDialog.close();
+        void flushPendingOperations();
+      },
       onEnvironment: (change) => applyEnvironmentChange(change, true),
       onLighting: lightingSession.accept,
       onParticles: particleSession.accept,
@@ -690,7 +701,7 @@ try {
     };
     const client = new CollaborationClient(Object.fromEntries(Object.entries(handlers).map(([event, handler]) =>
       [event, (...args) => {
-        if (collaborationClient === client && !signal.aborted) handler(...args);
+        if (collaborationClient === client && !signal.aborted) return handler(...args);
       }],
     )));
     collaborationClient = client;
@@ -818,14 +829,14 @@ try {
     setCollaborationStatus('connecting', 'Conectando à sala...');
     showCollaborationMessage('');
     try {
-      await Promise.all(Object.keys(modelCatalog).map((type) => modelLibrary.load(type)));
+      const { CollaborationClient } = await import('./collaboration.js');
       if (attemptId !== connectionAttemptId || signal.aborted) return;
-      const client = createCollaborationClient();
+      const client = createCollaborationClient(CollaborationClient);
       await client.connect(displayName, sceneControls.getSharedEntities());
       if (attemptId !== connectionAttemptId) return;
       collaborationDialog.close();
     } catch (error) {
-      if (attemptId !== connectionAttemptId) return;
+      if (attemptId !== connectionAttemptId || error.name === 'AbortError') return;
       console.warn('Não foi possível conectar à sala de colaboração.', error);
       setCollaborationStatus(
         'error',

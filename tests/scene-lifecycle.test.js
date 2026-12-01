@@ -70,8 +70,13 @@ test('disposing the scene stops rendering and releases its owned resources silen
   controls.setEntityPresence(entity.id, 'Ana');
   loop();
   const sprite = scene.children.find((object) => object.isSprite);
+  const textureVersion = sprite.material.map.version;
+  controls.setEntityPresence(entity.id, 'Ana');
+  assert.equal(sprite.material.map.version, textureVersion);
+  controls.setEntityPresence(entity.id, 'Bia');
+  assert.equal(sprite.material.map.version, textureVersion + 1);
   const grid = scene.children.find((object) => object instanceof THREE.GridHelper);
-  const selection = scene.children.find((object) => object instanceof THREE.BoxHelper);
+  const selection = scene.children.find((object) => object instanceof THREE.Box3Helper);
   const light = scene.children.find((object) => object.isDirectionalLight);
   const shadowTarget = new THREE.WebGLRenderTarget(1, 1);
   light.shadow.map = shadowTarget;

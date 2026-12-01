@@ -1,3 +1,4 @@
+import { createVisualBoundsReader } from './graphics/visual-bounds.js';
 import * as THREE from 'three';
 import { createEntityRegistry } from './graphics/entity-registry.js';
 import { createShaderDiagnostics } from './graphics/shader-materials.js';
@@ -27,7 +28,7 @@ export function createScene(container, {
   scene.background = new THREE.Color('#171c26');
   const entityPresence = new Map();
   const presenceLabels = new Map();
-  const presenceBounds = new THREE.Box3();
+  const readVisualBounds = createVisualBoundsReader();
   const presenceCenter = new THREE.Vector3();
 
   const cameraView = createViewCamera();
@@ -50,8 +51,8 @@ export function createScene(container, {
     x: 0,
     z: 0,
   });
-  const selectionHelper = new THREE.BoxHelper(
-    entityRegistry.getSelectedEntityOrThrow().mesh,
+  const selectionHelper = new THREE.Box3Helper(
+    readVisualBounds(entityRegistry.getSelectedEntityOrThrow()).box,
     '#f3d38a',
   );
   selectionHelper.material.transparent = true;
@@ -87,8 +88,9 @@ export function createScene(container, {
       removePresenceLabel(entityId);
       return;
     }
-    const presence = { editingName, lastEditor };
-    entityPresence.set(entityId, presence);
+    const previous = entityPresence.get(entityId);
+    if (previous?.editingName === editingName && previous?.lastEditor === lastEditor) return;
+    entityPresence.set(entityId, { editingName, lastEditor });
     const label = editingName
       ? `Editando: ${editingName}`
       : lastEditor
@@ -116,6 +118,8 @@ export function createScene(container, {
       scene.add(sprite);
     }
 
+    if (sprite.userData.label === label) return;
+    sprite.userData.label = label;
     const canvas = sprite.userData.labelCanvas;
     const context = canvas.getContext('2d');
     context.clearRect(0, 0, canvas.width, canvas.height);
@@ -146,7 +150,7 @@ export function createScene(container, {
       return null;
     }
 
-    selectionHelper.setFromObject(entity.mesh);
+    selectionHelper.box = readVisualBounds(entity).box;
     selectionHelper.visible = true;
     return entity;
   }
@@ -482,16 +486,16 @@ export function createScene(container, {
     const selectedEntity = entityRegistry.getSelectedEntity();
     trajectoryHelper.update(selectedEntity);
     coordinates.update(selectedEntity?.mesh);
-    if (selectedEntity) {
-      selectionHelper.setFromObject(selectedEntity.mesh);
-      transformHelper.updateMatrixWorld(true);
-    }
+    if (selectedEntity) selectionHelper.box = readVisualBounds(selectedEntity).box;
     for (const [entityId, sprite] of presenceLabels) {
       const entity = entityRegistry.getEntity(entityId);
       if (!entity) continue;
-      presenceBounds.setFromObject(entity.mesh);
-      presenceBounds.getCenter(presenceCenter);
-      sprite.position.set(presenceCenter.x, presenceBounds.max.y + 0.3, presenceCenter.z);
+      const bounds = readVisualBounds(entity);
+      if (sprite.userData.bounds === bounds && sprite.userData.revision === bounds.revision) continue;
+      sprite.userData.bounds = bounds;
+      sprite.userData.revision = bounds.revision;
+      bounds.box.getCenter(presenceCenter);
+      sprite.position.set(presenceCenter.x, bounds.box.max.y + 0.3, presenceCenter.z);
     }
     controls.update();
     inspector.beforeRender(selectedEntity);

@@ -57,6 +57,7 @@
 - [x] V2-15B.1 corrigiu o E-01 e confirmou a convergência em duas sessões com SQLite.
 - [x] V2-15B.2 corrigiu o B-01 e confirmou a disputa pela última vaga em duas sessões com SQLite.
 - [x] V2-15C corrigiu C-01, C-02 e C-03 e validou os fluxos em duas sessões Chrome com SQLite.
+- [x] V2-15D mitigou D-01 e D-02, com comparação em Chrome headless e regressões colaborativas.
 - [ ] V2-16 com evidências dos dez requisitos, qualidade visual, interação, animação e recurso avançado.
 - [ ] V2-17 com README, ordem de publicação verificada e demonstração pronta para 11/12.
 
@@ -333,3 +334,50 @@ O protocolo passa para **5**, de modo que participantes na mesma sala possam obs
 - Chrome headless com WebGL por SwiftShader, duas sessões SignalR e SQLite temporário confirmou a importação, o isolamento e a recuperação de GLB particular. A saída com o backend parado permitiu cancelar ou confirmar o abandono de uma edição pendente. Depois da saída, uma edição compartilhada permaneceu isolada da cena local. Foram verificados Enter, Espaço, Tab e Escape, identidade e foco do botão durante edição remota, foco vizinho após remoção, cancelamento sem publicação, mudança de seleção, bloqueio concorrente, fechamento por exclusão remota e uma única invocação por confirmação. Após o reinício, as exclusões estavam persistidas. O diálogo de exclusão foi verificado em 320, 390, 768, 1024 e 1920 px. O alvo de toque foi verificado por emulação. Dispositivos físicos permanecem pendentes.
 - E-01 e B-01 foram reproduzidos novamente nas duas sessões. O primeiro convergiu para vermelho em X=2, inclusive após reiniciar. O segundo manteve o limite de 100, descartou a criação provisória rejeitada e permitiu uma edição independente, exclusão confirmada e nova criação. Passaram 88 testes JavaScript, 59 testes .NET e os dois builds. Permanecem os avisos conhecidos do Vite.
 - **Pendência V2-15E, E-04 — Idempotência de criações após exclusão.** Se a confirmação de uma criação se perder e a entidade for excluída antes que o cliente receba evidência da criação, o ID sozinho não permite reconhecer o reenvio como operação concluída. A fila pode reenviar a criação sem distingui-la da primeira tentativa. Investigar recibo persistido ou mecanismo equivalente na etapa de colaboração.
+
+
+## V2-15D — Desempenho e recursos gráficos
+
+**D-01 parcialmente mitigado.** A aplicação local carrega o cliente SignalR apenas no ingresso. O snapshot, os eventos de entidade e os ambientes solicitam somente GLBs de catálogo faltantes. O carregamento de GLTFLoader continua sob demanda. Os eventos ficam em ordem enquanto o modelo é carregado, e as conclusões que dependem deles aguardam a aplicação no cliente. Em caso de falha da fila, uma nova entrada recupera o snapshot inteiro. Saída e troca de transporte invalidam a entrega antiga. Um carregamento já iniciado pode terminar no cache limitado aos três ativos confiáveis da biblioteca, sem alterar a cena que encerrou a espera. O descarte da página aborta a biblioteca. As miniaturas já tinham carregamento preguiçoso e o mapa de cor continua sendo solicitado ao aplicar uma textura.
+
+**D-02 parcialmente mitigado.** A caixa visual do objeto agora é compartilhada pela seleção e pela etiqueta. Uma entrada por raiz é invalidada por posição, quaternion, escala, identidade da geometria ou amplitude efetiva de ondulação. A caixa representa a geometria da CPU, como antes. Ela acompanha a pose visual sem escrever na transformação base. As hierarquias importadas estáticas ficam intactas. A etiqueta só muda de posição quando a caixa muda e só repinta quando muda o texto. A atualização explícita duplicada de matrizes do gizmo foi retirada, pois o renderer atualiza a árvore. Os auxiliares do inspetor já reutilizavam geometrias e evitavam recalcular normais quando a matriz era igual. Nenhum nível de qualidade de renderização foi alterado.
+
+### Comparação em Chrome headless
+
+Windows, Chrome headless com SwiftShader, WebGL2, perfil novo e cache HTTP desabilitado. Vite preview serviu builds instrumentados em portas locais, com SignalR local e SQLite temporário. A mesma instrumentação envolveu `renderer.render` para registrar o primeiro quadro, os intervalos entre quadros, os contadores do renderer e as chamadas a `Box3.setFromObject`. O cenário de ingresso usou uma sala vazia. O canvas efetivo foi 422 × 220 em DPR 1 em todos os cenários. A primeira amostra de cada cena descartou 15 quadros de aquecimento e analisou entre 70 e 88 intervalos. Para repetir a referência, use a revisão aprovada da V2-15C, mantenha o mesmo viewport e compare os mesmos descritores e controles de cada linha. A contagem de rede é de recursos estáticos da mesma origem, à parte a navegação HTML, o favicon, requisições externas e as mensagens SignalR.
+
+| Métrica | Antes | Depois | Diferença | Variação |
+| --- | ---: | ---: | ---: | ---: |
+| Bundle principal instrumentado (kB) | 875,69 | 814,33 | -61,36 | -7,0% |
+| Bundle principal instrumentado gzip (kB) | 240,81 | 225,19 | -15,62 | -6,5% |
+| Chunk GLTFLoader (kB / gzip) | 44,80 / 13,22 | 44,80 / 13,22 | 0 / 0 | 0% |
+| Chunk colaborativo sob demanda (kB / gzip) | 0 / 0 | 63,00 / 16,30 | +63,00 / +16,30 | — |
+| Recursos estáticos até o primeiro quadro | 2 | 2 | 0 | 0% |
+| Bytes estáticos até o primeiro quadro | 246.168 | 230.548 | -15.620 | -6,3% |
+| Recursos estáticos acumulados ao entrar na sala vazia | 6 | 3 | -3 | -50,0% |
+| Bytes estáticos acumulados ao entrar na sala vazia | 280.790 | 247.143 | -33.647 | -12,0% |
+| Tempo até o primeiro quadro (ms, uma observação) | 614,7 | 652,8 | +38,1 | +6,2% |
+| Tempo do envio da entrada até a sala pronta (ms, uma observação) | 756 | 159 | -597 | -79,0% |
+| Chamadas de caixa por quadro estático (100 objetos e 99 etiquetas) | 100 | 0 | -100 | -100% |
+
+As observações únicas de tempo de entrada e de inicialização variaram entre execuções e não são uma estimativa de ganho de latência. Nas medições por quadro, a remoção de trabalho redundante não se traduziu em ganho consistente de FPS em SwiftShader.
+
+| Cena | Mediana antes → depois (ms) | Δ mediana | P95 antes → depois (ms) | Δ P95 | FPS aproximado antes → depois | Draw calls / triângulos | Geometrias / texturas / programas |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Inicial | 6,1 → 6,1 | 0,0 ms (0%) | 6,5 → 7,0 | +0,5 ms (+7,7%) | 163,1 → 162,7 | 3 / 12 | 3 / 1 / 4 |
+| 31 objetos estáticos | 12,7 → 12,8 | +0,1 ms (+0,8%) | 14,7 → 14,9 | +0,2 ms (+1,4%) | 78,5 → 77,8 | 63 / 432 | 34 / 31 / 5 |
+| 10 rotações com trajetórias e etiquetas | 9,9 → 9,8 | -0,1 ms (-1,0%) | 11,4 → 11,4 | 0,0 ms (0%) | 104,2 → 105,2 | 23 / 152 | 14 / 11 / 5 |
+| 12.000 partículas em quatro efeitos | 9,3 → 9,7 | +0,4 ms (+4,3%) | 12,3 → 13,4 | +1,1 ms (+8,9%) | 104,0 → 97,3 | 7 / 12 | 8 / 2 / 5 |
+| 13 objetos, sombras direcional, focal e pontual | 17,4 → 17,4 | 0,0 ms (0%) | 19,8 → 20,4 | +0,6 ms (+3,0%) | 57,1 → 56,6 | 15 / 156 | 16 / 3 / 5 |
+| Três GLBs do catálogo | 7,2 → 7,3 | +0,1 ms (+1,4%) | 8,4 → 7,9 | -0,5 ms (-6,0%) | 139,0 → 137,0 | 15 / 156 | 16 / 1 / 5 |
+| Esfera com cinco auxiliares | 7,8 → 7,8 | 0,0 ms (0%) | 10,4 → 9,7 | -0,7 ms (-6,7%) | 125,6 → 122,8 | 9 / 1.484 | 22 / 1 / 7 |
+| 100 objetos e 99 etiquetas | 28,5 → 28,4 | -0,1 ms (-0,4%) | 31,7 → 30,5 | -1,2 ms (-3,8%) | 35,0 → 35,1 | 201 / 1.398 | 115 / 100 / 6 |
+
+Os contadores de draws, triângulos, geometrias, texturas e programas foram iguais nas duas rodadas para cada cena. O cenário de partículas teve 12.000 pontos e o do inspetor teve 512. Os draws são o contador do Three.js, sem instrumentação separada dos passes do mapa de sombras ou do tempo de GPU. A cena de sombras inclui luz pontual, mas o teste não isolou seu custo. O shader de ondulação foi exercitado nos ciclos, sem comparação isolada de seu custo ou do frustum culling. Fragmentação adicional do núcleo gráfico, otimizações dos passes de sombra e mudanças de qualidade ficaram fora da intervenção. Em hardware real resta medir uma matriz com sombras isoladas, ondas em várias malhas e diferentes DPRs.
+
+### Recursos e regressões
+
+- Cinco ciclos de criação, duplicação, troca de geometria, troca de material e shader, aplicação e remoção de textura, importação e exclusão de GLB particular, ativação e descarte de partículas e auxiliares, substituição de ambiente, ingresso e saída. Depois de retornar ao cubo, o contador de geometria/textura/programas foi 3/1/4 no primeiro e 4/1/4 do segundo ao quinto. Nenhuma URL temporária instrumentada permaneceu aberta ao fim de cada ciclo. O patamar é uma observação do renderer, sem conclusão sobre ausência de vazamentos de memória ou listeners.
+- Em sessões Chrome com SignalR e SQLite temporário, um ingresso com catálogo buscou apenas o GLB requerido, mesmo com edição remota chegando durante a espera. Uma criação remota de GLB seguida de edição convergiu após a liberação da carga. Sair durante uma carga impediu a aplicação antiga. Reiniciar o backend durante outra hidratação descartou a tentativa antiga e recuperou o snapshot após reconectar. E-01, B-01 e C-01/C-02/C-03 passaram novamente.
+- Passaram 92 testes JavaScript, 59 testes .NET e os dois builds. O build local sem URL de produção gerou 813,23 kB para o principal e 5,27 kB para o chunk colaborativo. Para comparação de rede, a tabela usa o build instrumentado com URL local ativa, que inclui o cliente SignalR inteiro. Os avisos de anotações PURE mal posicionadas no pacote SignalR e de chunk principal acima de 500 kB permanecem. O build remove as anotações que não interpreta. Os avisos não exigiram alterações de dependências nem redução artificial do rigor do Vite.
+- Arquivos da etapa incluem `src/main.js`, `src/collaboration.js`, `src/collaboration-protocol.js`, `src/room-delivery.js`, `src/scene.js`, `src/graphics/visual-bounds.js`, `tests/scene-lifecycle.test.js` e `tests/scene-performance.test.js`. Contratos do hub, protocolo 11 e schema permanecem iguais. E-04 segue pendente na V2-15E.
