@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Contracts/RoomLimits.json" LogicalName="RoomLimits.json" />
     <EmbeddedResource Include="Contracts/GeometryCatalog.json" LogicalName="GeometryCatalog.json" />
     <EmbeddedResource Include="Contracts/EnvironmentCatalog.json" LogicalName="EnvironmentCatalog.json" />
     <EmbeddedResource Include="Contracts/ShaderCatalog.json" LogicalName="ShaderCatalog.json" />

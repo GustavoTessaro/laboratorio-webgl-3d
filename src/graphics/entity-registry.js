@@ -1,3 +1,4 @@
+import { MAX_ENTITIES, requireEntityCapacity } from './entity-capacity.js';
 import * as THREE from 'three';
 import {
   BOUNDS_EPSILON, WORKSPACE_HEIGHT, WORKSPACE_LIMIT, WORKSPACE_SIZE,
@@ -319,14 +320,21 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     return `${geometries[type].name} ${number}`;
   }
 
+  let reservedCapacity = () => 0;
+  const capacityUsed = () => entities.size + reservedCapacity();
+
   function createEntity(type = 'box', position = null) {
+    return insertEntity(type, position, false);
+  }
+
+  function insertEntity(type, position, authoritative) {
+    if (!authoritative) requireEntityCapacity(capacityUsed());
     const privateModel = type === PRIVATE_MODEL;
     const catalogModel = isCatalogModel(type);
     if (privateModel && !privateVisible) throw new Error('Arquivos particulares estão disponíveis somente no modo local.');
     const asset = privateModel ? position?.modelAsset : catalogModel ? models?.get(type) : null;
     if ((privateModel || catalogModel) && !asset) throw new Error('O modelo 3D ainda não está disponível.');
     if (asset) {
-      if (entities.size >= 100) throw new Error('Limite de 100 objetos por cena.');
       validateModelBudget([...getEntities().filter((entity) => entity.model).map((entity) => entity.model.info), asset.info]);
     }
     const geometrySpec = asset ? { halfSize: catalogModel ? new THREE.Vector3(...modelCatalog[type].halfSize)
@@ -434,6 +442,7 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
   function duplicateEntity(id) {
     const source = getEntity(id);
     if (!source) return null;
+    requireEntityCapacity(capacityUsed());
     const position = getDuplicatePosition(source);
     if (!position) return null;
     const base = validTransforms.get(id);
@@ -757,7 +766,7 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
   function replaceEntities(snapshots) {
     clearEntities();
     for (const snapshot of snapshots) {
-      createEntity(snapshot.type, {
+      insertEntity(snapshot.type, {
         id: snapshot.id,
         name: snapshot.name,
         x: snapshot.position.x,
@@ -771,7 +780,7 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
         animation: snapshot.animation,
         trajectory: snapshot.trajectory,
         geometryParameters: snapshot.geometryParameters,
-      });
+      }, true);
       const entity = getEntity(snapshot.id);
       entity.lastEditor = snapshot.lastEditor ?? null;
     }
@@ -782,7 +791,7 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
   function applyEntitySnapshot(snapshot) {
     let entity = getEntity(snapshot.id);
     if (!entity) {
-      createEntity(snapshot.type, {
+      insertEntity(snapshot.type, {
         id: snapshot.id,
         name: snapshot.name,
         x: snapshot.position.x,
@@ -797,7 +806,7 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
         trajectory: snapshot.trajectory,
         geometryParameters: snapshot.geometryParameters,
         lastEditor: snapshot.lastEditor,
-      });
+      }, true);
       entity = getEntity(snapshot.id);
     } else {
       entity.remoteTransformPreview = null;
@@ -873,7 +882,7 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
       if (!entities.has(selectedEntityId)) selectedEntityId = entities.keys().next().value ?? null;
     } else {
       for (const [id, entity] of parkedModels) {
-        if (entities.size >= 100) break;
+        if (capacityUsed() >= MAX_ENTITIES) break;
         try {
           validateModelBudget([...getEntities().filter((item) => item.model).map((item) => item.model.info), entity.model.info]);
         } catch {
@@ -889,7 +898,11 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     return parkedModels.size;
   }
 
-  function applyEntityBatch(snapshots, replace) {
+  function applyEntityBatch(snapshots, replace, authoritative = false) {
+    if (!authoritative) {
+      const addedIds = new Set(snapshots.map(({ id }) => id).filter((id) => !entities.has(id)));
+      requireEntityCapacity(replace ? 0 : entities.size, addedIds.size);
+    }
     const previousSelection = selectedEntityId;
     const previousIds = new Set(entities.keys());
     const previousEntity = getSelectedEntity();
@@ -929,6 +942,8 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     getEntity,
     getEntities,
     count: () => entities.size,
+    capacityUsed,
+    setReservedCapacity(provider) { reservedCapacity = provider; },
     setPrivateModelsVisible,
     applyEntityBatch,
     readBaseTransform(id, target) {

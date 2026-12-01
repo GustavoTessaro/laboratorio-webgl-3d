@@ -1,3 +1,4 @@
+import { CAPACITY_MESSAGE, MAX_ENTITIES } from './graphics/entity-capacity.js';
 import { bindLocalInput } from './edit-gestures.js';
 import { bindGeometryControls } from './geometry-controls.js';
 import { bindMaterialControls } from './material-controls.js';
@@ -16,6 +17,10 @@ export function createControlsPanel(root, sceneControls, { getLock, isLocked, on
   const deleteObjectButton = root.querySelector('[data-delete-object]');
   const copyPropertiesButton = root.querySelector('[data-copy-properties]');
   const applyPropertiesButton = root.querySelector('[data-apply-properties]');
+  const addObjectButton = root.querySelector('[data-add-object]');
+  const entityCapacity = root.querySelector('[data-entity-capacity]');
+  const entityCapacityMessage = root.querySelector('[data-entity-capacity-message]');
+  const atCapacity = () => sceneControls.capacityUsed() >= MAX_ENTITIES;
   const objectActionMessage = root.querySelector('#object-action-message');
   const transformModeButtons = root.querySelectorAll('[data-transform-mode]');
   const colorButtons = root.querySelectorAll('[data-object-color]');
@@ -84,7 +89,7 @@ export function createControlsPanel(root, sceneControls, { getLock, isLocked, on
     if (entity?.model) {
       for (const control of [...colorButtons, customColorInput, ...materialButtons, resetAppearanceButton]) control.disabled = true;
     }
-    duplicateObjectButton.disabled = !hasSelection || lockedByAnotherParticipant;
+    duplicateObjectButton.disabled = !hasSelection || lockedByAnotherParticipant || atCapacity();
     deleteObjectButton.disabled = !hasSelection || lockedByAnotherParticipant;
     copyPropertiesButton.disabled = !hasSelection || lockedByAnotherParticipant || Boolean(entity?.model);
     applyPropertiesButton.disabled = !hasSelection ||
@@ -131,6 +136,16 @@ export function createControlsPanel(root, sceneControls, { getLock, isLocked, on
   }
 
   function renderEntityList() {
+    const count = sceneControls.count();
+    const full = atCapacity();
+    entityCapacity.textContent = `${count}/${MAX_ENTITIES} objetos`;
+    entityCapacityMessage.textContent = count > MAX_ENTITIES
+      ? `A cena existente tem ${count} objetos. Os dados foram preservados. Reduza para menos de ${MAX_ENTITIES} para adicionar outro objeto.`
+      : CAPACITY_MESSAGE;
+    entityCapacityMessage.hidden = !full;
+    addObjectButton.disabled = full;
+    const selected = sceneControls.getSelectedEntity();
+    duplicateObjectButton.disabled = full || !selected || isLocked(selected.id);
     const items = sceneControls.getEntities().map((entity) => {
       const item = root.ownerDocument.createElement('div');
       item.className = 'scene-object-item';
@@ -181,7 +196,9 @@ export function createControlsPanel(root, sceneControls, { getLock, isLocked, on
     const entity = sceneControls.getSelectedEntity();
     if (!entity) return;
 
-    const duplicate = sceneControls.duplicateEntity(entity.id);
+    let duplicate;
+    try { duplicate = sceneControls.duplicateEntity(entity.id); }
+    catch (error) { reportObjectAction(error.message); return; }
     objectActionMessage.hidden = Boolean(duplicate);
     objectActionMessage.textContent = duplicate
       ? ''
@@ -306,7 +323,13 @@ export function createControlsPanel(root, sceneControls, { getLock, isLocked, on
     }
   }
 
+  function reportObjectAction(message) {
+    objectActionMessage.textContent = message;
+    objectActionMessage.hidden = !message;
+  }
+
   return {
+    reportObjectAction,
     syncSelectedEntity,
     renderEntityList,
     cancelLocalInputs,

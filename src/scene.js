@@ -355,11 +355,11 @@ export function createScene(container, {
     }
   }
 
-  function applyEnvironmentEntities(snapshots, replace) {
+  function applyEnvironmentEntities(snapshots, replace, authoritative = false) {
     if (replace) transformEdit.cancel();
     applyingRemoteState = true;
     try {
-      entityRegistry.applyEntityBatch(snapshots, replace);
+      entityRegistry.applyEntityBatch(snapshots, replace, authoritative);
       for (const { id, lastEditor } of snapshots) if (lastEditor) updateEntityPresence(id, null, lastEditor);
     } finally {
       applyingRemoteState = false;

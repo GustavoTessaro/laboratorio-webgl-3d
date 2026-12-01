@@ -189,7 +189,14 @@ export function bindGeometryControls(root, scene, signal) {
     }
   }
 
-  root.querySelector('[data-add-object]').addEventListener('click', () => scene.createEntity(add.value), { signal });
+  root.querySelector('[data-add-object]').addEventListener('click', () => {
+    try { scene.createEntity(add.value); }
+    catch (error) {
+      const status = root.querySelector('#object-action-message');
+      status.textContent = error.message;
+      status.hidden = false;
+    }
+  }, { signal });
   shape.addEventListener('change', () => {
     cancel();
     attempt(() => scene.selectObject(shape.value));

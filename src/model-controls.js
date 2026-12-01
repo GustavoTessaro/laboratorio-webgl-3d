@@ -1,3 +1,4 @@
+import { MAX_ENTITIES } from './graphics/entity-capacity.js';
 import { loadModelAsset } from './graphics/model-assets.js';
 import { modelCatalog, modelLimits, PRIVATE_MODEL } from './graphics/model-settings.js';
 
@@ -24,8 +25,10 @@ export function bindModelControls(root, { scene, library, allowsPrivate }, signa
 
   function sync() {
     const local = allowsPrivate();
-    file.disabled = Boolean(pending || !local);
-    load.disabled = Boolean(pending);
+    const full = scene.capacityUsed() >= MAX_ENTITIES;
+    file.disabled = Boolean(pending || !local || full);
+    load.disabled = Boolean(pending || full);
+    restore.disabled = full;
     cancelButton.hidden = !pending;
     restore.hidden = !local || !parked;
     const item = selected?.model;

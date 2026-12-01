@@ -39,6 +39,7 @@ test('the panel cancels a local color preview on a foreign lock and removes list
     querySelector, querySelectorAll: () => [], ownerDocument,
   }, {
     getSelectedEntity: () => entity,
+    capacityUsed: () => 1,
     setSelectedEntityEditable(value) { editable = value; },
     setCameraChangeHandler() {},
     getTransformSpace: () => ({ preferred: 'world', effective: 'world', scaling: false }),

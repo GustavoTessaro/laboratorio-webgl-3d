@@ -6,6 +6,26 @@ namespace Laboratorio.Collaboration.Tests;
 public sealed class RoomStateStoreTests
 {
     [Fact]
+    public void PreservesAnOversizedPersistedRoomButRejectsAnOversizedInitialSeed()
+    {
+        var store = new RoomStateStore();
+        var legacy = Enumerable.Range(0, 101).Select(_ => CreateBox()).ToArray();
+        Assert.Throws<InvalidOperationException>(() => store.Join("ana", "Ana", CollaborationProtocol.Version, legacy));
+        Assert.False(store.IsInitialized);
+
+        store.InitializeFromPersistence(legacy, initialized: true);
+        Assert.Equal(101, store.Join("ana", "Ana", CollaborationProtocol.Version, []).Entities.Count);
+        Assert.Throws<InvalidOperationException>(() => store.CreateEntity("ana", CreateBox()));
+        foreach (var entity in legacy.Take(2))
+        {
+            Assert.True(store.AcquireLock("ana", entity.Id).Granted);
+            Assert.True(store.DeleteEntity("ana", entity.Id));
+        }
+        store.CreateEntity("ana", CreateBox());
+        Assert.Equal(100, store.GetSnapshot().Entities.Count);
+    }
+
+    [Fact]
     public void CatalogModelsRequireKnownIdsOriginalMaterialsAndSafeHierarchyBounds()
     {
         var entity = CreateBox() with { Type = "model-beacon", Position = new Vector3Dto(0, 4, 0) };

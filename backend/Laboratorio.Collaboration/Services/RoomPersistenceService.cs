@@ -560,7 +560,8 @@ public sealed partial class RoomPersistenceService(
         try
         {
             EnsureReady();
-            var created = store.CreateEntity(connectionId, entity);
+            var created = store.CreateEntity(connectionId, entity, replayExisting: true);
+            if (_persistedEntities.ContainsKey(created.Id)) return created;
             try
             {
                 await SaveEntityAsync(created.Id, created);

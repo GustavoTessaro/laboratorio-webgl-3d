@@ -21,7 +21,7 @@ public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService p
                 catch
                 {
                     persistence.ReconcileEnvironmentDelivery();
-                    throw new HubException("Aguarde a reconciliação da aplicação do ambiente.");
+                    throw Failure("ambiguous", "Aguarde a reconciliação da aplicação do ambiente.");
                 }
             }
             return change?.Entities.Select(entity => entity.Id).ToArray() ?? [];
@@ -30,7 +30,9 @@ public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService p
         {
             var rejected = error is InvalidOperationException ||
                 (error is RoomPersistenceException { RequiresReconciliation: false } && persistence.IsReady);
-            throw new HubException(rejected ? $"Ambiente rejeitado. {error.Message}" : error.Message);
+            throw Failure(error is InvalidOperationException domain ? RoomOperationFailure.Code(domain) :
+                rejected ? "validation" : PersistenceCode((RoomPersistenceException)error),
+                rejected ? $"Ambiente rejeitado. {error.Message}" : error.Message);
         }
     }
     public async Task<RoomSnapshotDto> JoinRoom(
@@ -39,7 +41,7 @@ public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService p
         IReadOnlyCollection<EntityDto>? initialEntities)
     {
         if (protocolVersion != CollaborationProtocol.Version)
-            throw new HubException("Versão de colaboração incompatível. Atualize a página para entrar na sala.");
+            throw Failure("protocol", "Versão de colaboração incompatível. Atualize a página para entrar na sala.");
 
         RoomSnapshotDto snapshot;
         try
@@ -52,7 +54,11 @@ public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService p
         }
         catch (RoomPersistenceException exception)
         {
-            throw new HubException(exception.Message);
+            throw Failure(PersistenceCode(exception), exception.Message);
+        }
+        catch (InvalidOperationException exception)
+        {
+            throw Failure(RoomOperationFailure.Code(exception), exception.Message);
         }
 
         await Groups.AddToGroupAsync(Context.ConnectionId, CollaborationProtocol.RoomId);
@@ -132,11 +138,13 @@ public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService p
         }
         catch (RoomPersistenceException exception)
         {
-            throw new HubException(exception.Message);
+            throw Failure(PersistenceCode(exception), exception.Message);
         }
-        catch (InvalidOperationException exception) when (ModelCatalog.Find(entity.Type) is not null)
+        catch (InvalidOperationException exception)
         {
-            throw new HubException($"Modelo rejeitado. {exception.Message}");
+            var message = entity is not null && ModelCatalog.Find(entity.Type) is not null
+                ? $"Modelo rejeitado. {exception.Message}" : exception.Message;
+            throw Failure(RoomOperationFailure.Code(exception), message);
         }
 
         await Clients.Group(CollaborationProtocol.RoomId).SendAsync("EntityUpserted", stored);
@@ -146,7 +154,7 @@ public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService p
     public async Task UpdateEntity(EntityEditDto edit)
     {
         if (edit?.Before is null || edit.After is null)
-            throw new HubException("Edição rejeitada. Informe a base e a intenção de edição.");
+            throw Failure("validation", "Edição rejeitada. Informe a base e a intenção de edição.");
         EntityDto stored;
         try
         {
@@ -154,7 +162,7 @@ public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService p
         }
         catch (InvalidOperationException exception)
         {
-            throw new HubException($"Edição rejeitada. {exception.Message}");
+            throw Failure(RoomOperationFailure.Code(exception), $"Edição rejeitada. {exception.Message}");
         }
         catch (RoomPersistenceException exception)
         {
@@ -167,8 +175,10 @@ public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService p
                     .SendAsync("EntityUpserted", authoritative);
             }
 
-            throw new HubException(exception.RequiresReconciliation || !persistence.IsReady
-                ? $"Edição pendente. {exception.Message}" : $"Edição rejeitada. {exception.Message}");
+            var code = exception.RequiresReconciliation || !persistence.IsReady
+                ? PersistenceCode(exception) : "validation";
+            throw Failure(code, code == "validation"
+                ? $"Edição rejeitada. {exception.Message}" : $"Edição pendente. {exception.Message}");
         }
 
         if (edit.Final)
@@ -193,18 +203,24 @@ public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService p
                     .SendAsync("EntityUpserted", authoritative);
             }
 
-            throw new HubException(exception.Message);
+            throw Failure(PersistenceCode(exception), exception.Message);
+        }
+        catch (InvalidOperationException exception)
+        {
+            throw Failure(RoomOperationFailure.Code(exception), exception.Message);
         }
 
-        if (!deleted)
-        {
-            throw new HubException("O objeto não existe mais na sala.");
-        }
+        if (!deleted) throw Failure("validation", "O objeto não existe mais na sala.");
 
         await Clients.Group(CollaborationProtocol.RoomId).SendAsync("EntityDeleted", entityId);
         await Clients.Group(CollaborationProtocol.RoomId)
             .SendAsync("LockChanged", new EditLockDto(entityId, string.Empty, string.Empty));
     }
+
+    private static string PersistenceCode(RoomPersistenceException error) =>
+        error.RequiresReconciliation ? "ambiguous" : "transient";
+
+    private static HubException Failure(string code, string message) => new($"[ROOM:{code}] {message}");
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {

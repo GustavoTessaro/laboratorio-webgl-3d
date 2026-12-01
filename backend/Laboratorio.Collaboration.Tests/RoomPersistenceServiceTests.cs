@@ -14,6 +14,46 @@ namespace Laboratorio.Collaboration.Tests;
 public sealed class RoomPersistenceServiceTests
 {
     [Fact]
+    public async Task LastSlotIsDurableAndTheRejectedCreateDoesNotPreventSubsequentChanges()
+    {
+        await using var connection = await OpenDatabaseAsync();
+        var interceptor = new ThrowAfterCommitInterceptor();
+        var factory = CreateFactory(connection, interceptor);
+        var store = new RoomStateStore();
+        var service = CreateService(factory, store);
+        await StartAndWaitAsync(service);
+
+        var seed = Enumerable.Range(0, 99).Select(_ => CreateBox()).ToArray();
+        await service.JoinAsync("ana", "Ana", CollaborationProtocol.Version, seed);
+        await service.JoinAsync("bia", "Bia", CollaborationProtocol.Version, []);
+        var writes = interceptor.CommitCount;
+        var attempts = new[]
+        {
+            service.CreateEntityAsync("ana", CreateBox()),
+            service.CreateEntityAsync("bia", CreateBox())
+        };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Task.WhenAll(attempts));
+        var rejection = Assert.Single(attempts, attempt => attempt.IsFaulted);
+        Assert.Equal("capacity", rejection.Exception!.InnerException!.Data["RoomOperationCode"]);
+        var accepted = await Assert.Single(attempts, attempt => attempt.IsCompletedSuccessfully);
+        Assert.Equal(accepted, await service.CreateEntityAsync("ana", accepted));
+        Assert.Equal(writes + 1, interceptor.CommitCount);
+        Assert.Equal(100, store.GetSnapshot().Entities.Count);
+
+        var original = seed[0];
+        Assert.True(store.AcquireLock("bia", original.Id).Granted);
+        await service.UpdateEntityAsync("bia", original with { Color = "#f06b6b" }, true, original);
+        Assert.True(await service.DeleteEntityAsync("bia", original.Id));
+        await service.CreateEntityAsync("bia", CreateBox());
+
+        var restarted = CreateService(factory, new RoomStateStore());
+        await StartAndWaitAsync(restarted);
+        var snapshot = await restarted.JoinAsync("restart", "Caio", CollaborationProtocol.Version, []);
+        Assert.Equal(100, snapshot.Entities.Count);
+        Assert.DoesNotContain(snapshot.Entities, entity => entity.Id == original.Id);
+    }
+
+    [Fact]
     public async Task FinalEntityStateSurvivesAServiceRestartWithAllProperties()
     {
         await using var connection = await OpenDatabaseAsync();

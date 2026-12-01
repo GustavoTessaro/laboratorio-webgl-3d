@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import catalog from '../../backend/Laboratorio.Collaboration/Contracts/EnvironmentCatalog.json' with { type: 'json' };
+import { requireEntityCapacity } from './entity-capacity.js';
 import { describeGeometry } from './geometries.js';
 import { changeLighting, DEFAULT_LIGHTING } from './lighting-settings.js';
 import { normalizeMaterialSettings } from './object-materials.js';
@@ -10,7 +11,7 @@ import { materialHalfSize, shaderDisplacement } from './shader-settings.js';
 
 export const ENVIRONMENT_VERSION = catalog.version;
 export const environments = catalog.environments;
-export const MAX_ENVIRONMENT_OBJECTS = 100;
+export { MAX_ENTITIES as MAX_ENVIRONMENT_OBJECTS } from './entity-capacity.js';
 
 function validateEntity(entity) {
   const spec = describeGeometry(entity.type, entity.geometryParameters);
@@ -50,9 +51,7 @@ export function prepareEnvironment(id, mode, current, nextId = () => crypto.rand
     throw new Error('Ambiente ou modo de aplicação indisponível.');
   }
   const replace = mode === 'replace';
-  if ((replace ? 0 : current.entities.length) + preset.objects.length > MAX_ENVIRONMENT_OBJECTS) {
-    throw new Error(`Limite de ${MAX_ENVIRONMENT_OBJECTS} objetos por sala.`);
-  }
+  requireEntityCapacity(replace ? 0 : current.entities.length, preset.objects.length);
   const used = new Set([...current.entities.map(({ id }) => id), ...Object.keys(current.particles)]);
   function generateId() {
     for (let attempt = 0; attempt < 8; attempt += 1) {

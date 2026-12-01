@@ -4,8 +4,12 @@ export function createEntityEditJournal(equal) {
   const outstanding = new Set();
   return {
     track(operation) { outstanding.add(operation); },
+    has(operation) { return outstanding.has(operation); },
     finish(operation) { outstanding.delete(operation); },
     clear() { outstanding.clear(); },
+    discardEntity(id) {
+      for (const operation of outstanding) if (operation.entity.id === id) outstanding.delete(operation);
+    },
     hasEarlier(operation) {
       for (const current of outstanding) {
         if (current === operation) break;

@@ -1,3 +1,5 @@
+import { classifyRoomFailure } from './room-operation-result.js';
+import { MAX_ENTITIES, requireEntityCapacity } from './graphics/entity-capacity.js';
 import './style.css';
 import { createScene } from './scene.js';
 import { CollaborationClient, COLLABORATION_PROTOCOL_VERSION } from './collaboration.js';
@@ -16,7 +18,7 @@ import { ENVIRONMENT_VERSION, prepareEnvironment } from './graphics/environment-
 import { sameTrajectory } from './graphics/trajectory-settings.js';
 import { changeParticles, EMPTY_PARTICLES, sameParticleSettings } from './graphics/particle-settings.js';
 import { createModelLibrary } from './graphics/model-assets.js';
-import { isCatalogModel, modelCatalog, PRIVATE_MODEL } from './graphics/model-settings.js';
+import { modelCatalog, PRIVATE_MODEL } from './graphics/model-settings.js';
 import { bindModelControls } from './model-controls.js';
 
 const container = document.querySelector('#scene-container');
@@ -55,6 +57,15 @@ try {
   const participants = new Map();
   const editLocks = new Map();
   const pendingOperations = [];
+  const provisionalCreations = new Map();
+  sceneControls.setReservedCapacity(() => {
+    if (!lightingSession.shared && !connectionAttemptInProgress) return 0;
+    let reserved = 0;
+    for (const id of provisionalCreations.keys()) {
+      if (!serverEntities.has(id) && !sceneControls.getEntity(id)) reserved += 1;
+    }
+    return reserved;
+  });
   const activeEdits = new Map();
   const editJournal = createEntityEditJournal(sameEntityState);
   const retryTimers = new Map();
@@ -81,7 +92,11 @@ try {
       else sceneControls.removeEntity(id);
     },
   });
-  const { syncSelectedEntity, renderEntityList, cancelLocalInputs } = panel;
+  const { syncSelectedEntity, cancelLocalInputs } = panel;
+  function renderEntityList() {
+    panel.renderEntityList();
+    modelControls.sync(sceneControls.getSelectedEntity());
+  }
   const lightingSession = createLightingSession({
     render(settings) {
       if (signal.aborted) return;
@@ -131,8 +146,13 @@ try {
       cancelLocalInputs();
       lightingControls.cancel();
       particleControls.cancel();
+      for (const [id, creation] of provisionalCreations) {
+        creation.cancelled = true;
+        abandonCreation(id);
+      }
     }
-    sceneControls.applyEnvironmentEntities(change.entities, replace);
+    if (shared && !replace) makeRoomForConfirmedEntities(change.entities);
+    sceneControls.applyEnvironmentEntities(change.entities, replace, shared);
     if (shared) {
       if (replace) {
         serverEntities.clear();
@@ -177,15 +197,19 @@ try {
     if (pendingOperations.length || activeEdits.size) {
       throw new Error('Conclua a sincronização das edições antes de aplicar um ambiente.');
     }
+    if (mode === 'add' && !unresolvedEnvironment) {
+      requireEntityCapacity(sceneControls.capacityUsed(), preset.objects.length);
+    }
     unresolvedEnvironment = command;
     try {
       const ids = await client.applyEnvironment(command);
       unresolvedEnvironment = null;
       return ids;
     } catch (error) {
-      if (client.connected && error.message.includes('Ambiente rejeitado.')) {
+      const result = classifyRoomFailure(error, client.connected);
+      if (result.terminal) {
         unresolvedEnvironment = null;
-        throw error;
+        throw new Error(result.message);
       }
       throw new Error('A confirmação do ambiente está pendente. Após reconectar, repita o mesmo ambiente e modo.');
     }
@@ -274,12 +298,58 @@ try {
     collaborationMessage.textContent = text;
   }
 
+  function makeRoomForConfirmedEntities(incoming) {
+    const incomingIds = new Set(incoming.map(({ id }) => id));
+    let excess = sceneControls.count() +
+      incoming.filter(({ id }) => !sceneControls.getEntity(id)).length - MAX_ENTITIES;
+    if (excess <= 0) return;
+    // A durable addition takes precedence over the local rendering of an unconfirmed creation.
+    // Keep its command until the server answers, including after an ambiguous delivery.
+    for (const id of provisionalCreations.keys()) {
+      if (incomingIds.has(id) || serverEntities.has(id) || !sceneControls.getEntity(id)) continue;
+      discardProvisionalView(id);
+      if (--excess <= 0) break;
+    }
+  }
+
+  function confirmCreation(id) {
+    const operation = provisionalCreations.get(id);
+    if (!operation) return false;
+    operation.confirmed = true;
+    provisionalCreations.delete(id);
+    clearTimeout(retryTimers.get(operation));
+    retryTimers.delete(operation);
+    return true;
+  }
+
+  function abandonCreation(id) {
+    provisionalCreations.delete(id);
+    for (let index = pendingOperations.length - 1; index >= 0; index -= 1) {
+      const pending = pendingOperations[index];
+      if ((pending.entity?.id ?? pending.id) !== id) continue;
+      clearTimeout(retryTimers.get(pending));
+      retryTimers.delete(pending);
+      pendingOperations.splice(index, 1);
+    }
+    editJournal.discardEntity(id);
+  }
+
+  function discardProvisionalView(id) {
+    previews.end(id);
+    activeEdits.delete(id);
+    cancelLocalInputs(id);
+    sceneControls.removeSharedEntity(id);
+    renderEntityList();
+    syncSelectedEntity();
+  }
+
   function restoreServerEntity(entityId, refresh = true) {
     if (signal.aborted) return;
     const authoritative = serverEntities.get(entityId);
     if (!authoritative || activeEdits.has(entityId)) return;
     sceneControls.clearRemoteTransformPreview(entityId);
     const visible = editJournal.project(authoritative);
+    makeRoomForConfirmedEntities([authoritative]);
     if (!sameEntityState(sceneControls.serializeEntity(entityId), visible)) {
       cancelLocalInputs(entityId);
       sceneControls.applySharedEntity(visible);
@@ -331,22 +401,12 @@ try {
       finishEdit(operation);
     } catch (error) {
       if (!final || signal.aborted) return;
-      if (!sameConnection() || !error.message.includes('Edição rejeitada.')) {
-        deferOperation(operation);
-        showCollaborationMessage('Confirmação pendente. A edição será verificada com o servidor.');
-        if (sameConnection() && !retryTimers.has(operation)) {
-          const retry = operation.retryCount ?? 0;
-          if (retry < 4) {
-            operation.retryCount = retry + 1;
-            retryTimers.set(operation, setTimeout(() => {
-              retryTimers.delete(operation);
-              if (!signal.aborted && collaborationClient?.connected) void flushPendingOperations();
-            }, 1000 * 2 ** retry));
-          }
-        }
-      } else {
+      const result = classifyRoomFailure(error, sameConnection());
+      if (result.terminal) {
         finishEdit(operation);
-        showCollaborationMessage(error.message.slice(error.message.indexOf('Edição rejeitada.')));
+        reportOperationResult(result);
+      } else {
+        retryOperation(operation, result);
       }
     } finally {
       if (sameConnection() && !activeEdits.has(entity.id) && client.heldLocks.has(entity.id)) {
@@ -356,37 +416,102 @@ try {
     }
   }
 
+  function reportOperationResult(result) {
+    showCollaborationMessage(result.message);
+    panel.reportObjectAction(result.message);
+  }
+
+  function retryOperation(operation, result) {
+    deferOperation(operation);
+    showCollaborationMessage(result.status === 'offline'
+      ? 'Alteração aguardando a reconexão.'
+      : 'Confirmação pendente. A alteração será verificada com o servidor.');
+    const retry = operation.retryCount ?? 0;
+    if (result.status !== 'offline' && retry < 4 && !retryTimers.has(operation)) {
+      operation.retryCount = retry + 1;
+      retryTimers.set(operation, setTimeout(() => {
+        retryTimers.delete(operation);
+        if (!signal.aborted && collaborationClient?.connected) void flushPendingOperations();
+      }, 1000 * 2 ** retry));
+    }
+  }
+
   async function processOperation(operation) {
-    if (operation.kind === 'update') return processEdit(operation);
-    if (operation.isCurrent && !operation.isCurrent()) return;
-    if (!collaborationClient?.connected) {
+    const id = operation.entity?.id ?? operation.id;
+    if (operation.cancelled || operation.confirmed || (operation.isCurrent && !operation.isCurrent())) return;
+    if (operation.kind !== 'create' && provisionalCreations.has(id) && !serverEntities.has(id)) {
       if (operation.final !== false) deferOperation(operation);
       return;
     }
-    if (operation.kind === 'delete') {
-      if (!serverEntities.has(operation.id)) return;
-      const lock = await collaborationClient.acquireEditLock(operation.id);
-      if (!lock.granted) {
-        deferOperation(operation);
-        showCollaborationMessage(lock.reason ?? `Objeto bloqueado por ${lock.ownerName}.`);
-        return;
-      }
-      try {
-        await collaborationClient.deleteEntity(operation.id);
-      } finally {
-        if (collaborationClient.heldLocks.has(operation.id)) {
-          await collaborationClient.releaseEditLock(operation.id);
-        }
-      }
+    if (operation.kind === 'update') {
+      if (!operation.final || editJournal.has(operation)) return processEdit(operation);
       return;
     }
+    const client = collaborationClient;
+    if (!client?.connected) {
+      deferOperation(operation);
+      return;
+    }
+    const connectionId = client.connection.connectionId;
+    const sameConnection = () => client.connected && client.connection.connectionId === connectionId;
+    try {
+      if (operation.kind === 'delete') {
+        if (!serverEntities.has(id)) return;
+        const lock = await client.acquireEditLock(id);
+        if (!sameConnection()) {
+          deferOperation(operation);
+          return;
+        }
+        if (!lock.granted) {
+          if (lock.ownerName) deferOperation(operation);
+          showCollaborationMessage(lock.reason ?? `Objeto bloqueado por ${lock.ownerName}.`);
+          return;
+        }
+        try {
+          await client.deleteEntity(id);
+        } finally {
+          if (sameConnection() && client.heldLocks.has(id)) {
+            try { await client.releaseEditLock(id); }
+            catch (error) { showCollaborationMessage(error.message); }
+          }
+        }
+        return;
+      }
 
-    if (!serverEntities.has(operation.entity.id)) await collaborationClient.createEntity(operation.entity);
+      if (!serverEntities.has(id)) await client.createEntity(operation.entity);
+      confirmCreation(id);
+      renderEntityList();
+      if (pendingOperations.length) void flushPendingOperations();
+    } catch (error) {
+      if (signal.aborted || operation.confirmed || operation.cancelled) return;
+      const result = classifyRoomFailure(error, sameConnection());
+      if (!result.terminal) {
+        retryOperation(operation, result);
+        return;
+      }
+      if (operation.kind === 'create') {
+        if (serverEntities.has(id)) confirmCreation(id);
+        else {
+          abandonCreation(id);
+          discardProvisionalView(id);
+        }
+      }
+      reportOperationResult(result);
+    }
   }
 
   function enqueueOperation(operation) {
     if (operation.entity?.type === PRIVATE_MODEL || sceneControls.getEntity(operation.id)?.privateModel) {
       return Promise.resolve();
+    }
+    if (operation.kind === 'create') provisionalCreations.set(operation.entity.id, operation);
+    if (operation.kind === 'delete' && !lightingSession.shared && !connectionAttemptInProgress) {
+      const creation = provisionalCreations.get(operation.id);
+      if (creation) {
+        creation.cancelled = true;
+        abandonCreation(operation.id);
+        return Promise.resolve();
+      }
     }
     if (operation.kind === 'update' && operation.final) {
       if (!operation.before || sameEntityState(operation.before, operation.entity)) return Promise.resolve();
@@ -396,23 +521,7 @@ try {
       if (operation.final !== false) deferOperation(operation);
       return Promise.resolve();
     }
-    const task = operationQueue.then(() => processOperation(operation));
-    operationQueue = task.catch((error) => {
-      if (operation.final === false) return;
-      if (operation.kind === 'create' && isCatalogModel(operation.entity.type) &&
-          collaborationClient?.connected && error.message.includes('Modelo rejeitado.')) {
-        sceneControls.removeSharedEntity(operation.entity.id);
-        showCollaborationMessage(error.message);
-        return;
-      }
-      if (!collaborationClient?.connected || operation.kind !== 'update') {
-        deferOperation(operation);
-        showCollaborationMessage(`Alteração mantida localmente e aguardando envio: ${error.message}`);
-      } else {
-        restoreServerEntity(operation.entity.id);
-        showCollaborationMessage(`Não foi possível confirmar a alteração: ${error.message}`);
-      }
-    });
+    operationQueue = operationQueue.then(() => processOperation(operation)).catch(console.error);
     return operationQueue;
   }
 
@@ -425,21 +534,14 @@ try {
   function flushPendingOperations() {
     operationQueue = operationQueue.then(async () => {
       const batch = pendingOperations.splice(0);
-      for (let index = 0; index < batch.length; index += 1) {
-        const operation = batch[index];
+      for (const operation of batch) {
         if (retryTimers.has(operation)) {
           deferOperation(operation);
           continue;
         }
-        try {
-          await processOperation(operation);
-        } catch (error) {
-          pendingOperations.unshift(...batch.slice(index));
-          showCollaborationMessage(`Alterações aguardam sincronização: ${error.message}`);
-          return;
-        }
+        await processOperation(operation);
       }
-    });
+    }).catch(console.error);
     return operationQueue;
   }
 
@@ -450,7 +552,10 @@ try {
     modelControls.cancel('Carregamento cancelado pela sincronização da cena.');
     cancelLocalInputs();
     serverEntities.clear();
-    for (const entity of snapshot.entities) serverEntities.set(entity.id, entity);
+    for (const entity of snapshot.entities) {
+      serverEntities.set(entity.id, entity);
+      confirmCreation(entity.id);
+    }
     participants.clear();
     for (const participant of snapshot.participants) participants.set(participant.id, participant);
     editLocks.clear();
@@ -485,6 +590,7 @@ try {
       },
       onEntityUpserted: (entity) => {
         serverEntities.set(entity.id, entity);
+        if (confirmCreation(entity.id) && pendingOperations.length) void flushPendingOperations();
         restoreServerEntity(entity.id);
       },
       onEntityPreviewed: (entity) => {
@@ -537,7 +643,11 @@ try {
         enqueueOperation({ kind: 'create', entity });
       }
     },
-    onEntityDeleted: (id) => enqueueOperation({ kind: 'delete', id }),
+    onEntityDeleted: (id) => {
+      const task = enqueueOperation({ kind: 'delete', id });
+      renderEntityList();
+      return task;
+    },
     onEntityChanged: publishEntity,
     onEditStateChange: (entityId, editing, finalEntity) => {
       if (sceneControls.getEntity(entityId)?.privateModel) return;
@@ -582,7 +692,6 @@ try {
   sceneControls.setSelectionChangeHandler(() => {
     renderEntityList();
     syncSelectedEntity();
-    modelControls.sync(sceneControls.getSelectedEntity());
   });
 
   collaborationOpenButton.addEventListener('click', () => {
@@ -637,9 +746,9 @@ try {
         'error',
         'Não foi possível conectar agora. Verifique a conexão e tente novamente.',
       );
-      showCollaborationMessage(
-        'A colaboração está indisponível no momento. Suas alterações permanecem neste navegador.',
-      );
+      const result = classifyRoomFailure(error);
+      showCollaborationMessage(result.terminal ? result.message :
+        'A colaboração está indisponível no momento. Suas alterações permanecem neste navegador.');
     } finally {
       if (attemptId === connectionAttemptId) {
         connectionAttemptInProgress = false;

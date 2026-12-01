@@ -1,3 +1,4 @@
+import { classifyRoomFailure } from './room-operation-result.js';
 import {
   HubConnectionBuilder,
   HubConnectionState,
@@ -75,9 +76,12 @@ export class CollaborationClient {
         await this.joinRoom(generation);
       } catch (error) {
         if (generation === this.connectionGeneration) {
+          const result = classifyRoomFailure(error);
           this.handlers.onStatus?.(
             'error',
-            'Não foi possível sincronizar a reconexão. Tente conectar novamente.',
+            result.status === 'protocol'
+              ? result.message
+              : 'Não foi possível sincronizar a reconexão. Tente conectar novamente.',
           );
         }
       }

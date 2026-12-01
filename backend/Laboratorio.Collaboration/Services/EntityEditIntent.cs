@@ -30,7 +30,7 @@ internal static class EntityEditIntent
             if (!final && !transform)
                 throw new InvalidOperationException("Somente transformações podem ser enviadas como prévia.");
             if (equal.Equals(current, baseline) || equal.Equals(current, requested)) return requested;
-            throw new InvalidOperationException($"Conflito em {label}. A alteração confirmada por outro participante foi preservada.");
+            throw RoomOperationFailure.Domain("conflict", $"Conflito em {label}. A alteração confirmada por outro participante foi preservada.");
         }
     }
 }

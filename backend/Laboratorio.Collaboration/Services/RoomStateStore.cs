@@ -6,7 +6,6 @@ namespace Laboratorio.Collaboration.Services;
 public sealed class RoomStateStore
 {
     private static readonly TimeSpan LockLease = TimeSpan.FromSeconds(20);
-    private const int MaximumEntities = 100;
     private const int MaximumNameLength = 32;
     private const double WorkspaceLimit = 10;
     private const double WorkspaceHeight = 10;
@@ -51,8 +50,7 @@ public sealed class RoomStateStore
         {
             var restoredEntities = entities.Select(CanonicalizeEntity).ToArray();
             ModelCatalog.ValidateBudget(restoredEntities);
-            if (restoredEntities.Length > MaximumEntities ||
-                restoredEntities.Select(entity => entity.Id).Distinct(StringComparer.Ordinal).Count() !=
+            if (restoredEntities.Select(entity => entity.Id).Distinct(StringComparer.Ordinal).Count() !=
                 restoredEntities.Length)
             {
                 throw new InvalidOperationException("O cenário persistido contém entidades inválidas.");
@@ -152,9 +150,9 @@ public sealed class RoomStateStore
         {
             if (!_initialized)
             {
-                if (initialEntities.Count > MaximumEntities)
+                if (initialEntities.Count > RoomLimits.Entities)
                 {
-                    throw new InvalidOperationException("O snapshot inicial excede o limite de objetos.");
+                    throw RoomOperationFailure.Domain("capacity", RoomLimits.CapacityMessage);
                 }
 
                 ModelCatalog.ValidateBudget(initialEntities);
@@ -288,21 +286,21 @@ public sealed class RoomStateStore
         }
     }
 
-    public EntityDto CreateEntity(string connectionId, EntityDto entity)
+    public EntityDto CreateEntity(string connectionId, EntityDto entity, bool replayExisting = false)
     {
         entity = CanonicalizeEntity(entity);
         lock (_sync)
         {
             RequireParticipant(connectionId);
-            if (_entities.Count >= MaximumEntities)
+            if (_entities.TryGetValue(entity.Id, out var existing))
             {
-                throw new InvalidOperationException("A sala atingiu o limite de objetos.");
-            }
-
-            if (_entities.ContainsKey(entity.Id))
-            {
+                if (replayExisting) return existing;
                 throw new InvalidOperationException("Já existe um objeto com esse ID.");
             }
+
+            if (_entities.Count >= RoomLimits.Entities)
+                throw RoomOperationFailure.Domain("capacity", RoomLimits.CapacityMessage);
+
             if (ModelCatalog.Find(entity.Type) is not null) ModelCatalog.ValidateBudget(_entities.Values.Append(entity));
 
             var stored = entity with { LastEditor = _participants[connectionId].Name };
@@ -329,7 +327,7 @@ public sealed class RoomStateStore
                 try { entity = CanonicalizeEntity(entity); }
                 catch (InvalidOperationException error)
                 {
-                    throw new InvalidOperationException($"A edição é incompatível com o estado confirmado. {error.Message}", error);
+                    throw RoomOperationFailure.Domain("conflict", $"A edição é incompatível com o estado confirmado. {error.Message}", error);
                 }
             }
             if (committed.Type != entity.Type && (ModelCatalog.Find(committed.Type) is not null || ModelCatalog.Find(entity.Type) is not null))
@@ -383,9 +381,9 @@ public sealed class RoomStateStore
             RequireParticipant(connectionId);
             var replace = command.Mode == "replace";
             if (replace && _locks.Values.Any(item => item.ExpiresAt > _timeProvider.GetUtcNow()))
-                throw new InvalidOperationException("Conclua as edições bloqueadas antes de substituir a cena.");
-            if ((replace ? 0 : _entities.Count) + preset.Objects.Length > MaximumEntities)
-                throw new InvalidOperationException($"Limite de {MaximumEntities} objetos por sala.");
+                throw RoomOperationFailure.Domain("conflict", "Conclua as edições bloqueadas antes de substituir a cena.");
+            if ((replace ? 0 : _entities.Count) + preset.Objects.Length > RoomLimits.Entities)
+                throw RoomOperationFailure.Domain("capacity", RoomLimits.CapacityMessage);
 
             var ids = _entities.Keys.ToHashSet();
             ids.UnionWith(_particles.Effects.EnumerateObject().Select(effect => effect.Name));
@@ -585,7 +583,7 @@ public sealed class RoomStateStore
             entityLock.ParticipantId != connectionId ||
             entityLock.ExpiresAt <= _timeProvider.GetUtcNow())
         {
-            throw new InvalidOperationException("É necessário possuir o bloqueio do objeto para alterá-lo.");
+            throw RoomOperationFailure.Domain("conflict", "É necessário possuir o bloqueio do objeto para alterá-lo.");
         }
     }
 
