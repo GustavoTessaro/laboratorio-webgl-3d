@@ -434,6 +434,9 @@ public sealed partial class RoomPersistenceService(
         int protocolVersion,
         IReadOnlyCollection<EntityDto> initialEntities)
     {
+        // Initialization holds the write lock while restoring the database.
+        // Report unavailability promptly and still revalidate after acquiring the lock.
+        EnsureReady();
         await _writeLock.WaitAsync();
         try
         {

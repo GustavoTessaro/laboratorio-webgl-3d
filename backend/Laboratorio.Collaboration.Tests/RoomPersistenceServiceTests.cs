@@ -584,6 +584,30 @@ public sealed class RoomPersistenceServiceTests
     }
 
     [Fact]
+    public async Task JoinReturnsTransientFailureWhileStartupOwnsTheWriteLock()
+    {
+        await using var connection = await OpenDatabaseAsync();
+        var factory = new PausedStartupFactory(CreateFactory(connection));
+        var store = new RoomStateStore();
+        using var service = CreateService(factory, store);
+        await service.StartAsync(CancellationToken.None);
+        try
+        {
+            await factory.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var room = service.JoinAsync("ana", "Ana", CollaborationProtocol.Version, [CreateBox()]);
+            Assert.True(room.IsCompleted);
+            var failure = await Assert.ThrowsAsync<RoomPersistenceException>(() => room);
+            Assert.False(failure.RequiresReconciliation);
+            Assert.Empty(store.GetSnapshot().Entities);
+        }
+        finally
+        {
+            factory.Release.TrySetResult();
+            await service.StopAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
     public async Task JoinBeforePersistenceIsReadyDoesNotInitializeOrSeedTheRoom()
     {
         await using var connection = await OpenDatabaseAsync();
@@ -1139,6 +1163,22 @@ public sealed class RoomPersistenceServiceTests
         while (!service.IsReady)
         {
             await Task.Delay(5, timeout.Token);
+        }
+    }
+
+    private sealed class PausedStartupFactory(IDbContextFactory<RoomDbContext> inner)
+        : IDbContextFactory<RoomDbContext>
+    {
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public RoomDbContext CreateDbContext() => inner.CreateDbContext();
+
+        public async Task<RoomDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default)
+        {
+            Entered.TrySetResult();
+            await Release.Task.WaitAsync(cancellationToken);
+            return await inner.CreateDbContextAsync(cancellationToken);
         }
     }
 

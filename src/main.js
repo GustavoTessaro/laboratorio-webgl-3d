@@ -204,7 +204,7 @@ try {
 
   async function loadEnvironment(preset, mode) {
     const client = collaborationClient;
-    if (connectionAttemptInProgress || (lightingSession.shared && !client?.connected)) {
+    if (roomRequested && !client?.connected) {
       throw new Error('Reconecte à sala ou escolha continuar no modo local.');
     }
     if (mode === 'replace' && (activeEdits.size || lightingSession.pending || particleSession.pending)) {
@@ -269,27 +269,36 @@ try {
 
   function setCollaborationStatus(state, text) {
     if (signal.aborted) return;
+    const previousState = collaborationStatus.dataset.state;
+    const previousMessage = collaborationStatus.textContent;
     collaborationStatus.dataset.state = state;
     const mode = state === 'connected' || lightingSession.shared ? 'Modo colaborativo' : 'Modo local';
-    collaborationStatus.textContent = !roomRequested ? 'Modo local · desconectado' : `${mode} · ${state === 'disconnected' ? 'desconectado da sala' : text}`;
+    const label = !roomRequested && state !== 'leaving' ? 'Modo local · desconectado' :
+      `${mode} · ${state === 'disconnected' ? 'desconectado da sala' : text}`;
+    if (previousMessage !== label) collaborationStatus.textContent = label;
     localModeExit.setRoomRequested(roomRequested);
     collaborationOpenButton.hidden = state === 'connected';
     collaborationConnected = state === 'connected';
     const buttonText = {
       connected: 'Conectado',
       connecting: 'Conectando à sala...',
-      reconnecting: 'Reconectando à sala...',
+      reconnecting: 'Reconectando…',
+      joining: 'Ingressando…',
+      waiting: 'Aguardando a sala…',
+      hydrating: 'Recuperando a cena…',
+      leaving: 'Saindo…',
+      unavailable: 'Tentar novamente',
       error: 'Tentar novamente',
       disconnected: 'Entrar na sala',
     }[state] ?? 'Conectar';
-    const loading = state === 'connecting' || state === 'reconnecting';
+    const loading = ['connecting', 'reconnecting', 'joining', 'waiting', 'hydrating', 'leaving'].includes(state);
     collaborationOpenButton.textContent = buttonText;
     collaborationSubmitButton.textContent = buttonText;
     collaborationOpenButton.dataset.loading = String(loading);
     collaborationSubmitButton.dataset.loading = String(loading);
     collaborationOpenButton.disabled = state === 'connected' || loading;
     collaborationSubmitButton.disabled = state === 'connected' || loading;
-    if (state === 'disconnected' || state === 'reconnecting' || state === 'error') {
+    if (state !== previousState && ['disconnected', 'reconnecting', 'unavailable', 'error'].includes(state)) {
       lightingControls.cancel();
       lightingSession.pause();
       particleControls.cancel();
@@ -617,14 +626,15 @@ try {
     for (const lock of snapshot.locks) editLocks.set(lock.entityId, lock);
     sceneControls.applySharedSnapshot(snapshot.entities);
     lightingControls.cancel();
-    lightingSession.resume(snapshot.lighting);
+    const ready = Boolean(collaborationClient?.connected);
+    lightingSession.resume(snapshot.lighting, ready);
     particleControls.cancel();
-    particleSession.resume(snapshot.particles);
+    particleSession.resume(snapshot.particles, ready);
     for (const entity of snapshot.entities) restoreServerEntity(entity.id, false);
     renderEntityList();
     syncSelectedEntity();
     renderParticipants();
-    if (!joining) void flushPendingOperations();
+    if (!joining && ready) void flushPendingOperations();
   }
 
   function createCollaborationClient(CollaborationClient) {
@@ -639,6 +649,8 @@ try {
       onStatus: setCollaborationStatus,
       onSnapshot: applyRoomSnapshot,
       onRoomReady() {
+        lightingSession.activate();
+        particleSession.activate();
         if (collaborationDialog.open) collaborationDialog.close();
         void flushPendingOperations();
       },
@@ -683,7 +695,7 @@ try {
         updatePresence(lock.entityId);
         renderEntityList();
         syncSelectedEntity();
-        if (!lock.participantId && pendingOperations.length > 0) {
+        if (!lock.participantId && collaborationClient?.connected && pendingOperations.length > 0) {
           void flushPendingOperations().catch((error) => {
             showCollaborationMessage(`Alterações aguardam sincronização: ${error.message}`);
           });
@@ -780,6 +792,7 @@ try {
   }, signal);
 
   function returnToLocal() {
+    if (roomRequested) setCollaborationStatus('leaving', 'Saindo da colaboração…');
     const client = collaborationClient;
     collaborationClient = null;
     if (roomRequested) {
@@ -838,10 +851,9 @@ try {
     } catch (error) {
       if (attemptId !== connectionAttemptId || error.name === 'AbortError') return;
       console.warn('Não foi possível conectar à sala de colaboração.', error);
-      setCollaborationStatus(
-        'error',
-        'Não foi possível conectar agora. Verifique a conexão e tente novamente.',
-      );
+      if (!['unavailable', 'error'].includes(collaborationStatus.dataset.state)) {
+        setCollaborationStatus('error', 'Não foi possível conectar agora. Verifique a conexão e tente novamente.');
+      }
       const result = classifyRoomFailure(error);
       showCollaborationMessage(result.terminal ? result.message :
         'A colaboração está indisponível no momento. Suas alterações permanecem neste navegador.');
@@ -850,12 +862,7 @@ try {
         connectionAttemptInProgress = false;
         if (allowsPrivate()) modelControls.setParked(sceneControls.setPrivateModelsVisible(true));
         else modelControls.sync();
-        if (collaborationClient?.connected) {
-          setCollaborationStatus(
-            'connected',
-            `Conectado à sala ${collaborationClient.lastSnapshot?.roomId ?? ''}`.trim(),
-          );
-        }
+
       }
     }
   }, { signal });

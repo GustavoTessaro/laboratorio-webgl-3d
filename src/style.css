@@ -114,10 +114,15 @@ a {
 }
 
 .collaboration-status[data-state='connecting'],
+.collaboration-status[data-state='joining'],
+.collaboration-status[data-state='waiting'],
+.collaboration-status[data-state='hydrating'],
+.collaboration-status[data-state='leaving'],
 .collaboration-status[data-state='reconnecting'] {
   color: #f1c75b;
 }
 
+.collaboration-status[data-state='unavailable'],
 .collaboration-status[data-state='error'] {
   color: #ffb6a9;
 }

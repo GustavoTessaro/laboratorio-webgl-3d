@@ -7,17 +7,18 @@ import {
 
 import { COLLABORATION_PROTOCOL_VERSION } from './collaboration-protocol.js';
 import { createRoomDelivery } from './room-delivery.js';
+import { classifyJoinFailure, recoverRoom, ROOM_RECOVERY_TIMEOUT, untilAborted } from './room-recovery.js';
 
 export { COLLABORATION_PROTOCOL_VERSION, COLLABORATION_ROOM_ID } from './collaboration-protocol.js';
-const HUB_URL = import.meta.env.VITE_COLLABORATION_URL?.trim()
-  || (import.meta.env.DEV ? 'http://localhost:5080/hubs/laboratory' : null);
+const HUB_URL = import.meta.env?.VITE_COLLABORATION_URL?.trim()
+  || (import.meta.env?.DEV ? 'http://localhost:5080/hubs/laboratory' : null);
 
 export class CollaborationClient {
-  constructor(handlers = {}) {
-    if (!HUB_URL) {
+  constructor(handlers = {}, { connection, retryDelays, wait, recoveryTimeoutMs = ROOM_RECOVERY_TIMEOUT } = {}) {
+    if (!connection && !HUB_URL) {
       throw new Error('Configure VITE_COLLABORATION_URL para habilitar a colaboração.');
     }
-    if (!import.meta.env.DEV) {
+    if (!connection && !import.meta.env?.DEV) {
       let hubUrl;
       try {
         hubUrl = new URL(HUB_URL);
@@ -31,6 +32,9 @@ export class CollaborationClient {
 
     this.handlers = handlers;
     this.joined = false;
+    this.hydrating = false;
+    this.recoveryOptions = { retryDelays, wait, recoveryTimeoutMs };
+    this.recovery = null;
     this.displayName = '';
     this.initialEntities = [];
     this.connectPromise = null;
@@ -42,7 +46,7 @@ export class CollaborationClient {
     this.pendingLocks = new Map();
     this.queuedRoomEvents = [];
     this.renewalTimer = null;
-    this.connection = new HubConnectionBuilder()
+    this.connection = connection ?? new HubConnectionBuilder()
       .withUrl(HUB_URL)
       .withAutomaticReconnect([0, 2000, 5000, 10000])
       .configureLogging(LogLevel.Warning)
@@ -58,7 +62,7 @@ export class CollaborationClient {
       },
     });
     const orderedRoomEvent = (event, handler) => this.connection.on(event, (value) => {
-      if (this.joined) this.delivery.push(handler, value);
+      if (this.joined || this.hydrating) this.delivery.push(handler, value);
       else if (this.joinPromise && !this.delivery.signal.aborted) this.queuedRoomEvents.push([handler, value]);
     });
     orderedRoomEvent('ParticipantJoined', 'onParticipantJoined');
@@ -73,43 +77,68 @@ export class CollaborationClient {
     orderedRoomEvent('LockChanged', 'onLockChanged');
     orderedRoomEvent('LockExpired', 'onLockChanged');
     this.connection.onreconnecting(() => {
-      this.connectionGeneration += 1;
-      this.joined = false;
-      this.delivery.reset();
-      this.joinPromise = null;
-      this.queuedRoomEvents.length = 0;
-      this.heldLocks.clear();
-      this.pendingLocks.clear();
-      this.handlers.onStatus?.('reconnecting', 'Reconectando à sala…');
+      this.invalidateRoom();
+      this.handlers.onStatus?.('reconnecting', 'Reconectando à colaboração…');
     });
-    this.connection.onreconnected(async () => {
+    this.connection.onreconnected(() => {
       if (this.connection.state !== HubConnectionState.Connected) return;
-      const generation = this.connectionGeneration;
-      this.handlers.onStatus?.('reconnecting', 'Reconectando à sala...');
-      try {
-        await this.joinRoom(generation);
-      } catch (error) {
-        if (generation === this.connectionGeneration) {
-          const result = classifyRoomFailure(error);
-          this.handlers.onStatus?.(
-            'error',
-            result.status === 'protocol'
-              ? result.message
-              : 'Não foi possível sincronizar a reconexão. Tente conectar novamente.',
-          );
-        }
-      }
+      return this.recoverCurrentRoom(true).catch(() => {});
     });
     this.connection.onclose(() => {
-      this.joined = false;
-      this.delivery.reset();
-      this.joinPromise = null;
-      this.queuedRoomEvents.length = 0;
-      this.heldLocks.clear();
-      this.pendingLocks.clear();
-      this.stopRenewal();
-      this.handlers.onStatus?.('disconnected', 'Colaboração desconectada · modo local');
+      this.invalidateRoom();
+      if (!this.stopping) {
+        this.handlers.onStatus?.('unavailable', 'Não foi possível restabelecer a conexão. Tente novamente.');
+      }
     });
+  }
+
+  invalidateRoom() {
+    this.connectionGeneration += 1;
+    this.recovery?.controller.abort();
+    this.recovery = null;
+    this.joined = this.hydrating = false;
+    this.delivery.reset();
+    this.joinPromise = null;
+    this.queuedRoomEvents.length = 0;
+    this.heldLocks.clear();
+    this.pendingLocks.clear();
+    this.stopRenewal();
+  }
+
+  recoverCurrentRoom(restoring) {
+    if (this.recovery) return this.recovery.task;
+    const generation = this.connectionGeneration;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const { recoveryTimeoutMs, retryDelays, wait } = this.recoveryOptions;
+    const timeout = new Error('O tempo de recuperação automática foi esgotado.');
+    timeout.name = 'TimeoutError';
+    const timer = setTimeout(() => controller.abort(timeout), recoveryTimeoutMs);
+    this.handlers.onStatus?.('joining', restoring ? 'Ingressando novamente na sala…' : 'Ingressando na sala…');
+    const task = recoverRoom(() => this.joinRoom(generation, signal, restoring), {
+      signal, retryDelays, wait,
+      canRetry: () => this.connection.state === HubConnectionState.Connected,
+      onWaiting: () => this.handlers.onStatus?.('waiting', 'Aguardando disponibilidade da sala…'),
+    }).catch(async (error) => {
+      if (generation !== this.connectionGeneration) throw error;
+      const outcome = classifyJoinFailure(error);
+      const recoveredLater = ['transient', 'offline', 'timeout', 'ambiguous'].includes(outcome);
+      if (outcome !== 'cancelled') {
+        // Close an exhausted or rejected session so a later transport event cannot restart it.
+        await this.stop().catch(console.warn);
+        const detail = classifyRoomFailure(error).message;
+        const message = outcome === 'protocol' ? detail :
+          recoveredLater ? 'A recuperação automática foi encerrada. Tente novamente ou volte ao modo local.' :
+          'Não foi possível ingressar na sala. ' + detail;
+        this.handlers.onStatus?.(recoveredLater ? 'unavailable' : 'error', message);
+      }
+      throw error;
+    }).finally(() => {
+      clearTimeout(timer);
+      if (this.recovery?.controller === controller) this.recovery = null;
+    });
+    this.recovery = { controller, task };
+    return task;
   }
 
   get connected() {
@@ -128,6 +157,7 @@ export class CollaborationClient {
         }
       }
     }
+    if (this.recovery) return this.recovery.task;
     if (this.connectPromise) return this.connectPromise;
     if (this.connected && this.lastSnapshot) return this.lastSnapshot;
 
@@ -138,26 +168,14 @@ export class CollaborationClient {
     this.connectPromise = attempt;
     try {
       return await attempt;
-    } catch (error) {
-      this.joined = false;
-      if (generation !== this.connectionGeneration) {
-        const cancellation = new Error('A tentativa de conexão foi cancelada.');
-        cancellation.name = 'AbortError';
-        throw cancellation;
-      }
-      this.handlers.onStatus?.(
-        'error',
-        'Não foi possível conectar agora. Verifique a conexão e tente novamente.',
-      );
-      throw error;
     } finally {
       if (this.connectPromise === attempt) this.connectPromise = null;
     }
   }
 
-  async joinRoom(generation = this.connectionGeneration) {
+  async joinRoom(generation, signal, restoring) {
     if (generation !== this.connectionGeneration) {
-      throw new Error('A tentativa de conexão foi cancelada.');
+      throw new DOMException('A tentativa de conexão foi cancelada.', 'AbortError');
     }
     if (this.connection.state !== HubConnectionState.Connected) {
       throw new Error('A conexão SignalR ainda não está pronta para entrar na sala.');
@@ -168,29 +186,46 @@ export class CollaborationClient {
     this.delivery.reset();
     const firstDelivery = this.delivery.signal;
     this.queuedRoomEvents.length = 0;
-    const attempt = this.connection.invoke(
+    const request = this.connection.invoke(
       'JoinRoom',
       this.displayName,
       COLLABORATION_PROTOCOL_VERSION,
       this.initialEntities,
-    ).then(async (snapshot) => {
-      const loading = this.handlers.prepareRoomEvent?.('onSnapshot', snapshot, firstDelivery);
-      if (loading) await loading;
-      firstDelivery.throwIfAborted();
-      if (generation !== this.connectionGeneration) {
-        throw new Error('A tentativa de conexão foi cancelada.');
+    ).catch((cause) => {
+      const error = new Error(cause?.message ?? String(cause), { cause });
+      error.joinOutcome = classifyJoinFailure(cause, true);
+      throw error;
+    });
+    const attempt = untilAborted(request, signal).then(async (snapshot) => {
+      signal.throwIfAborted();
+      if (snapshot.protocolVersion !== COLLABORATION_PROTOCOL_VERSION) {
+        throw new Error('[ROOM:protocol] A sala usa uma versão incompatível. Atualize a página.');
       }
-      this.joined = true;
-      this.lastSnapshot = snapshot;
-      this.handlers.onStatus?.('connected', `Conectado à sala ${snapshot.roomId}`);
+      this.handlers.onStatus?.('hydrating', 'Recuperando a cena compartilhada…');
+      const loading = this.handlers.prepareRoomEvent?.('onSnapshot', snapshot, firstDelivery);
+      if (loading) await untilAborted(loading, signal);
+      signal.throwIfAborted();
+      firstDelivery.throwIfAborted();
+      this.hydrating = true;
       this.handlers.onSnapshot?.(snapshot, true);
       for (const [handler, value] of this.queuedRoomEvents.splice(0)) this.delivery.push(handler, value);
-      await this.delivery.drain();
+      await untilAborted(this.delivery.drain(), signal);
       firstDelivery.throwIfAborted();
+      signal.throwIfAborted();
+      this.hydrating = false;
+      this.joined = true;
+      this.lastSnapshot = snapshot;
+      this.handlers.onStatus?.('connected', restoring
+        ? 'Colaboração restabelecida.'
+        : `Conectado à sala ${snapshot.roomId}`);
       this.handlers.onRoomReady?.();
       return snapshot;
     }).catch((error) => {
-      if (generation === this.connectionGeneration && !firstDelivery.aborted) this.joined = false;
+      if (generation === this.connectionGeneration) {
+        this.hydrating = this.joined = false;
+        this.delivery.reset();
+        this.queuedRoomEvents.length = 0;
+      }
       throw error;
     });
     this.joinPromise = attempt;
@@ -202,17 +237,26 @@ export class CollaborationClient {
   }
 
   async connectAndJoin(generation) {
-    this.handlers.onStatus?.('connecting', 'Conectando à sala...');
+    const restoring = Boolean(this.lastSnapshot);
     if (this.connection.state === HubConnectionState.Disconnected) {
-      await this.connection.start();
+      this.handlers.onStatus?.('connecting', 'Conectando ao transporte…');
+      try {
+        await this.connection.start();
+      } catch (error) {
+        if (generation !== this.connectionGeneration) {
+          throw new DOMException('A tentativa de conexão foi cancelada.', 'AbortError');
+        }
+        this.handlers.onStatus?.('unavailable', 'Não foi possível conectar ao transporte. Tente novamente.');
+        throw error;
+      }
     }
     if (generation !== this.connectionGeneration) {
-      throw new Error('A tentativa de conexão foi cancelada.');
+      throw new DOMException('A tentativa de conexão foi cancelada.', 'AbortError');
     }
     if (this.connection.state !== HubConnectionState.Connected) {
       throw new Error('A conexão SignalR não chegou ao estado conectado.');
     }
-    return this.joinRoom(generation);
+    return this.recoverCurrentRoom(restoring);
   }
 
   async acquireEditLock(entityId) {
@@ -247,7 +291,7 @@ export class CollaborationClient {
 
   async invokeConfirmed(method, ...args) {
     const signal = this.delivery.signal;
-    const result = await this.connection.invoke(method, ...args);
+    const result = await this.invokeReady(method, ...args);
     signal.throwIfAborted();
     await this.delivery.drain();
     signal.throwIfAborted();
@@ -259,15 +303,15 @@ export class CollaborationClient {
   }
 
   updateEntity(edit) {
-    return edit.final ? this.invokeConfirmed('UpdateEntity', edit) : this.connection.invoke('UpdateEntity', edit);
+    return edit.final ? this.invokeConfirmed('UpdateEntity', edit) : this.invokeReady('UpdateEntity', edit);
   }
 
   updateLighting({ group, patch }) {
-    return this.connection.invoke('UpdateLighting', group, patch);
+    return this.invokeReady('UpdateLighting', group, patch);
   }
 
   updateParticles(command) {
-    return this.connection.invoke('UpdateParticles', command);
+    return this.invokeReady('UpdateParticles', command);
   }
 
   applyEnvironment(command) {
@@ -280,21 +324,22 @@ export class CollaborationClient {
     if (this.heldLocks.size === 0) this.stopRenewal();
   }
 
+  async invokeReady(method, ...args) {
+    if (!this.connected) throw new Error('[ROOM:transient] A sala ainda não está pronta.');
+    return this.connection.invoke(method, ...args);
+  }
+
   async stop() {
     if (this.stopPromise) return this.stopPromise;
-    this.connectionGeneration += 1;
-    this.delivery.reset();
-    this.queuedRoomEvents.length = 0;
-    this.joined = false;
-    this.stopRenewal();
-    this.heldLocks.clear();
-    this.pendingLocks.clear();
+    this.stopping = true;
+    this.invalidateRoom();
     const attempt = this.stopConnection();
     this.stopPromise = attempt;
     try {
       await attempt;
     } finally {
       if (this.stopPromise === attempt) this.stopPromise = null;
+      this.stopping = false;
     }
   }
 

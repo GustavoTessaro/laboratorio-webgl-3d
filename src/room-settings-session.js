@@ -67,9 +67,15 @@ export function createRoomSettingsSession({ initial, change, equal, stateValue, 
       refresh();
     },
     accept(state) { accept(state); },
-    resume(state) {
-      remote = online = true;
+    resume(state, ready = true) {
+      remote = true;
+      online = ready;
       accept(state);
+      if (online) void flush();
+    },
+    activate() {
+      if (!remote) return;
+      online = true;
       void flush();
     },
     pause() {
