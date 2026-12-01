@@ -6,6 +6,7 @@ namespace Laboratorio.Collaboration.Services;
 public sealed class RoomStateStore
 {
     private static readonly TimeSpan LockLease = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan MaximumContinuousLease = TimeSpan.FromMinutes(3);
     private const int MaximumNameLength = 32;
     private const double WorkspaceLimit = 10;
     private const double WorkspaceHeight = 10;
@@ -16,6 +17,7 @@ public sealed class RoomStateStore
     private readonly Dictionary<string, ParticipantDto> _participants = new(StringComparer.Ordinal);
     private readonly Dictionary<string, EntityLock> _locks = new(StringComparer.Ordinal);
     private readonly TimeProvider _timeProvider;
+    private readonly int _maximumParticipants;
     private bool _initialized;
     private bool _replacingEnvironment;
     private RoomLightingDto _lighting = LightingSettings.Default;
@@ -25,9 +27,10 @@ public sealed class RoomStateStore
     {
     }
 
-    public RoomStateStore(TimeProvider timeProvider)
+    public RoomStateStore(TimeProvider timeProvider, int maximumParticipants = 30)
     {
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
+        _maximumParticipants = maximumParticipants;
     }
 
     public bool IsInitialized
@@ -135,6 +138,11 @@ public sealed class RoomStateStore
         return normalized;
     }
 
+    internal bool HasParticipant(string connectionId)
+    {
+        lock (_sync) return _participants.ContainsKey(connectionId);
+    }
+
     public RoomSnapshotDto Join(
         string connectionId,
         string displayName,
@@ -148,6 +156,9 @@ public sealed class RoomStateStore
 
         lock (_sync)
         {
+            if (!_participants.ContainsKey(connectionId) && _participants.Count >= _maximumParticipants)
+                throw RoomOperationFailure.Domain("capacity", "A sala colaborativa está lotada. Aguarde uma vaga ou volte ao modo local.");
+            var name = ValidateDisplayName(displayName);
             if (!_initialized)
             {
                 if (initialEntities.Count > RoomLimits.Entities)
@@ -174,7 +185,7 @@ public sealed class RoomStateStore
                 _initialized = true;
             }
 
-            _participants[connectionId] = new ParticipantDto(connectionId, ValidateDisplayName(displayName));
+            _participants[connectionId] = new ParticipantDto(connectionId, name);
             return SnapshotUnsafe();
         }
     }
@@ -235,16 +246,30 @@ public sealed class RoomStateStore
                 return new LockResultDto(false, existing.ParticipantName, "Objeto bloqueado por outro participante.");
             }
 
+            if ((existing is null || existing.ExpiresAt <= now || existing.ParticipantId != connectionId) &&
+                _locks.Values.Count(item => item.ParticipantId == connectionId && item.ExpiresAt > now) >= 2)
+                return new LockResultDto(false, Reason: "Conclua uma edição antes de bloquear outro objeto.");
+
+            var acquiredAt = existing is not null && existing.ParticipantId == connectionId && existing.ExpiresAt > now
+                ? existing.AcquiredAt : now;
             _locks[entityId] = new EntityLock(
                 connectionId,
                 participant.Name,
-                now + LockLease,
+                acquiredAt,
+                LeaseEnd(now, acquiredAt),
                 existing is { HasPreview: true } && existing.ParticipantId == connectionId &&
                 existing.ExpiresAt > now);
             if (existing is { HasPreview: true } && !_locks[entityId].HasPreview)
                 discardPreview?.Invoke(entityId);
             return new LockResultDto(true);
         }
+    }
+
+    private static DateTimeOffset LeaseEnd(DateTimeOffset now, DateTimeOffset acquiredAt)
+    {
+        var extension = now + LockLease;
+        var cap = acquiredAt + MaximumContinuousLease;
+        return extension < cap ? extension : cap;
     }
 
     public bool RenewLock(string connectionId, string entityId)
@@ -258,7 +283,7 @@ public sealed class RoomStateStore
                 return false;
             }
 
-            _locks[entityId] = entityLock with { ExpiresAt = _timeProvider.GetUtcNow() + LockLease };
+            _locks[entityId] = entityLock with { ExpiresAt = LeaseEnd(_timeProvider.GetUtcNow(), entityLock.AcquiredAt) };
             return true;
         }
     }
@@ -623,5 +648,5 @@ public sealed class RoomStateStore
     }
 
     private sealed record EntityLock(
-        string ParticipantId, string ParticipantName, DateTimeOffset ExpiresAt, bool HasPreview);
+        string ParticipantId, string ParticipantName, DateTimeOffset AcquiredAt, DateTimeOffset ExpiresAt, bool HasPreview);
 }

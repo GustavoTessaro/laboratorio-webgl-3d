@@ -1,4 +1,6 @@
-export function createRoomSettingsSession({ initial, change, equal, stateValue, render, send, onError }) {
+import { classifyRoomFailure } from './room-operation-result.js';
+
+export function createRoomSettingsSession({ initial, change, equal, stateValue, render, send, onError, timers = globalThis }) {
   let confirmed = initial;
   let revision = -1;
   let preview = null;
@@ -7,6 +9,9 @@ export function createRoomSettingsSession({ initial, change, equal, stateValue, 
   let epoch = 0;
   let connectionEpoch = 0;
   let sending = false;
+  let retryAt = 0;
+  let rateRetries = 0;
+  let retryTimer;
   const queued = [];
 
   function view(includePreview = true) {
@@ -31,7 +36,15 @@ export function createRoomSettingsSession({ initial, change, equal, stateValue, 
   }
 
   async function flush() {
-    if (sending || !online || !queued.length) return;
+    if (sending || !online || !queued.length || retryTimer !== undefined) return;
+    const remaining = retryAt - timers.performance.now();
+    if (remaining > 0) {
+      retryTimer = timers.setTimeout(() => {
+        retryTimer = undefined;
+        void flush();
+      }, remaining);
+      return;
+    }
     sending = true;
     const version = epoch;
     try {
@@ -42,11 +55,21 @@ export function createRoomSettingsSession({ initial, change, equal, stateValue, 
           const state = await send(command);
           if (version !== epoch || connection !== connectionEpoch) return;
           queued.shift();
+          rateRetries = 0;
           if (!accept(state)) refresh();
         } catch (error) {
           if (version !== epoch || connection !== connectionEpoch || !online) return;
+          const result = classifyRoomFailure(error);
+          if (result.status === 'rate') {
+            const backoff = 2000 * 2 ** Math.min(rateRetries, 4);
+            rateRetries = Math.min(rateRetries + 1, 4);
+            retryAt = timers.performance.now() + Math.max(backoff, result.retryAfterMs);
+            onError(result.message);
+            return;
+          }
           queued.shift();
-          onError(error.message);
+          rateRetries = 0;
+          onError(result.message);
           refresh();
         }
       }
@@ -79,6 +102,8 @@ export function createRoomSettingsSession({ initial, change, equal, stateValue, 
       void flush();
     },
     pause() {
+      timers.clearTimeout(retryTimer);
+      retryTimer = undefined;
       online = false;
       connectionEpoch += 1;
       revision = -1;
@@ -86,6 +111,10 @@ export function createRoomSettingsSession({ initial, change, equal, stateValue, 
       refresh();
     },
     leave() {
+      timers.clearTimeout(retryTimer);
+      retryTimer = undefined;
+      retryAt = 0;
+      rateRetries = 0;
       confirmed = view(false);
       preview = null;
       remote = online = false;

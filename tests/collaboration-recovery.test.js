@@ -219,3 +219,77 @@ test('classifies cancellation, transport failures, timeouts and ambiguous confir
   assert.equal(classifyJoinFailure(new Error('Unexpected invocation error'), true), 'ambiguous');
   assert.equal(classifyJoinFailure(new Error('Catalog load failed')), 'invalid');
 });
+
+
+test('room recovery honors the structured server cooldown without retrying early', async () => {
+  const connection = new Transport();
+  const waits = [];
+  const client = new CollaborationClient({}, {
+    connection,
+    retryDelays: [1000],
+    wait: async (duration) => { waits.push(duration); },
+  });
+  connection.replies.push(() => { throw new Error('[ROOM:rate:4500] Aguarde.'); });
+  await client.connect('Ana', []);
+  assert.deepEqual(waits, [4500]);
+  assert.equal(invokes(connection), 2);
+  await client.stop();
+});
+
+
+test('throttled shared settings keep pending commands and other sessions keep working', async () => {
+  let now = 0;
+  let nextId = 0;
+  const tasks = new Map();
+  const timers = {
+    performance: { now: () => now },
+    setTimeout(fn, delay) { tasks.set(++nextId, { fn, delay }); return nextId; },
+    clearTimeout(id) { tasks.delete(id); },
+  };
+  const sent = [];
+  const errors = [];
+  const options = {
+    initial: { count: 0 },
+    change: (_, count) => ({ count }),
+    equal: (first, second) => first.count === second.count,
+    stateValue: ({ settings }) => settings,
+    render() {},
+    onError: (message) => errors.push(message),
+    timers,
+  };
+  const throttled = createRoomSettingsSession({
+    ...options,
+    async send(count) {
+      sent.push(count);
+      if (sent.length === 1) throw new Error('[ROOM:rate:3000] Aguarde.');
+      return { revision: 2, settings: { count } };
+    },
+  });
+  const independent = createRoomSettingsSession({
+    ...options,
+    async send(count) { return { revision: 1, settings: { count } }; },
+  });
+  for (const session of [throttled, independent])
+    session.resume({ revision: 0, settings: { count: 0 } });
+  throttled.commit(9);
+  independent.commit(2);
+  await turn();
+  assert.deepEqual(sent, [9]);
+  assert.equal(throttled.pending, true);
+  assert.equal(independent.confirmed.count, 2);
+  assert.deepEqual(errors, ['Aguarde.']);
+  assert.equal([...tasks.values()][0].delay, 3000);
+  throttled.pause();
+  assert.equal(tasks.size, 0);
+  now = 1500;
+  throttled.activate();
+  const [[id, retry]] = tasks;
+  assert.equal(retry.delay, 1500);
+  now += 1500;
+  tasks.delete(id);
+  retry.fn();
+  await turn();
+  assert.deepEqual(sent, [9, 9]);
+  assert.equal(throttled.confirmed.count, 9);
+  assert.equal(throttled.pending, false);
+});

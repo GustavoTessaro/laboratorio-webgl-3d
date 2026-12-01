@@ -87,6 +87,7 @@ try {
   let connectionAttemptInProgress = false;
   let connectionAttemptId = 0;
   let unresolvedEnvironment = null;
+  let environmentRetryAt = 0;
 
   const panel = createControlsPanel(document.querySelector('.controls-panel'), sceneControls, {
     getLock: (id) => editLocks.get(id),
@@ -207,6 +208,9 @@ try {
     if (roomRequested && !client?.connected) {
       throw new Error('Reconecte à sala ou escolha continuar no modo local.');
     }
+    if (performance.now() < environmentRetryAt) {
+      throw new Error('Aguarde antes de aplicar outro ambiente.');
+    }
     if (mode === 'replace' && (activeEdits.size || lightingSession.pending || particleSession.pending)) {
       throw new Error('Conclua as edições em andamento antes de substituir a cena.');
     }
@@ -244,6 +248,10 @@ try {
     } catch (error) {
       if (epoch !== roomEpoch) throw error;
       const result = classifyRoomFailure(error, client.connected);
+      if (result.status === 'rate') {
+        environmentRetryAt = performance.now() + result.retryAfterMs;
+        throw new Error(result.message);
+      }
       if (result.terminal) {
         unresolvedEnvironment = null;
         throw new Error(result.message);
@@ -476,13 +484,14 @@ try {
     showCollaborationMessage(result.status === 'offline'
       ? 'Alteração aguardando a reconexão.'
       : 'Confirmação pendente. A alteração será verificada com o servidor.');
+    if (result.status === 'rate') reportOperationResult(result);
     const retry = operation.retryCount ?? 0;
     if (result.status !== 'offline' && retry < 4 && !retryTimers.has(operation)) {
       operation.retryCount = retry + 1;
       retryTimers.set(operation, setTimeout(() => {
         retryTimers.delete(operation);
         if (!signal.aborted && collaborationClient?.connected) void flushPendingOperations();
-      }, 1000 * 2 ** retry));
+      }, Math.max(result.retryAfterMs ?? 0, 1000 * 2 ** retry)));
     }
   }
 
@@ -812,6 +821,7 @@ try {
     }
     roomRequested = false;
     unresolvedEnvironment = null;
+    environmentRetryAt = 0;
     connectionAttemptId += 1;
     connectionAttemptInProgress = false;
     collaborationDialog.close();
@@ -861,7 +871,7 @@ try {
         setCollaborationStatus('error', 'Não foi possível conectar agora. Verifique a conexão e tente novamente.');
       }
       const result = classifyRoomFailure(error);
-      showCollaborationMessage(result.terminal ? result.message :
+      showCollaborationMessage(result.terminal || result.status === 'rate' ? result.message :
         'A colaboração está indisponível no momento. Suas alterações permanecem neste navegador.');
     } finally {
       if (attemptId === connectionAttemptId) {

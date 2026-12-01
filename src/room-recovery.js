@@ -8,7 +8,7 @@ export function classifyJoinFailure(error, invocation = false) {
   if (error instanceof AbortError || error?.name === 'AbortError') return 'cancelled';
   if (error instanceof TimeoutError || error?.name === 'TimeoutError') return 'timeout';
   const { status, terminal } = classifyRoomFailure(error, false);
-  if (terminal || status === 'transient' || status === 'ambiguous') return status;
+  if (terminal || status === 'transient' || status === 'ambiguous' || status === 'rate') return status;
   if (error?.statusCode === 408 || error?.statusCode === 429 || error?.statusCode >= 500) return 'offline';
   if (error?.statusCode >= 400) return 'validation';
   return error?.joinOutcome ?? (invocation ? 'ambiguous' : 'invalid');
@@ -44,9 +44,10 @@ export async function recoverRoom(join, {
       signal.throwIfAborted();
       const outcome = classifyJoinFailure(error);
       if (!canRetry() || index >= retryDelays.length ||
-          !['transient', 'offline', 'timeout', 'ambiguous'].includes(outcome)) throw error;
+          !['transient', 'offline', 'timeout', 'ambiguous', 'rate'].includes(outcome)) throw error;
       onWaiting(outcome);
-      await untilAborted(wait(retryDelays[index], signal), signal);
+      const cooldown = classifyRoomFailure(error).retryAfterMs ?? 0;
+      await untilAborted(wait(Math.max(retryDelays[index], cooldown), signal), signal);
     }
   }
 }

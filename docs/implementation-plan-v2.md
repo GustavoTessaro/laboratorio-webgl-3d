@@ -60,6 +60,7 @@
 - [x] V2-15D mitigou D-01 e D-02, com comparação em Chrome headless e regressões colaborativas.
 - [x] V2-15E.1 corrigiu E-02 e confirmou a recuperação automática em duas sessões com SQLite temporário.
 - [x] V2-15E.2 corrigiu E-04 e confirmou que o reenvio de uma criação excluída não recria a entidade.
+- [x] V2-15E.3 mitigou parcialmente E-03 com admissão e limites de frequência na sala pública.
 - [ ] V2-16 com evidências dos dez requisitos, qualidade visual, interação, animação e recurso avançado.
 - [ ] V2-17 com README, ordem de publicação verificada e demonstração pronta para 11/12.
 
@@ -422,3 +423,55 @@ Os contadores de draws, triângulos, geometrias, texturas e programas foram igua
 
 
 **Validação integrada.** Duas sessões Chrome headless com WebGL, SignalR e SQLite temporário reproduziram a perda de confirmação. O teste suprimiu o evento e a resposta da criação para A, verificou a entidade e o recibo no SQLite e excluiu por B. Após reiniciar o backend, A reenviou o mesmo UUID e o mesmo descritor e recebeu `alreadyDeleted`. A entidade continuou ausente nas duas cenas, no snapshot e no SQLite, com um único recibo. A edição dependente ficou fora do transporte e uma alteração independente convergiu nos dois navegadores e no banco. Com o protocolo 12 também passaram E-01, B-01, C-01/C-02/C-03, E-02 com prontidão simulada e a carga seletiva de GLBs durante ingresso, atualização, saída e reconexão. A retomada real do Azure SQL e a execução do script num SQL Server permanecem por validar.
+
+
+## V2-15E.3 — Limites da colaboração pública (E-03)
+
+**Decisão.** O modo individual e a sala colaborativa continuam públicos. O ingresso exige apenas um nome de exibição, sem cadastro, senha, chave ou papel de administrador. Qualquer participante admitido pode alterar a cena compartilhada, inclusive excluir entidades e substituir a cena pelos controles existentes. **E-03 fica parcialmente mitigado.** Os limites contêm volume e ocupação. Eles não garantem autoria ou acesso exclusivo a uma turma, nem impedem alterações mal-intencionadas dentro dos orçamentos.
+
+**Auditoria.** O servidor já serializava invocações da sala, limitava as mensagens SignalR a 256 KiB, as entidades a 100 e validava geometrias, modelos e partículas. Os bloqueios expiravam em 20 s sem renovação. A substituição respeitava bloqueios ativos. Clientes normais enviavam prévias de gizmo a cada 100 ms no máximo e confirmações uma vez por gesto. A persistência descartava alterações sem efeito e tinha recibos de criação e ambiente. Faltavam limites de pessoas e conexões, proteção das tentativas de ingresso, frequência de invocações e teto para bloqueios mantidos continuamente. Criações e substituições repetidas podiam aumentar gravações e recibos mesmo com a cena mantendo no máximo 100 objetos.
+
+**Admissão e estrutura.** Os padrões são 40 conexões e 30 participantes. A diferença reserva espaço para negociação de ingresso, reconexões e transportes que ainda não entraram na sala. Configurar por `CollaborationCapacity:Connections` e `CollaborationCapacity:Participants`, ou pelas variáveis `CollaborationCapacity__Connections` e `CollaborationCapacity__Participants`. O backend valida de 1 a 100 conexões e de 1 até o limite de conexões para participantes. O ingresso serializado conta cada conexão admitida uma vez e a desconexão libera sua vaga. Um transporte que nunca ingressa é encerrado após 150 s. Cada participante pode manter dois bloqueios simultâneos e renovar cada um até três minutos de posse contínua. As leases de 20 s e a liberação por desconexão continuam vigentes.
+
+**Limitação.** O filtro verifica as chamadas antes da fila de ordenação e da persistência. Há limites por conexão e sala para que novas conexões não reiniciem o orçamento compartilhado. Negociação HTTP, abertura de transporte e ingresso têm cada um uma reserva de 80 e reposição de 4/s para o processo. Essas fases também compartilham uma reserva de 120 e reposição de 4/s por endereço remoto observado pelo servidor. Isso acomoda uma turma inicial no mesmo NAT. A origem só modera a admissão e não identifica o aluno. O processo não aceita um cabeçalho arbitrário como origem. Mantém no máximo 256 entradas por endereço, limpa as inativas após cinco minutos durante o uso e usa um orçamento comum para endereços excedentes. Conexões removidas perdem seus contadores individuais. Os orçamentos são locais à instância e reiniciam com ela.
+
+| Operação | Conexão (rajada / reposição por segundo) | Sala (rajada / reposição por segundo) |
+| --- | ---: | ---: |
+| Total de chamadas, à parte a liberação de bloqueio | 32 / 24 | 240 / 330 |
+| Ingresso | 4 / 1 | 80 / 4 |
+| Criação ou duplicação | 6 / 0,4 | 24 / 0,6 |
+| Exclusão | 6 / 0,4 | 20 / 0,5 |
+| Confirmação de edição | 12 / 2 | 60 / 4 |
+| Prévia de gizmo | 20 / 14 | 90 / 300 |
+| Aquisição de bloqueio | 12 / 2 | 90 / 12 |
+| Renovação | 6 / 1 | 90 / 17 |
+| Liberação, com orçamento próprio | 20 / 5 | 120 / 30 |
+| Iluminação e partículas | 10 / 1 | 30 / 2 |
+| Ambiente | 2 / 0,05 | 3 / 0,05 |
+| Orçamento conjunto de comandos duráveis | — | 60 / 2 |
+
+Os orçamentos contam tentativas admitidas, mesmo quando a aplicação identifica um no-op ou consulta um recibo. A aplicação continua a evitar escritas redundantes e cada recibo conhecido continua válido após o intervalo. Prévia e renovação têm orçamentos separados das gravações e a liberação tem um orçamento próprio para não depender da frequência dos demais comandos. A troca de ambiente tem orçamento mais restrito porque envolve um lote e pode substituir todo o conteúdo. A verificação antes da persistência preserva atomicidade, idempotência e reconciliação. Protocolo **12**, schema e migrations permanecem iguais.
+
+**Interface.** Lotação usa o código de capacidade existente. Excesso de frequência informa `[ROOM:rate:<ms>]`, com espera mínima indicada pelo servidor. A recuperação de ingresso usa esse tempo junto com o recuo da V2-15E.1. Criações, exclusões e edições limitadas ficam pendentes, usam o recuo existente e deixam outras entidades avançar. Iluminação e partículas preservam a alteração durante a espera, com recuo progressivo. Aplicar ambiente novamente respeita a espera e reutiliza o mesmo UUID. O retorno ao modo local continua disponível. O modo individual não depende do backend.
+
+### Ensaio local
+
+Windows, backend e SQLite temporário em loopback, clientes SignalR sem credenciais a partir de um IP. Uma entidade por participante, com aquisição, edição final e liberação em cada fase. A latência de ingresso inclui abertura do transporte nos clientes adicionados à fase. A latência de edição inclui as três invocações completas.
+
+| Participantes | Ingresso p50 / p95 (ms) | Edição p50 / p95 (ms) | Confirmações / rejeições na fase |
+| ---: | ---: | ---: | ---: |
+| 5 | 11,9 / 12,2 | 105,3 / 105,5 | 5 / 0 |
+| 15 | 15,6 / 15,8 | 63,5 / 65,1 | 15 / 0 |
+| 30 | 19,7 / 20,3 | 139,8 / 141,2 | 30 / 0 |
+
+O 31º ingresso foi rejeitado e a saída abriu uma vaga. Com 40 transportes abertos, o 41º foi rejeitado e conectou após uma liberação. No ensaio de saturação de criação, duas solicitações excederam a frequência. O replay retornou `alreadyCreated` e ficaram cinco recibos para cinco criações efetivas. A amostra do processo durante as fases e a saturação registrou delta de 0,81 s de CPU e conjunto residente de 96,5 a 106,8 MiB. São dois pontos de memória e não representam pico, capacidade sustentada ou tráfego medido.
+
+Duas sessões Chrome headless com WebGL, SignalR e SQLite temporário verificaram o modo local com backend parado, a mensagem de limitação, a edição independente na mesma fila, o reenvio da criação com o mesmo UUID, a convergência e sete recibos para sete criações. Também passaram E-01, B-01, C-01/C-02/C-03, E-02 com prontidão simulada, E-04 e carga seletiva de modelos da V2-15D. Passaram 104 testes JavaScript, 71 testes .NET e os dois builds. O Vite manteve os avisos conhecidos.
+
+### Capacidade da infraestrutura e V2.1
+
+A referência do App Service lista para F1 cinco WebSockets por instância em Windows e Linux, 60 minutos de CPU por dia e limite de três minutos de CPU por janela de cinco minutos. Os 30 participantes do ensaio local não são uma capacidade validada para F1. Outros transportes podem ter custo e latência diferentes. A oferta gratuita do Azure SQL documenta 100.000 vCore-segundos, 32 GB de dados e 32 GB de backup por mês, com comportamento configurável ao atingir o limite. O orçamento de invocações não garante custo zero nem disponibilidade. A retomada real do Azure SQL, os transportes disponíveis no ambiente publicado e o consumo em aula continuam por validar. Acompanhar CPU, memória, conexões, mensagens SignalR, tráfego, operações persistidas, latência e crescimento de entidades e recibos. [Limites do App Service](https://learn.microsoft.com/azure/azure-resource-manager/management/azure-subscription-service-limits#azure-app-service-limits) · [Oferta gratuita do Azure SQL](https://learn.microsoft.com/azure/azure-sql/database/free-offer).
+
+Na V2.1, planejar múltiplas salas com códigos de ingresso gerados pelo sistema, isolamento de cenas e salas temporárias para aulas e grupos. Estabelecer limite global de salas e participantes, expiração por inatividade e duração máxima configurável. Prever exportação e importação de cenas em arquivos locais, limpeza transacional de salas expiradas, rejeição de reenvios vinculados a uma sala expirada e orçamento global de armazenamento. Isso reduz o acúmulo de trabalhos de turmas anteriores. A política de retenção atual segue em F-02.
+
+**Arquivos.** `backend/Laboratorio.Collaboration/Program.cs`, `Hubs/CollaborationLimits.cs`, `Services/RoomStateStore.cs`, `src/collaboration.js`, `src/main.js`, `src/room-operation-result.js`, `src/room-recovery.js`, `src/room-settings-session.js`, `tests/collaboration-recovery.test.js` e `backend/Laboratorio.Collaboration.Tests/CollaborationLimitsTests.cs`.

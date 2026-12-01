@@ -35,13 +35,21 @@ builder.Services.AddCors(options => options.AddPolicy("Frontend", policy =>
         .AllowAnyMethod()
         .AllowCredentials();
 }));
+var capacity = builder.Configuration.GetSection("CollaborationCapacity").Get<CollaborationCapacity>() ?? new();
+if (capacity.Connections is < 1 or > 100 || capacity.Participants < 1 || capacity.Participants > capacity.Connections)
+    throw new InvalidOperationException("Configure de 1 a 100 conexões e um limite de participantes compatível.");
+builder.Services.AddSingleton(capacity);
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<CollaborationLimits>();
+builder.Services.AddSingleton<CollaborationLimitFilter>();
 builder.Services.AddSignalR(options =>
 {
     options.MaximumReceiveMessageSize = 256 * 1024;
+    options.AddFilter<CollaborationLimitFilter>();
     options.AddFilter<RoomInvocationOrder>();
 });
 builder.Services.AddSingleton<RoomInvocationOrder>();
-builder.Services.AddSingleton<RoomStateStore>();
+builder.Services.AddSingleton(new RoomStateStore(TimeProvider.System, capacity.Participants));
 var persistenceProvider = builder.Configuration["Persistence:Provider"]
     ?? (builder.Environment.IsDevelopment() ? "Sqlite" : "SqlServer");
 var roomConnectionString = builder.Configuration.GetConnectionString("RoomDatabase");
@@ -87,6 +95,29 @@ builder.Services.AddHostedService<LockLeaseCleanupService>();
 
 var app = builder.Build();
 app.UseCors("Frontend");
+app.Use(async (context, next) =>
+{
+    if (HttpMethods.IsPost(context.Request.Method) &&
+        context.Request.Path.Equals("/hubs/laboratory/negotiate", StringComparison.OrdinalIgnoreCase))
+    {
+        var limits = context.RequestServices.GetRequiredService<CollaborationLimits>();
+        if (limits.IsFull)
+        {
+            context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            await context.Response.WriteAsync(CollaborationLimits.ConnectionsFull);
+            return;
+        }
+        var delay = limits.CheckNegotiation(CollaborationLimitFilter.Origin(context));
+        if (delay > 0)
+        {
+            context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            context.Response.Headers.RetryAfter = ((delay + 999) / 1000).ToString();
+            await context.Response.WriteAsync($"[ROOM:rate:{delay}] Aguarde antes de tentar outra conexão.");
+            return;
+        }
+    }
+    await next(context);
+});
 app.MapGet("/", () => Results.Ok(new
 {
     service = "Laboratório WebGL 3D Collaboration",

@@ -119,16 +119,18 @@ export class CollaborationClient {
     const task = recoverRoom(() => this.joinRoom(generation, signal, restoring), {
       signal, retryDelays, wait,
       canRetry: () => this.connection.state === HubConnectionState.Connected,
-      onWaiting: () => this.handlers.onStatus?.('waiting', 'Aguardando disponibilidade da sala…'),
+      onWaiting: (reason) => this.handlers.onStatus?.('waiting', reason === 'rate'
+        ? 'Aguarde antes de tentar outro ingresso…'
+        : 'Aguardando disponibilidade da sala…'),
     }).catch(async (error) => {
       if (generation !== this.connectionGeneration) throw error;
       const outcome = classifyJoinFailure(error);
-      const recoveredLater = ['transient', 'offline', 'timeout', 'ambiguous'].includes(outcome);
+      const recoveredLater = ['transient', 'offline', 'timeout', 'ambiguous', 'rate'].includes(outcome);
       if (outcome !== 'cancelled') {
         // Close an exhausted or rejected session so a later transport event cannot restart it.
         await this.stop().catch(console.warn);
         const detail = classifyRoomFailure(error).message;
-        const message = outcome === 'protocol' ? detail :
+        const message = ['protocol', 'capacity'].includes(outcome) ? detail :
           recoveredLater ? 'A recuperação automática foi encerrada. Tente novamente ou volte ao modo local.' :
           'Não foi possível ingressar na sala. ' + detail;
         this.handlers.onStatus?.(recoveredLater ? 'unavailable' : 'error', message);
@@ -249,7 +251,9 @@ export class CollaborationClient {
         if (generation !== this.connectionGeneration) {
           throw new DOMException('A tentativa de conexão foi cancelada.', 'AbortError');
         }
-        this.handlers.onStatus?.('unavailable', 'Não foi possível conectar ao transporte. Tente novamente.');
+        const result = classifyRoomFailure(error);
+        this.handlers.onStatus?.('unavailable', result.status === 'rate' || result.status === 'capacity'
+          ? result.message : 'Não foi possível conectar ao transporte. Tente novamente.');
         throw error;
       }
     }
@@ -366,7 +370,7 @@ export class CollaborationClient {
             this.handlers.onLockLost?.(entityId);
           }
         } catch (error) {
-          this.handlers.onTransportError?.(error);
+          if (classifyRoomFailure(error).status !== 'rate') this.handlers.onTransportError?.(error);
         }
       }
       if (this.heldLocks.size === 0) this.stopRenewal();
