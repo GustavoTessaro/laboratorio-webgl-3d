@@ -14,6 +14,139 @@ namespace Laboratorio.Collaboration.Tests;
 public sealed class RoomPersistenceServiceTests
 {
     [Fact]
+    public async Task ReplayedCreationDoesNotResurrectAnEntityDeletedBeforeRestart()
+    {
+        await using var connection = await OpenDatabaseAsync();
+        var factory = CreateFactory(connection);
+        var store = new RoomStateStore();
+        using var service = CreateService(factory, store);
+        await StartAndWaitAsync(service);
+        await service.JoinAsync("ana", "Ana", CollaborationProtocol.Version, []);
+        await service.JoinAsync("bia", "Bia", CollaborationProtocol.Version, []);
+        var entity = CreateBox();
+        var command = new EntityCreationDto(Guid.NewGuid(), entity);
+        Assert.True((await service.CreateEntityAsync("ana", command)).Created);
+        Assert.True(store.AcquireLock("bia", entity.Id).Granted);
+        Assert.True(await service.DeleteEntityAsync("bia", entity.Id));
+        await service.StopAsync(CancellationToken.None);
+
+        var restartedStore = new RoomStateStore();
+        using var restarted = CreateService(factory, restartedStore);
+        await StartAndWaitAsync(restarted);
+        await restarted.JoinAsync("ana-reconnected", "Ana", CollaborationProtocol.Version, []);
+        var replay = await restarted.CreateEntityAsync("ana-reconnected", command);
+        Assert.False(replay.Created);
+        Assert.Null(replay.Entity);
+        Assert.Null(restartedStore.GetEntity(entity.Id));
+        await using var database = factory.CreateDbContext();
+        Assert.False(await database.RoomEntities.AnyAsync(row => row.Id == entity.Id));
+        await restarted.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task MatchingConcurrentCreationsCommitOnceAndReplaysReturnOnlyTheCurrentEntity()
+    {
+        await using var connection = await OpenDatabaseAsync();
+        var interceptor = new ThrowAfterCommitInterceptor();
+        var factory = CreateFactory(connection, interceptor);
+        var store = new RoomStateStore();
+        using var service = CreateService(factory, store);
+        await StartAndWaitAsync(service);
+        await service.JoinAsync("ana", "Ana", CollaborationProtocol.Version, []);
+        await service.JoinAsync("bia", "Bia", CollaborationProtocol.Version, []);
+
+        var entity = CreateBox();
+        var command = new EntityCreationDto(Guid.NewGuid(), entity);
+        var commits = interceptor.CommitCount;
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.CreateEntityAsync("ana", command with { OperationId = Guid.Empty }));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.CreateEntityAsync("ana", command with { OperationId = Guid.Parse(entity.Id) }));
+        var results = await Task.WhenAll(
+            service.CreateEntityAsync("ana", command), service.CreateEntityAsync("bia", command));
+        Assert.Single(results, result => result.Created);
+        Assert.Equal(commits + 1, interceptor.CommitCount);
+        Assert.Single(store.GetSnapshot().Entities);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.CreateEntityAsync("bia", command with { Entity = entity with { Color = "#ff0000" } }));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.CreateEntityAsync("bia", command with { Entity = CreateBox() }));
+
+        Assert.True(store.AcquireLock("bia", entity.Id).Granted);
+        var edited = await service.UpdateEntityAsync("bia", entity with { Color = "#ff0000" }, true);
+        var replay = await service.CreateEntityAsync("ana", command);
+        Assert.False(replay.Created);
+        Assert.Equal(edited, replay.Entity);
+        Assert.Equal(commits + 2, interceptor.CommitCount);
+        Assert.True(await service.DeleteEntityAsync("bia", entity.Id));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.CreateEntityAsync("ana", command with { OperationId = Guid.NewGuid() }));
+        Assert.True((await service.CreateEntityAsync("ana", new(Guid.NewGuid(), CreateBox()))).Created);
+        Assert.Single(store.GetSnapshot().Entities);
+    }
+
+    [Fact]
+    public async Task SeededCreationAndEnvironmentReplacementKeepTheirIndependentReceipts()
+    {
+        await using var connection = await OpenDatabaseAsync();
+        var interceptor = new ThrowAfterCommitInterceptor();
+        var factory = CreateFactory(connection, interceptor);
+        var store = new RoomStateStore();
+        using var service = CreateService(factory, store);
+        await StartAndWaitAsync(service);
+
+        var entity = CreateBox();
+        var command = new EntityCreationDto(Guid.NewGuid(), entity);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.JoinAsync(
+            "ana", "Ana", CollaborationProtocol.Version, [entity], [new(command.OperationId, CreateBox().Id)]));
+        Assert.False(store.IsInitialized);
+        interceptor.ThrowAfterNextCommit();
+        await service.JoinAsync("ana", "Ana", CollaborationProtocol.Version, [entity], [new(command.OperationId, entity.Id)]);
+        var replace = new EnvironmentCommandDto("empty-scene", "replace", Guid.NewGuid(), 1);
+        Assert.NotNull(await service.ApplyEnvironmentAsync("ana", replace));
+        var commits = interceptor.CommitCount;
+        var replay = await service.CreateEntityAsync("ana", command);
+        Assert.False(replay.Created);
+        Assert.Null(replay.Entity);
+        Assert.Null(await service.ApplyEnvironmentAsync("ana", replace));
+        Assert.Equal(commits, interceptor.CommitCount);
+        await using var database = factory.CreateDbContext();
+        Assert.Equal(command.OperationId, (await database.EntityCreationReceipts.SingleAsync()).OperationId);
+        Assert.Equal(replace.OperationId, (await database.EnvironmentReceipts.SingleAsync()).OperationId);
+    }
+
+    [Fact]
+    public async Task CreationReceiptMigrationPreservesExistingEntitiesAndEnvironmentReceipts()
+    {
+        await using var connection = await OpenDatabaseAsync();
+        var factory = CreateFactory(connection);
+        var entity = CreateBox();
+        var environmentId = Guid.NewGuid();
+        await using (var legacy = factory.CreateDbContext())
+        {
+            await legacy.GetService<IMigrator>().MigrateAsync("20261127174109_AddEnvironmentReceipts");
+            legacy.Rooms.Add(new RoomRecord { RoomId = CollaborationProtocol.RoomId, UpdatedAtUtc = DateTime.UtcNow });
+            legacy.RoomEntities.Add(new RoomEntityRecord {
+                RoomId = CollaborationProtocol.RoomId, Id = entity.Id, Name = entity.Name, Type = entity.Type,
+                Color = entity.Color, MaterialMode = entity.MaterialMode, PositionY = .75,
+                ScaleX = 1, ScaleY = 1, ScaleZ = 1, AnimationAxis = "y",
+            });
+            legacy.EnvironmentReceipts.Add(new EnvironmentReceipt {
+                OperationId = environmentId, Mode = "replace", EnvironmentId = "empty-scene", CatalogVersion = 1,
+            });
+            await legacy.SaveChangesAsync();
+        }
+        using var service = CreateService(factory, new RoomStateStore());
+        await StartAndWaitAsync(service);
+        var scene = await service.JoinAsync("ana", "Ana", CollaborationProtocol.Version, []);
+        Assert.Equal(entity.Id, Assert.Single(scene.Entities).Id);
+        await using var upgraded = factory.CreateDbContext();
+        Assert.Equal(environmentId, (await upgraded.EnvironmentReceipts.SingleAsync()).OperationId);
+        Assert.Empty(await upgraded.EntityCreationReceipts.ToListAsync());
+    }
+
+    [Fact]
     public async Task LastSlotIsDurableAndTheRejectedCreateDoesNotPreventSubsequentChanges()
     {
         await using var connection = await OpenDatabaseAsync();
@@ -29,14 +162,14 @@ public sealed class RoomPersistenceServiceTests
         var writes = interceptor.CommitCount;
         var attempts = new[]
         {
-            service.CreateEntityAsync("ana", CreateBox()),
-            service.CreateEntityAsync("bia", CreateBox())
+            CreateTestEntityAsync(service, "ana", CreateBox()),
+            CreateTestEntityAsync(service, "bia", CreateBox())
         };
         await Assert.ThrowsAsync<InvalidOperationException>(() => Task.WhenAll(attempts));
         var rejection = Assert.Single(attempts, attempt => attempt.IsFaulted);
         Assert.Equal("capacity", rejection.Exception!.InnerException!.Data["RoomOperationCode"]);
         var accepted = await Assert.Single(attempts, attempt => attempt.IsCompletedSuccessfully);
-        Assert.Equal(accepted, await service.CreateEntityAsync("ana", accepted));
+        Assert.Equal(accepted, await CreateTestEntityAsync(service, "ana", accepted));
         Assert.Equal(writes + 1, interceptor.CommitCount);
         Assert.Equal(100, store.GetSnapshot().Entities.Count);
 
@@ -44,7 +177,7 @@ public sealed class RoomPersistenceServiceTests
         Assert.True(store.AcquireLock("bia", original.Id).Granted);
         await service.UpdateEntityAsync("bia", original with { Color = "#f06b6b" }, true, original);
         Assert.True(await service.DeleteEntityAsync("bia", original.Id));
-        await service.CreateEntityAsync("bia", CreateBox());
+        await CreateTestEntityAsync(service, "bia", CreateBox());
 
         var restarted = CreateService(factory, new RoomStateStore());
         await StartAndWaitAsync(restarted);
@@ -99,7 +232,7 @@ public sealed class RoomPersistenceServiceTests
         await StartAndWaitAsync(firstService);
         await firstService.JoinAsync("connection-1", "Ana", CollaborationProtocol.Version, []);
 
-        var created = await firstService.CreateEntityAsync("connection-1", CreateBox());
+        var created = await CreateTestEntityAsync(firstService, "connection-1", CreateBox());
         Assert.True(firstStore.AcquireLock("connection-1", created.Id).Granted);
         var inProgress = created with { Position = new Vector3Dto(3, 2, 1) };
         await firstService.UpdateEntityAsync("connection-1", inProgress, false);
@@ -141,7 +274,7 @@ public sealed class RoomPersistenceServiceTests
         var service = CreateService(CreateFactory(connection, interceptor), store);
         await StartAndWaitAsync(service);
         await service.JoinAsync("ana", "Ana", CollaborationProtocol.Version, []);
-        var created = await service.CreateEntityAsync("ana", CreateBox());
+        var created = await CreateTestEntityAsync(service, "ana", CreateBox());
         var writes = interceptor.CommitCount;
         Assert.True(store.AcquireLock("ana", created.Id).Granted);
 
@@ -481,8 +614,10 @@ public sealed class RoomPersistenceServiceTests
         Assert.Equal(original, Assert.Single(restored.Entities));
     }
 
-    [Fact]
-    public async Task FailedCreateIsNotLeftInMemoryOrDatabase()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FailedCreateIsNotLeftInMemoryOrDatabase(bool rejectReceipt)
     {
         await using var connection = await OpenDatabaseAsync();
         var factory = CreateFactory(connection);
@@ -494,7 +629,13 @@ public sealed class RoomPersistenceServiceTests
         await using (var context = factory.CreateDbContext())
         {
             await context.Database.ExecuteSqlRawAsync(
-                """
+                rejectReceipt ? """
+                CREATE TRIGGER fail_creation_receipt_insert
+                BEFORE INSERT ON EntityCreationReceipts
+                BEGIN
+                    SELECT RAISE(ABORT, 'forced persistence failure');
+                END;
+                """ : """
                 CREATE TRIGGER fail_room_entity_insert
                 BEFORE INSERT ON RoomEntities
                 BEGIN
@@ -505,8 +646,13 @@ public sealed class RoomPersistenceServiceTests
 
         var entity = CreateBox();
         await Assert.ThrowsAsync<RoomPersistenceException>(
-            () => service.CreateEntityAsync("connection-1", entity));
+            () => CreateTestEntityAsync(service, "connection-1", entity));
         Assert.Null(store.GetEntity(entity.Id));
+        await using (var context = factory.CreateDbContext())
+        {
+            Assert.Empty(await context.EntityCreationReceipts.ToListAsync());
+            Assert.Empty(await context.RoomEntities.ToListAsync());
+        }
 
         var restoredStore = new RoomStateStore();
         var restoredService = CreateService(factory, restoredStore);
@@ -636,7 +782,7 @@ public sealed class RoomPersistenceServiceTests
 
         var entity = CreateBox();
         interceptor.ThrowAfterNextCommit();
-        var created = await service.CreateEntityAsync("connection-1", entity);
+        var created = await CreateTestEntityAsync(service, "connection-1", entity);
 
         Assert.Equal(entity.Id, created.Id);
         Assert.Equal(created, store.GetEntity(entity.Id));
@@ -644,6 +790,7 @@ public sealed class RoomPersistenceServiceTests
         var stored = await context.RoomEntities.SingleAsync(item => item.Id == entity.Id);
         Assert.Equal(created.Name, stored.Name);
         Assert.Equal(created.LastEditor, stored.LastEditor);
+        Assert.Equal(created.Id, (await context.EntityCreationReceipts.SingleAsync()).EntityId);
     }
 
     [Fact]
@@ -716,7 +863,7 @@ public sealed class RoomPersistenceServiceTests
         interceptor.ThrowAfterNextCommit();
 
         var exception = await Assert.ThrowsAsync<RoomPersistenceException>(
-            () => service.CreateEntityAsync("connection-1", entity));
+            () => CreateTestEntityAsync(service, "connection-1", entity));
 
         Assert.True(exception.RequiresReconciliation);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -959,7 +1106,7 @@ public sealed class RoomPersistenceServiceTests
         await service.JoinAsync("ana", "Ana", CollaborationProtocol.Version, []);
         var model = CreateBox() with { Type = "model-satellite", Position = new(0, 4, 0),
             Animation = new(true, "y", 45), Trajectory = new(Enabled: true) };
-        var created = await service.CreateEntityAsync("ana", model);
+        var created = await CreateTestEntityAsync(service, "ana", model);
         await service.ApplyEnvironmentAsync("ana", new EnvironmentCommandDto("geometry-lab", "add", Guid.NewGuid(), 1));
         Assert.Equal(created, store.GetEntity(model.Id));
         await using (var db = factory.CreateDbContext())
@@ -1123,6 +1270,15 @@ public sealed class RoomPersistenceServiceTests
             await database.Database.ExecuteSqlInterpolatedAsync(
                 $"""UPDATE RoomEntities SET GeometryParametersJson = {json} WHERE Id = {legacy.Id}""");
         }
+    }
+
+    private static async Task<EntityDto> CreateTestEntityAsync(
+        RoomPersistenceService service, string connectionId, EntityDto entity)
+    {
+        var operation = Guid.Parse(entity.Id).ToByteArray();
+        operation[0] ^= 0xff;
+        var result = await service.CreateEntityAsync(connectionId, new EntityCreationDto(new Guid(operation), entity));
+        return Assert.IsType<EntityDto>(result.Entity);
     }
 
     private static async Task<SqliteConnection> OpenDatabaseAsync()

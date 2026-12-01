@@ -268,13 +268,17 @@ public sealed partial class RoomPersistenceService(
 
     private async Task ResolveInitialRoomWriteAsync(
         IReadOnlyCollection<EntityDto> expectedEntities,
+        IReadOnlyCollection<EntityCreationReceipt> receipts,
         Exception writeException,
         string errorMessage)
     {
         PersistedRoomState persistedState;
+        bool receiptsConfirmed;
         try
         {
-            persistedState = await ReadPersistedRoomAsync(_stoppingToken);
+            await using var verification = await contextFactory.CreateDbContextAsync(_stoppingToken);
+            persistedState = await ReadPersistedRoomAsync(verification, _stoppingToken);
+            receiptsConfirmed = await VerifyInitialCreationReceiptsAsync(verification, receipts);
         }
         catch (Exception verificationException)
         {
@@ -285,7 +289,7 @@ public sealed partial class RoomPersistenceService(
                 requiresReconciliation: true);
         }
 
-        if (persistedState.RoomExists &&
+        if (receiptsConfirmed && persistedState.RoomExists &&
             persistedState.Entities.Length == expectedEntities.Count &&
             expectedEntities.All(expected => persistedState.Entities.Contains(expected)))
         {
@@ -432,7 +436,8 @@ public sealed partial class RoomPersistenceService(
         string connectionId,
         string displayName,
         int protocolVersion,
-        IReadOnlyCollection<EntityDto> initialEntities)
+        IReadOnlyCollection<EntityDto> initialEntities,
+        IReadOnlyCollection<InitialCreationDto>? initialCreations = null)
     {
         // Initialization holds the write lock while restoring the database.
         // Report unavailability promptly and still revalidate after acquiring the lock.
@@ -442,6 +447,7 @@ public sealed partial class RoomPersistenceService(
         {
             EnsureReady();
             var firstJoin = !store.IsInitialized;
+            var receipts = firstJoin ? PrepareInitialCreationReceipts(initialEntities, initialCreations ?? []) : [];
             var snapshot = store.Join(connectionId, displayName, protocolVersion, initialEntities);
             if (!firstJoin)
             {
@@ -450,7 +456,7 @@ public sealed partial class RoomPersistenceService(
 
             try
             {
-                await SaveInitialRoomAsync(snapshot.Entities);
+                await SaveInitialRoomAsync(snapshot.Entities, receipts);
                 ReplacePersistedEntities(snapshot.Entities);
                 return snapshot;
             }
@@ -458,6 +464,7 @@ public sealed partial class RoomPersistenceService(
             {
                 await ResolveInitialRoomWriteAsync(
                     snapshot.Entities,
+                    receipts,
                     writeException,
                     "Não foi possível salvar o cenário inicial.");
                 return snapshot;
@@ -557,36 +564,6 @@ public sealed partial class RoomPersistenceService(
         }
     }
 
-    public async Task<EntityDto> CreateEntityAsync(string connectionId, EntityDto entity)
-    {
-        await _writeLock.WaitAsync();
-        try
-        {
-            EnsureReady();
-            var created = store.CreateEntity(connectionId, entity, replayExisting: true);
-            if (_persistedEntities.ContainsKey(created.Id)) return created;
-            try
-            {
-                await SaveEntityAsync(created.Id, created);
-                _persistedEntities.Add(created.Id, created);
-                return created;
-            }
-            catch (Exception writeException)
-            {
-                await ResolveEntityWriteAsync(
-                    created.Id,
-                    created,
-                    writeException,
-                    "Não foi possível persistir a criação do objeto.");
-                return created;
-            }
-        }
-        finally
-        {
-            _writeLock.Release();
-        }
-    }
-
     public async Task<EntityDto> UpdateEntityAsync(string connectionId, EntityDto entity, bool final, EntityDto? before = null)
     {
         await _writeLock.WaitAsync();
@@ -657,7 +634,8 @@ public sealed partial class RoomPersistenceService(
         }
     }
 
-    private async Task SaveInitialRoomAsync(IReadOnlyCollection<EntityDto> entities)
+    private async Task SaveInitialRoomAsync(
+        IReadOnlyCollection<EntityDto> entities, IReadOnlyCollection<EntityCreationReceipt> receipts)
     {
         await using var context = await contextFactory.CreateDbContextAsync();
         context.Rooms.Add(new RoomRecord
@@ -666,6 +644,7 @@ public sealed partial class RoomPersistenceService(
             UpdatedAtUtc = DateTime.UtcNow
         });
         context.RoomEntities.AddRange(entities.Select(ToRecord));
+        context.EntityCreationReceipts.AddRange(receipts);
         await context.SaveChangesAsync();
     }
 

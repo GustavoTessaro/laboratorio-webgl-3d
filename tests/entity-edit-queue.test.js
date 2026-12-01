@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createEntityEditJournal, deliverEntityEdit } from '../src/entity-edit-queue.js';
+import { createEntityEditJournal, createEntityIntent, deliverEntityEdit, discardEntityOperations, initialRoomSeed } from '../src/entity-edit-queue.js';
 import { Scene } from 'three';
 import { createEntityRegistry } from '../src/graphics/entity-registry.js';
 
@@ -100,4 +100,33 @@ test('remote previews are visual and an authored change captures the stable base
   registry.clearRemoteTransformPreview(entity.id);
   assert.equal(entity.mesh.position.x, 0);
   registry.dispose();
+});
+
+
+test('a creation keeps its original identity and payload through repeated initial room preparations', () => {
+  const entity = { id: 'first', color: 'blue', position: { x: 0 } };
+  const intent = createEntityIntent(entity, 'stable-operation');
+  entity.position.x = 2;
+  const unrelated = { id: 'existing', color: 'red' };
+  const pending = new Map([[entity.id, intent]]);
+  const seed = initialRoomSeed([entity, unrelated], pending);
+  assert.deepEqual(seed.creations, [{ operationId: 'stable-operation', entityId: 'first' }]);
+  assert.deepEqual(seed.snapshots, [{ id: 'first', color: 'blue', position: { x: 0 } }, unrelated]);
+  assert.deepEqual(initialRoomSeed([entity, unrelated], pending), seed);
+  const fresh = createEntityIntent({ ...entity, id: 'new' });
+  assert.notEqual(fresh.operationId, intent.operationId);
+  assert.notEqual(fresh.operationId, fresh.entity.id);
+});
+
+test('retiring an absent creation drops its dependents and leaves independent work in order', () => {
+  const creation = { kind: 'create', entity: { id: 'retired' } };
+  const edit = { kind: 'update', entity: { id: 'retired' } };
+  const removal = { kind: 'delete', id: 'retired' };
+  const first = { kind: 'update', entity: { id: 'existing' } };
+  const next = { kind: 'create', entity: { id: 'new' } };
+  const queue = [creation, first, edit, next, removal];
+  const cancelled = [];
+  discardEntityOperations(queue, 'retired', (operation) => cancelled.push(operation));
+  assert.deepEqual(queue, [first, next]);
+  assert.deepEqual(new Set(cancelled), new Set([creation, edit, removal]));
 });

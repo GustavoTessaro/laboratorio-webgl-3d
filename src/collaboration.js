@@ -37,6 +37,7 @@ export class CollaborationClient {
     this.recovery = null;
     this.displayName = '';
     this.initialEntities = [];
+    this.initialCreations = [];
     this.connectPromise = null;
     this.joinPromise = null;
     this.lastSnapshot = null;
@@ -145,7 +146,7 @@ export class CollaborationClient {
     return this.joined && this.connection.state === HubConnectionState.Connected;
   }
 
-  async connect(displayName, initialEntities) {
+  async connect(displayName, initialEntities, initialCreations = []) {
     if (this.stopPromise) {
       const pendingConnect = this.connectPromise;
       await this.stopPromise;
@@ -163,6 +164,7 @@ export class CollaborationClient {
 
     this.displayName = displayName;
     this.initialEntities = initialEntities;
+    this.initialCreations = initialCreations;
     const generation = ++this.connectionGeneration;
     const attempt = this.connectAndJoin(generation);
     this.connectPromise = attempt;
@@ -191,6 +193,7 @@ export class CollaborationClient {
       this.displayName,
       COLLABORATION_PROTOCOL_VERSION,
       this.initialEntities,
+      this.initialCreations,
     ).catch((cause) => {
       const error = new Error(cause?.message ?? String(cause), { cause });
       error.joinOutcome = classifyJoinFailure(cause, true);
@@ -298,8 +301,8 @@ export class CollaborationClient {
     return result;
   }
 
-  createEntity(entity) {
-    return this.invokeConfirmed('CreateEntity', entity);
+  createEntity(command) {
+    return this.invokeConfirmed('CreateEntity', command);
   }
 
   updateEntity(edit) {

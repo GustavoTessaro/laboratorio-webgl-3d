@@ -6,10 +6,20 @@ public sealed class RoomDbContext(DbContextOptions<RoomDbContext> options) : DbC
 {
     public DbSet<RoomRecord> Rooms => Set<RoomRecord>();
     public DbSet<RoomEntityRecord> RoomEntities => Set<RoomEntityRecord>();
+    public DbSet<EntityCreationReceipt> EntityCreationReceipts => Set<EntityCreationReceipt>();
     public DbSet<EnvironmentReceipt> EnvironmentReceipts => Set<EnvironmentReceipt>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<EntityCreationReceipt>(entity =>
+        {
+            entity.ToTable("EntityCreationReceipts");
+            entity.HasKey(item => new { item.RoomId, item.OperationId });
+            entity.HasIndex(item => new { item.RoomId, item.EntityId }).IsUnique();
+            entity.Property(item => item.RoomId).HasMaxLength(128);
+            entity.Property(item => item.EntityId).HasMaxLength(36).IsRequired();
+            entity.Property(item => item.PayloadHash).HasMaxLength(64).IsRequired();
+        });
         modelBuilder.Entity<EnvironmentReceipt>(entity =>
         {
             entity.ToTable("EnvironmentReceipts");

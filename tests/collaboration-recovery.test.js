@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HubConnectionState, TimeoutError } from '@microsoft/signalr';
+import { COLLABORATION_PROTOCOL_VERSION } from '../src/collaboration-protocol.js';
 import { CollaborationClient } from '../src/collaboration.js';
 import { classifyJoinFailure } from '../src/room-recovery.js';
 import { createRoomSettingsSession } from '../src/room-settings-session.js';
 
-const snapshot = { roomId: 'lab', protocolVersion: 11, entities: [] };
+const snapshot = { roomId: 'lab', protocolVersion: COLLABORATION_PROTOCOL_VERSION, entities: [] };
 const transient = () => new Error('[ROOM:transient] A sala está carregando.');
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 

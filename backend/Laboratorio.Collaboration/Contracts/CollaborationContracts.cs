@@ -125,6 +125,6 @@ public sealed record EnvironmentChangeDto(Guid OperationId, string Mode, EntityD
 
 public static class CollaborationProtocol
 {
-    public const int Version = 11;
+    public const int Version = 12;
     public const string RoomId = "laboratorio-principal";
 }

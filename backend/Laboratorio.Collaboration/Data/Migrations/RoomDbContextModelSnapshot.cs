@@ -17,6 +17,29 @@ namespace Laboratorio.Collaboration.Data.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.9");
 
+            modelBuilder.Entity("Laboratorio.Collaboration.Data.EntityCreationReceipt", b =>
+                {
+                    b.Property<string>("RoomId")
+                        .HasMaxLength(128);
+
+                    b.Property<Guid>("OperationId");
+
+                    b.Property<string>("EntityId")
+                        .IsRequired()
+                        .HasMaxLength(36);
+
+                    b.Property<string>("PayloadHash")
+                        .IsRequired()
+                        .HasMaxLength(64);
+
+                    b.HasKey("RoomId", "OperationId");
+
+                    b.HasIndex("RoomId", "EntityId")
+                        .IsUnique();
+
+                    b.ToTable("EntityCreationReceipts", (string)null);
+                });
+
             modelBuilder.Entity("Laboratorio.Collaboration.Data.EnvironmentReceipt", b =>
                 {
                     b.Property<Guid>("OperationId")

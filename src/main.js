@@ -9,7 +9,7 @@ import { prepareCatalogModels } from './room-delivery.js';
 import { sameGeometryParameters } from './graphics/geometries.js';
 import { sameMaterialSettings } from './graphics/object-materials.js';
 import { createTransformPreviews } from './edit-gestures.js';
-import { createEntityEditJournal, deliverEntityEdit } from './entity-edit-queue.js';
+import { createEntityEditJournal, createEntityIntent, deliverEntityEdit, discardEntityOperations, initialRoomSeed } from './entity-edit-queue.js';
 import { createControlsPanel } from './controls-panel.js';
 import { bindLightingControls } from './lighting-controls.js';
 import { createLightingSession } from './lighting-session.js';
@@ -373,13 +373,10 @@ try {
 
   function abandonCreation(id) {
     provisionalCreations.delete(id);
-    for (let index = pendingOperations.length - 1; index >= 0; index -= 1) {
-      const pending = pendingOperations[index];
-      if ((pending.entity?.id ?? pending.id) !== id) continue;
-      clearTimeout(retryTimers.get(pending));
-      retryTimers.delete(pending);
-      pendingOperations.splice(index, 1);
-    }
+    discardEntityOperations(pendingOperations, id, (operation) => {
+      clearTimeout(retryTimers.get(operation));
+      retryTimers.delete(operation);
+    });
     editJournal.discardEntity(id);
   }
 
@@ -532,9 +529,19 @@ try {
         return;
       }
 
-      if (!serverEntities.has(id)) await client.createEntity(operation.entity);
+      const result = await client.createEntity({ operationId: operation.operationId, entity: operation.entity });
       if (operation.epoch !== roomEpoch) return;
+      if (!['created', 'alreadyCreated', 'alreadyDeleted'].includes(result?.status)) {
+        throw new Error('A confirmação da criação não pôde ser identificada.');
+      }
       confirmCreation(id);
+      if (result.status === 'alreadyDeleted') {
+        serverEntities.delete(id);
+        editLocks.delete(id);
+        abandonCreation(id);
+        discardProvisionalView(id);
+        reportOperationResult({ message: 'A criação já havia sido confirmada e o objeto foi excluído da sala.' });
+      }
       renderEntityList();
       if (pendingOperations.length) void flushPendingOperations();
     } catch (error) {
@@ -618,7 +625,6 @@ try {
     serverEntities.clear();
     for (const entity of snapshot.entities) {
       serverEntities.set(entity.id, entity);
-      confirmCreation(entity.id);
     }
     participants.clear();
     for (const participant of snapshot.participants) participants.set(participant.id, participant);
@@ -667,7 +673,6 @@ try {
       },
       onEntityUpserted: (entity) => {
         serverEntities.set(entity.id, entity);
-        if (confirmCreation(entity.id) && pendingOperations.length) void flushPendingOperations();
         restoreServerEntity(entity.id);
       },
       onEntityPreviewed: (entity) => {
@@ -723,7 +728,7 @@ try {
   sceneControls.setCollaborationHandlers({
     onEntityCreated: (entity) => {
       if (entity.id !== '00000000-0000-4000-8000-000000000001') {
-        enqueueOperation({ kind: 'create', entity });
+        enqueueOperation(createEntityIntent(entity));
       }
     },
     onEntityDeleted: (id) => {
@@ -845,7 +850,8 @@ try {
       const { CollaborationClient } = await import('./collaboration.js');
       if (attemptId !== connectionAttemptId || signal.aborted) return;
       const client = createCollaborationClient(CollaborationClient);
-      await client.connect(displayName, sceneControls.getSharedEntities());
+      const seed = initialRoomSeed(sceneControls.getSharedEntities(), provisionalCreations);
+      await client.connect(displayName, seed.snapshots, seed.creations);
       if (attemptId !== connectionAttemptId) return;
       collaborationDialog.close();
     } catch (error) {

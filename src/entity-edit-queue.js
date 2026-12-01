@@ -1,3 +1,27 @@
+export function createEntityIntent(entity, operationId = crypto.randomUUID()) {
+  return { kind: 'create', operationId, entity: structuredClone(entity) };
+}
+
+export function discardEntityOperations(operations, id, cancel) {
+  for (let index = operations.length - 1; index >= 0; index -= 1) {
+    const operation = operations[index];
+    if ((operation.entity?.id ?? operation.id) !== id) continue;
+    operations.splice(index, 1);
+    cancel(operation);
+  }
+}
+
+export function initialRoomSeed(entities, provisionalCreations) {
+  const creations = [];
+  const snapshots = entities.map((entity) => {
+    const operation = provisionalCreations.get(entity.id);
+    if (!operation) return entity;
+    creations.push({ operationId: operation.operationId, entityId: entity.id });
+    return operation.entity;
+  });
+  return { snapshots, creations };
+}
+
 // Rendering can replay later local gestures only on their exact authored base.
 // The server alone decides whether changes can merge on a different base.
 export function createEntityEditJournal(equal) {

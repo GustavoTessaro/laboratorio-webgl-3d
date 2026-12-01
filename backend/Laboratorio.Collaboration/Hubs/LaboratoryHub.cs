@@ -38,7 +38,8 @@ public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService p
     public async Task<RoomSnapshotDto> JoinRoom(
         string displayName,
         int protocolVersion,
-        IReadOnlyCollection<EntityDto>? initialEntities)
+        IReadOnlyCollection<EntityDto>? initialEntities,
+        IReadOnlyCollection<InitialCreationDto>? initialCreations)
     {
         if (protocolVersion != CollaborationProtocol.Version)
             throw Failure("protocol", "Versão de colaboração incompatível. Atualize a página para entrar na sala.");
@@ -50,7 +51,8 @@ public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService p
                 Context.ConnectionId,
                 displayName,
                 protocolVersion,
-                initialEntities ?? Array.Empty<EntityDto>());
+                initialEntities ?? Array.Empty<EntityDto>(),
+                initialCreations);
         }
         catch (RoomPersistenceException exception)
         {
@@ -129,12 +131,12 @@ public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService p
         }
     }
 
-    public async Task<EntityDto> CreateEntity(EntityDto entity)
+    public async Task<EntityCreationResultDto> CreateEntity(EntityCreationDto command)
     {
-        EntityDto stored;
+        (bool created, EntityDto? stored) result;
         try
         {
-            stored = await persistence.CreateEntityAsync(Context.ConnectionId, entity);
+            result = await persistence.CreateEntityAsync(Context.ConnectionId, command);
         }
         catch (RoomPersistenceException exception)
         {
@@ -142,13 +144,18 @@ public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService p
         }
         catch (InvalidOperationException exception)
         {
-            var message = entity is not null && ModelCatalog.Find(entity.Type) is not null
+            var message = ModelCatalog.Find(command?.Entity?.Type) is not null
                 ? $"Modelo rejeitado. {exception.Message}" : exception.Message;
             throw Failure(RoomOperationFailure.Code(exception), message);
         }
 
-        await Clients.Group(CollaborationProtocol.RoomId).SendAsync("EntityUpserted", stored);
-        return stored;
+        if (result.stored is not null)
+        {
+            var receivers = result.created ? Clients.Group(CollaborationProtocol.RoomId) : Clients.Caller;
+            await receivers.SendAsync("EntityUpserted", result.stored);
+        }
+        return new EntityCreationResultDto(result.created ? "created" :
+            result.stored is null ? "alreadyDeleted" : "alreadyCreated");
     }
 
     public async Task UpdateEntity(EntityEditDto edit)

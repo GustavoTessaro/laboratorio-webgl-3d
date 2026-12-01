@@ -286,15 +286,14 @@ public sealed class RoomStateStore
         }
     }
 
-    public EntityDto CreateEntity(string connectionId, EntityDto entity, bool replayExisting = false)
+    public EntityDto CreateEntity(string connectionId, EntityDto entity)
     {
         entity = CanonicalizeEntity(entity);
         lock (_sync)
         {
             RequireParticipant(connectionId);
-            if (_entities.TryGetValue(entity.Id, out var existing))
+            if (_entities.ContainsKey(entity.Id))
             {
-                if (replayExisting) return existing;
                 throw new InvalidOperationException("Já existe um objeto com esse ID.");
             }
 
@@ -556,7 +555,7 @@ public sealed class RoomStateStore
 
     private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
 
-    private static EntityDto CanonicalizeEntity(EntityDto entity)
+    internal static EntityDto CanonicalizeEntity(EntityDto entity)
     {
         var (geometry, trajectory, material) = ValidateSpatialSettings(entity);
         return entity with
@@ -566,6 +565,11 @@ public sealed class RoomStateStore
             Trajectory = trajectory,
             MaterialSettings = material
         };
+    }
+
+    internal void ValidateParticipant(string connectionId)
+    {
+        lock (_sync) RequireParticipant(connectionId);
     }
 
     private void RequireParticipant(string connectionId)
