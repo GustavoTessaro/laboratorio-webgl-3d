@@ -1,6 +1,6 @@
 # Plano de implementação · Laboratório WebGL 3D V2
 
-**04/12/2026** é a entrega da versão funcional. **11/12/2026** é a apresentação final. O [PRD](prd-v2.md) define o aceite e o [TDD](tdd-v2.md) registra as propostas técnicas. A numeração identifica as etapas. Testes e revisão acadêmica começam junto com as primeiras entregas e se repetem antes de fechar a versão.
+**04/12/2026** é a entrega da versão funcional. **11/12/2026** é a apresentação final. O [PRD](prd-v2.md) define o aceite e o [TDD](tdd-v2.md) descreve a arquitetura vigente. A numeração identifica as etapas. Testes e revisão acadêmica começam junto com as primeiras entregas e se repetem antes de fechar a versão.
 
 ## Etapas e dependências
 
@@ -25,7 +25,7 @@
 | **V2-16 · Revisão dos requisitos acadêmicos** | V2-15 para o escopo da entrega | Registrar uma evidência para cada requisito do PRD, revisar qualidade visual, interação e animação e ensaiar pelo menos um recurso avançado. |
 | **V2-17 · README e publicação final** | V2-16 e validação da ordem de publicação | Documentar uso, requisitos e roteiro de demonstração. Publicar na ordem validada, verificar entrada na sala e recuperação da cena, e preparar uma demonstração no modo local. |
 
-## Corte de escopo e marcos
+## Corte de escopo e marcos originais
 
 - **26 a 29/11 · estabilizar e preparar.** Priorizar V2-02 e as extrações de V2-03 necessárias ao P0. Usar os testes V1 como referência. Definir a regra espacial e testar o fluxo de confirmação antes de expandir DTOs.
 - **30/11 a 02/12 · integrar os requisitos visuais.** Priorizar a primeira geometria parametrizável, os materiais, a opacidade, a imagem de referência, a sombra e as duas projeções. Validar uma fonte de partículas ou uma trajetória circular como recurso avançado.
@@ -62,6 +62,9 @@
 - [x] V2-15E.2 corrigiu E-04 e confirmou que o reenvio de uma criação excluída não recria a entidade.
 - [x] V2-15E.3 mitigou parcialmente E-03 com admissão e limites de frequência na sala pública.
 - [x] V2-15F validou a cadeia de migrations no SQL Server Express e mediu a retenção de recibos em bancos descartáveis.
+- [x] V2-15F.1 preparou a publicação coordenada manual por SHA e validou os controles localmente.
+- [ ] V2-15G adiada por decisão do usuário. Os testes manuais finais permanecem pendentes.
+- [x] V2-15H consolidou a documentação e executou a validação técnica automatizada.
 - [ ] V2-16 com evidências dos dez requisitos, qualidade visual, interação, animação e recurso avançado.
 - [ ] V2-17 com README, ordem de publicação verificada e demonstração pronta para 11/12.
 
@@ -501,7 +504,7 @@ O workflow de frontend publica em pushes para `main`. O de backend reage indepen
 4. Publicar o backend do SHA aprovado. Conferir `/health/live`, `/health/ready` e o protocolo exposto na raiz. Aguardar prontidão antes de publicar o frontend do mesmo SHA. Testar ingresso, duas sessões e uma alteração durável com reenvio.
 5. Orientar os clientes antigos a recarregar. Se algum passo falhar, segurar a próxima publicação ou suspender a colaboração. Voltar para um par compatível de binários quando possível, preservando o schema aditivo e os recibos. Evitar migration `Down` como rollback de release. Se os dados exigirem recuperação, comparar o ponto de restauração com as escritas confirmadas posteriores antes de retomar tráfego.
 
-**Proposta na V2-15F, implementada localmente na V2-15F.1.** Manter CI e prévias de PR. Remover publicação de produção por push dos dois workflows e usar uma liberação manual aprovada, com ambiente de produção, SHA único e dependência da prontidão antes da etapa frontend. A execução da migration continua como etapa explícita e autorizada. Na V2-15F, nenhum workflow foi alterado.
+**Proposta original da V2-15F.** Manter CI e prévias de PR. A V2-15F.1 manteve a CI e retirou a publicação de prévias. Remover publicação de produção por push dos dois workflows e usar uma liberação manual aprovada, com ambiente de produção, SHA único e dependência da prontidão antes da etapa frontend. A execução da migration continua como etapa explícita e autorizada. Na V2-15F, nenhum workflow foi alterado.
 
 Para repetir localmente, criar dois bancos descartáveis em uma instância local. No legado, aplicar somente a migration inicial e semear `Rooms` e `RoomEntities` com uma linha conhecida. Gerar essa base com `dotnet ef migrations script 0 20261016104024_InitialRoomPersistence --project backend/Laboratorio.Collaboration`, especificando o provedor SQL Server no ambiente de design. Usar `sqlcmd -S .\SQLEXPRESS -E -C -b -d <banco-descartavel> -i <script>` duas vezes em cada banco e comparar os dados e histórico. Executar o backend apontando exclusivamente para o banco descartável, com aplicação automática desligada. Conferir ingressos SignalR 12, criação, edição, ambientes, reinício e reenvio. Para validar o modelo, executar `dotnet ef migrations has-pending-model-changes` com cada provedor. Nunca usar a configuração de produção nesse procedimento.
 
@@ -555,3 +558,44 @@ Durante a troca de backend e frontend pode haver uma janela de versões diferent
 **Validação local.** Sintaxe YAML analisada com PyYAML e blocos de shell verificados com Bash. Foram conferidos gatilhos, ausência de secrets na CI e no build, dependência entre jobs, concorrência, ordem dos steps e rejeição do disparo sem confirmação. A simulação testou revisão antiga, prontidão 503, protocolo incompatível e esgotamento. Um pacote Release local com SQLite temporário expôs o mesmo SHA e protocolo 12 que o manifesto, com live e ready saudáveis. Passaram 107 testes JavaScript, 72 testes .NET, ambos os builds e a checagem de whitespace. O Vite manteve os avisos conhecidos. A validação real de publicação, credenciais, runner remoto e propagação do Static Web Apps permanece pendente.
 
 **Arquivos.** Os dois workflows em `.github/workflows`, `.github/scripts/verify-release.mjs`, `tests/release-verification.test.js`, `backend/Laboratorio.Collaboration/Program.cs` para o identificador de revisão e este plano. O protocolo 12, o schema, as migrations e as funcionalidades do laboratório foram preservados.
+
+
+## V2-15H — Validação técnica final
+
+A V2-15H atualizou apenas PRD, TDD e este plano. A integração entre cena, descritores, fila, recuperação, hub e persistência segue o protocolo 12, com a 8ª migration como último marco do schema. A documentação anterior à implementação fica representada pelo histórico das etapas. A V2-15G foi adiada por decisão do usuário e seus testes manuais não foram executados nem aprovados.
+
+### Evidências desta etapa
+
+| Verificação | Resultado observado |
+|---|---|
+| JavaScript | 107 testes aprovados. Incluem convergência e ordenação, capacidade, UX, carregamento seletivo, cancelamento, recuperação e continuidade de operações. |
+| Vite | Build aprovado. Bundle principal de 815,48 kB (225,41 kB gzip), colaboração sob demanda de 66,23 kB (17,50 kB gzip) e GLTFLoader de 44,80 kB (13,22 kB gzip). Permanecem os avisos PURE do SignalR e de tamanho do chunk principal. |
+| .NET Release | Build com zero avisos e erros, 72 testes aprovados na suíte normal. Cobertura inclui intents, conflito, disputa pela última vaga, recibos, rollback, prontidão e recuperação de confirmação ambígua. |
+| Modelo EF | `dotnet ef migrations has-pending-model-changes` sem diferenças em SQLite e SQL Server. |
+| SQL Server Express local | Dois bancos descartáveis, um limpo e um representativo da V1. O script consolidado rodou duas vezes em cada banco, preservou o registro legado e manteve oito migrations no histórico e ambas as tabelas de recibos. Em cópia temporária da suíte, seis testes de persistência passaram com o provedor SQL Server. Cobriram mesclagem E-01, última vaga B-01, reenvio após exclusão e reinício E-04, resposta perdida após commit, recuperação após falha de verificação e recibo de ambiente após commit ambíguo e reinício. |
+| Workflows | YAML e dependências inspecionados. Push e PR executam CI. A publicação manual é serializada e exige confirmação de migration. O frontend depende dos testes de revisão, saúde e protocolo do backend. Os três cenários do verificador passaram na suíte JS. |
+| Higiene e dependências | A busca local por padrões de chaves, tokens e strings de conexão não encontrou ocorrências em arquivos rastreados. O inventário Git não encontrou artefatos ou temporários indevidos. A checagem de padrões tem alcance limitado. O NuGet não reportou vulnerabilidades nas dependências do backend ou dos testes, incluindo transitivas. O npm reportou o alerta registrado abaixo. |
+
+### Situação dos 13 achados
+
+| Achado | Situação final e evidência |
+|---|---|
+| E-01 | Corrigido. A intenção de cor preserva a posição confirmada antes do bloqueio. A suíte JS e a regressão SQL Server confirmaram a mesclagem. |
+| B-01 | Corrigido. Limite de 100, rejeição terminal, continuidade da fila e última vaga verificados nas suítes. A prova de persistência da última vaga também passou em SQL Server Express. |
+| C-01 | Corrigido. Saída da sala acessível nos estados de conexão, com aviso para pendências. Fluxos em teste automatizado e evidências Chrome da V2-15C. |
+| C-02 | Corrigido. A lista preserva foco por ID, sem duplicar listeners. Teste de regressão automatizado. |
+| C-03 | Corrigido. Confirmação colaborativa identifica a entidade e revalida a exclusão. Teste de cancelamento e mudanças de estado. |
+| D-01 | Parcialmente mitigado. SignalR e GLTFLoader sob demanda, GLBs seletivos. Bundle inicial ainda acima do limiar de aviso. |
+| D-02 | Parcialmente mitigado. Limites visuais e etiquetas evitam trabalho redundante. Medições anteriores em SwiftShader e testes de invalidação. Hardware real pendente. |
+| E-02 | Corrigido localmente. Recuperação limitada, com snapshot e eventos ordenados. A retomada real do Azure SQL serverless permanece pendente. |
+| E-03 | Parcialmente mitigado. Admissão e frequência limitam abuso. Participantes públicos continuam podendo editar e a capacidade real na Azure é desconhecida. |
+| E-04 | Corrigido para operações do protocolo 12. Recibo transacional reconhece reenvio após exclusão e reinício. Regressão passou no SQLite e SQL Server Express. |
+| F-01 | Corrigido na configuração do repositório. Publicação coordenada e verificações simuladas. Validação do procedimento em execução real permanece pendente. |
+| F-02 | Parcialmente mitigado. Crescimento medido na V2-15F. Recibos são preservados por idempotência e o armazenamento continua sujeito a crescimento. |
+| H-01 | Corrigido. PRD, TDD e plano atualizados com a implementação, decisões históricas, evidências e pendências. |
+
+### Novo achado e pendências
+
+**H-02 · P2 · Dependência transitiva de clientes Node.** O lockfile resolve `@microsoft/signalr@10.0.11 → ws@7.5.13`. O `npm audit` reporta uma vulnerabilidade de severidade alta por possibilidade de esgotamento de memória em processos Node que usam o transporte dessa biblioteca. O cliente publicado usa WebSocket nativo no navegador e o hub usa ASP.NET Core. A inspeção estática indica impacto nos clientes Node que carregam a dependência afetada, como ferramentas locais de ensaio. Recomenda-se tratar em alteração isolada para resolver `ws` em versão corrigida compatível e repetir auditoria npm, build e testes SignalR em Node. Nesta etapa o lockfile foi preservado. [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr).
+
+Permanecem pendentes a publicação real coordenada, a retomada do Azure SQL serverless, a capacidade e o custo efetivos na infraestrutura gratuita, a validação em GPU física e os testes manuais adiados. As evidências SQL Server desta etapa são de Express local. A revisão acadêmica V2-16 e o README e a publicação final V2-17 permanecem em suas etapas.

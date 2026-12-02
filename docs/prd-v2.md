@@ -25,9 +25,9 @@ Todos os itens da tabela são obrigatórios para 04/12. A demonstração deve fu
 
 | Prioridade | Entrega |
 |---|---|
-| **P0 · versão funcional** | Fechar os dez critérios acadêmicos, preservar o modo local e a colaboração da V1, e demonstrar **um recurso técnico avançado**. O candidato principal é uma fonte de partículas. A alternativa é uma trajetória circular se estiver validada primeiro. |
+| **P0 · versão funcional** | Fechar os dez critérios acadêmicos, preservar o modo local e a colaboração da V1, e demonstrar **um recurso técnico avançado**. O recurso avançado principal implementado é a fonte de partículas. A trajetória circular também está disponível para demonstração. |
 | **P1 · ampliação** | Novas formas e parametrização mais ampla, luzes ambiente, hemisférica, direcional, pontual e spot, vistas predefinidas, foco no objeto e escolha entre coordenadas locais e globais. Completar partículas de chuva, neve, fonte e galáxia. Entregar inspetor com vértices, triângulos, wireframe, normais, matrizes local e global, FPS e draw calls. Completar trajetórias circulares, elípticas, helicoidais, Bézier e Catmull-Rom. |
-| **P2 · opcional** | Modelagem por revolução e extrusão, ambientes predefinidos, shaders personalizados e importação GLTF/GLB. Entram quando os requisitos acadêmicos e os fluxos colaborativos estiverem verificados. |
+| **P2 · opcional** | Modelagem por revolução e extrusão, ambientes predefinidos, shaders personalizados e importação GLTF/GLB. Os quatro incrementos foram implementados e permanecem opcionais para o aceite acadêmico. |
 
 ## Requisitos não funcionais
 
@@ -36,4 +36,12 @@ Todos os itens da tabela são obrigatórios para 04/12. A demonstração deve fu
 - **Tráfego e persistência.** Reprodução de animações e partículas gera zero mensagens e zero gravações por quadro. Um gesto contínuo que muda o estado deve resultar em uma confirmação durável. Prévias remotas, quando habilitadas, têm frequência limitada e ficam fora do SQL. Texturas trafegam como referências.
 - **Compatibilidade e desempenho.** Cenas V1 devem carregar com aparência e comportamento equivalentes. Restringir subdivisões, partículas e auxiliares. Verificar tempo por quadro, draw calls, mensagens e gravações com condições de medição registradas. Repetir criação, substituição e exclusão para detectar crescimento de recursos gráficos.
 
-O [plano de implementação](implementation-plan-v2.md) define o corte de escopo e as evidências de entrega. As propostas de arquitetura e as decisões pendentes estão no [TDD](tdd-v2.md).
+O [plano de implementação](implementation-plan-v2.md) define o corte de escopo e as evidências de entrega. A arquitetura vigente está no [TDD](tdd-v2.md).
+
+## Estado da entrega técnica
+
+A V2.0 implementa quinze geometrias, quatro tipos de material com seis shaders predefinidos, oito texturas locais, cinco luzes, duas projeções, cinco trajetórias, quatro efeitos de partículas, o inspetor, sete ambientes e três modelos originais de catálogo. A importação particular de GLB e glTF autocontido está disponível no modo local para modelos estáticos. A configuração dos objetos compartilhados permanece editável após aplicar uma demonstração.
+
+O modo individual funciona sem backend. A sala colaborativa é pública e dispensa cadastro, senha ou chave. Participantes admitidos podem alterar o conteúdo compartilhado. O servidor protege a capacidade e limita a frequência de operações. O limite de 100 entidades vale nos dois modos. Os padrões de 30 participantes e 40 conexões são limites de admissão, sujeitos à capacidade efetiva da infraestrutura.
+
+A validação técnica automatizada e os ensaios locais registrados no plano são evidências distintas do aceite acadêmico. A V2-15G foi adiada por decisão do usuário. A verificação manual final, a capacidade real na Azure e a publicação real continuam pendentes. O escopo funcional da V2.0 está congelado. Salas temporárias independentes e exportação de cenas pertencem ao planejamento da V2.1.
