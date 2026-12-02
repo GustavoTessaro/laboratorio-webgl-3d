@@ -7,6 +7,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Laboratorio.Collaboration.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <EmbeddedResource Include="Contracts/RoomLimits.json" LogicalName="RoomLimits.json" />
     <EmbeddedResource Include="Contracts/GeometryCatalog.json" LogicalName="GeometryCatalog.json" />
     <EmbeddedResource Include="Contracts/EnvironmentCatalog.json" LogicalName="EnvironmentCatalog.json" />

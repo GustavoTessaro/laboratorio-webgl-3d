@@ -143,7 +143,7 @@ public sealed class CollaborationLimits(CollaborationCapacity capacity, TimeProv
     }
 }
 
-public sealed class CollaborationLimitFilter(CollaborationLimits limits, RoomStateStore store) : IHubFilter
+public sealed class CollaborationLimitFilter(CollaborationLimits limits, RoomDirectory rooms) : IHubFilter
 {
     internal static string Origin(HttpContext? context) =>
         context?.Connection.RemoteIpAddress?.MapToIPv6().ToString() ?? "unknown";
@@ -168,7 +168,7 @@ public sealed class CollaborationLimitFilter(CollaborationLimits limits, RoomSta
         try
         {
             await Task.Delay(TimeSpan.FromSeconds(150), context.ConnectionAborted);
-            if (!store.HasParticipant(context.ConnectionId)) context.Abort();
+            if (!rooms.IsAdmitted(context.ConnectionId)) context.Abort();
         }
         catch (OperationCanceledException) when (context.ConnectionAborted.IsCancellationRequested) { }
     }

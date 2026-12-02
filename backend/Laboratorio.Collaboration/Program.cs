@@ -50,7 +50,7 @@ builder.Services.AddSignalR(options =>
     options.AddFilter<RoomInvocationOrder>();
 });
 builder.Services.AddSingleton<RoomInvocationOrder>();
-builder.Services.AddSingleton(new RoomStateStore(TimeProvider.System, capacity.Participants));
+builder.Services.AddSingleton<RoomDirectory>();
 var persistenceProvider = builder.Configuration["Persistence:Provider"]
     ?? (builder.Environment.IsDevelopment() ? "Sqlite" : "SqlServer");
 var roomConnectionString = builder.Configuration.GetConnectionString("RoomDatabase");
@@ -83,15 +83,13 @@ switch (persistenceProvider.ToLowerInvariant())
             $"Provedor de persistência desconhecido: {persistenceProvider}.");
 }
 
-builder.Services.AddSingleton(serviceProvider => new RoomPersistenceService(
+builder.Services.AddSingleton(serviceProvider => new RoomPersistenceProvider(
     serviceProvider.GetRequiredService<IDbContextFactory<RoomDbContext>>(),
-    serviceProvider.GetRequiredService<RoomStateStore>(),
-    serviceProvider.GetRequiredService<ILogger<RoomPersistenceService>>(),
     builder.Configuration.GetValue<bool?>("Persistence:ApplyMigrationsOnStartup")
         ?? builder.Environment.IsDevelopment(),
-    hubContext: serviceProvider.GetRequiredService<Microsoft.AspNetCore.SignalR.IHubContext<LaboratoryHub>>()));
+    serviceProvider.GetRequiredService<ILogger<RoomPersistenceProvider>>()));
 builder.Services.AddHostedService(serviceProvider =>
-    serviceProvider.GetRequiredService<RoomPersistenceService>());
+    serviceProvider.GetRequiredService<RoomPersistenceProvider>());
 builder.Services.AddHostedService<LockLeaseCleanupService>();
 
 var app = builder.Build();
@@ -127,7 +125,7 @@ app.MapGet("/", () => Results.Ok(new
     room = "laboratorio-principal",
 }));
 app.MapGet("/health/live", () => Results.Ok(new { status = "alive" }));
-app.MapGet("/health/ready", (RoomPersistenceService persistence, HttpContext context) =>
+app.MapGet("/health/ready", (RoomPersistenceProvider persistence, HttpContext context) =>
 {
     context.Response.Headers.CacheControl = "no-store";
     var ready = persistence.IsReady;

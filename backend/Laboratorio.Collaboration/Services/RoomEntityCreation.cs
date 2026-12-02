@@ -123,7 +123,7 @@ public sealed partial class RoomPersistenceService
             throw RoomOperationFailure.Domain("conflict", "O identificador já foi usado para outra criação.");
     }
 
-    private static EntityCreationReceipt[] PrepareInitialCreationReceipts(
+    private EntityCreationReceipt[] PrepareInitialCreationReceipts(
         IReadOnlyCollection<EntityDto> entities, IReadOnlyCollection<InitialCreationDto> creations)
     {
         if (creations.Count == 0) return [];
@@ -162,7 +162,7 @@ public sealed partial class RoomPersistenceService
         return true;
     }
 
-    private static EntityCreationReceipt CreateReceipt(Guid operationId, EntityDto entity)
+    private EntityCreationReceipt CreateReceipt(Guid operationId, EntityDto entity)
     {
         if (operationId == Guid.Empty || operationId == Guid.Parse(entity.Id))
             throw new InvalidOperationException("O identificador de criação deve ser próprio da operação.");
@@ -175,7 +175,7 @@ public sealed partial class RoomPersistenceService
         }
         return new EntityCreationReceipt
         {
-            RoomId = CollaborationProtocol.RoomId,
+            RoomId = RoomId,
             OperationId = operationId,
             EntityId = entity.Id,
             PayloadHash = Convert.ToHexString(SHA256.HashData(bytes.WrittenSpan))

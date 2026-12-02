@@ -1,19 +1,30 @@
+using Laboratorio.Collaboration.Services;
 using Microsoft.AspNetCore.SignalR;
 
 namespace Laboratorio.Collaboration.Hubs;
 
-public sealed class RoomInvocationOrder : IHubFilter
+internal sealed class RoomInvocationOrder(RoomDirectory rooms) : IHubFilter
 {
-    private readonly SemaphoreSlim _gate = new(1, 1);
-
-    internal Task EnterAsync(CancellationToken cancellationToken = default) => _gate.WaitAsync(cancellationToken);
-    internal void Exit() => _gate.Release();
-
     public async ValueTask<object?> InvokeMethodAsync(HubInvocationContext context,
         Func<HubInvocationContext, ValueTask<object?>> next)
     {
-        await EnterAsync(context.Context.ConnectionAborted);
-        try { return await next(context); }
-        finally { Exit(); }
+        if (context.HubMethodName == nameof(LaboratoryHub.JoinRoom))
+            return await next(context);
+
+        var id = context.Context.ConnectionId;
+        using var use = rooms.ForConnection(id) ??
+            throw new HubException("[ROOM:validation] Entre na sala antes de participar.");
+        var room = use.Room;
+        await room.Order.WaitAsync(context.Context.ConnectionAborted);
+        try
+        {
+            if (!rooms.IsAdmitted(id, room))
+                throw new HubException("[ROOM:validation] A conexão não pertence mais à sala.");
+            try { room.Persistence.EnsureRoomAvailable(); }
+            catch (RoomUnavailableException error) { throw new HubException("[ROOM:validation] " + error.Message); }
+            ((LaboratoryHub)context.Hub).Room = room;
+            return await next(context);
+        }
+        finally { room.Order.Release(); }
     }
 }

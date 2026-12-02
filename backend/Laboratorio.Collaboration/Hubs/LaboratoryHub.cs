@@ -5,8 +5,12 @@ using Microsoft.AspNetCore.SignalR;
 
 namespace Laboratorio.Collaboration.Hubs;
 
-public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService persistence, RoomInvocationOrder order) : Hub
+public sealed class LaboratoryHub(RoomDirectory rooms) : Hub
 {
+    internal RoomContext Room { get; set; } = null!;
+    private RoomStateStore store => Room.Store;
+    private RoomPersistenceService persistence => Room.Persistence;
+
     public async Task<string[]> ApplyEnvironment(EnvironmentCommandDto command)
     {
         try
@@ -16,7 +20,7 @@ public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService p
             {
                 try
                 {
-                    await Clients.Group(CollaborationProtocol.RoomId).SendAsync("EnvironmentApplied", change);
+                    await Clients.Group(Room.Id).SendAsync("EnvironmentApplied", change);
                 }
                 catch
                 {
@@ -44,15 +48,57 @@ public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService p
         if (protocolVersion != CollaborationProtocol.Version)
             throw Failure("protocol", "Versão de colaboração incompatível. Atualize a página para entrar na sala.");
 
-        RoomSnapshotDto snapshot;
+        return await JoinAdmittedRoomAsync(CollaborationProtocol.RoomId, displayName, protocolVersion,
+            initialEntities ?? [], initialCreations);
+    }
+
+    // The public protocol always passes the permanent room ID.
+    internal async Task<RoomSnapshotDto> JoinAdmittedRoomAsync(string roomId, string displayName,
+        int protocolVersion, IReadOnlyCollection<EntityDto> initialEntities,
+        IReadOnlyCollection<InitialCreationDto>? initialCreations = null)
+    {
+        using var use = rooms.Open(roomId);
+        Room = use.Room;
+        var cancellation = Context.ConnectionAborted;
         try
         {
-            snapshot = await persistence.JoinAsync(
-                Context.ConnectionId,
-                displayName,
-                protocolVersion,
-                initialEntities ?? Array.Empty<EntityDto>(),
-                initialCreations);
+            await Room.Load.WaitAsync(cancellation);
+        }
+        catch (RoomUnavailableException error)
+        {
+            throw Failure("validation", error.Message);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            throw Failure("transient", "N?o foi poss?vel carregar a sala. Tente novamente.");
+        }
+
+        await Room.Order.WaitAsync(cancellation);
+        try
+        {
+            cancellation.ThrowIfCancellationRequested();
+            persistence.EnsureRoomAvailable();
+            var added = rooms.Admit(Context.ConnectionId, Room);
+            try
+            {
+                var snapshot = await persistence.JoinAsync(Context.ConnectionId, displayName, protocolVersion,
+                    initialEntities, initialCreations);
+                await Groups.AddToGroupAsync(Context.ConnectionId, Room.Id, cancellation);
+                if (added)
+                    await Clients.OthersInGroup(Room.Id).SendAsync("ParticipantJoined",
+                        snapshot.Participants.Single(p => p.Id == Context.ConnectionId));
+                return snapshot with { Lighting = store.GetLighting(), Particles = store.GetParticles() };
+            }
+            catch
+            {
+                if (added)
+                {
+                    rooms.Forget(Context.ConnectionId, Room);
+                    store.Leave(Context.ConnectionId);
+                    await Groups.RemoveFromGroupAsync(Context.ConnectionId, Room.Id);
+                }
+                throw;
+            }
         }
         catch (RoomPersistenceException exception)
         {
@@ -62,11 +108,7 @@ public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService p
         {
             throw Failure(RoomOperationFailure.Code(exception), exception.Message);
         }
-
-        await Groups.AddToGroupAsync(Context.ConnectionId, CollaborationProtocol.RoomId);
-        await Clients.OthersInGroup(CollaborationProtocol.RoomId)
-            .SendAsync("ParticipantJoined", snapshot.Participants.Single(p => p.Id == Context.ConnectionId));
-        return snapshot with { Lighting = store.GetLighting(), Particles = store.GetParticles() };
+        finally { Room.Order.Release(); }
     }
 
     public async Task<RoomLightingDto> UpdateLighting(string? group, JsonElement? patch)
@@ -75,7 +117,7 @@ public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService p
         {
             var (state, changed) = await persistence.UpdateLightingAsync(Context.ConnectionId, group, patch);
             if (changed)
-                await Clients.Group(CollaborationProtocol.RoomId).SendAsync("RoomLightingChanged", state);
+                await Clients.Group(Room.Id).SendAsync("RoomLightingChanged", state);
             return state;
         }
         catch (Exception error) when (error is RoomPersistenceException or InvalidOperationException)
@@ -90,7 +132,7 @@ public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService p
         {
             var (state, changed) = await persistence.UpdateParticlesAsync(Context.ConnectionId, command);
             if (changed)
-                await Clients.Group(CollaborationProtocol.RoomId).SendAsync("RoomParticlesChanged", state);
+                await Clients.Group(Room.Id).SendAsync("RoomParticlesChanged", state);
             return state;
         }
         catch (Exception error) when (error is RoomPersistenceException or InvalidOperationException)
@@ -106,9 +148,9 @@ public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService p
         if (result.Granted)
         {
             if (discardedPreview)
-                await BroadcastConfirmedAsync(Clients.Group(CollaborationProtocol.RoomId), store, entityId);
+                await BroadcastConfirmedAsync(Clients.Group(Room.Id), store, entityId);
             var entityLock = store.GetLock(entityId)!;
-            await Clients.Group(CollaborationProtocol.RoomId).SendAsync("LockChanged", entityLock);
+            await Clients.Group(Room.Id).SendAsync("LockChanged", entityLock);
         }
 
         return result;
@@ -125,8 +167,8 @@ public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService p
         if (store.ReleaseLock(Context.ConnectionId, entityId, _ => discardedPreview = true))
         {
             if (discardedPreview)
-                await BroadcastConfirmedAsync(Clients.OthersInGroup(CollaborationProtocol.RoomId), store, entityId);
-            await Clients.Group(CollaborationProtocol.RoomId)
+                await BroadcastConfirmedAsync(Clients.OthersInGroup(Room.Id), store, entityId);
+            await Clients.Group(Room.Id)
                 .SendAsync("LockChanged", new EditLockDto(entityId, string.Empty, string.Empty));
         }
     }
@@ -151,7 +193,7 @@ public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService p
 
         if (result.stored is not null)
         {
-            var receivers = result.created ? Clients.Group(CollaborationProtocol.RoomId) : Clients.Caller;
+            var receivers = result.created ? Clients.Group(Room.Id) : Clients.Caller;
             await receivers.SendAsync("EntityUpserted", result.stored);
         }
         return new EntityCreationResultDto(result.created ? "created" :
@@ -178,7 +220,7 @@ public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService p
                 : store.GetEntity(edit.After.Id);
             if (authoritative is not null)
             {
-                await Clients.Group(CollaborationProtocol.RoomId)
+                await Clients.Group(Room.Id)
                     .SendAsync("EntityUpserted", authoritative);
             }
 
@@ -189,9 +231,9 @@ public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService p
         }
 
         if (edit.Final)
-            await Clients.Group(CollaborationProtocol.RoomId).SendAsync("EntityUpserted", stored);
+            await Clients.Group(Room.Id).SendAsync("EntityUpserted", stored);
         else
-            await Clients.OthersInGroup(CollaborationProtocol.RoomId).SendAsync("EntityPreviewed", stored);
+            await Clients.OthersInGroup(Room.Id).SendAsync("EntityPreviewed", stored);
     }
 
     public async Task DeleteEntity(string entityId)
@@ -206,7 +248,7 @@ public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService p
             var authoritative = exception.RequiresReconciliation ? null : store.GetEntity(entityId);
             if (authoritative is not null)
             {
-                await Clients.Group(CollaborationProtocol.RoomId)
+                await Clients.Group(Room.Id)
                     .SendAsync("EntityUpserted", authoritative);
             }
 
@@ -219,8 +261,8 @@ public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService p
 
         if (!deleted) throw Failure("validation", "O objeto não existe mais na sala.");
 
-        await Clients.Group(CollaborationProtocol.RoomId).SendAsync("EntityDeleted", entityId);
-        await Clients.Group(CollaborationProtocol.RoomId)
+        await Clients.Group(Room.Id).SendAsync("EntityDeleted", entityId);
+        await Clients.Group(Room.Id)
             .SendAsync("LockChanged", new EditLockDto(entityId, string.Empty, string.Empty));
     }
 
@@ -231,9 +273,18 @@ public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService p
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
-        await order.EnterAsync();
-        try { await NotifyDepartureAsync(); }
-        finally { order.Exit(); }
+        using var use = rooms.ForConnection(Context.ConnectionId);
+        if (use is not null)
+        {
+            Room = use.Room;
+            await Room.Order.WaitAsync();
+            try
+            {
+                rooms.Forget(Context.ConnectionId, Room);
+                await NotifyDepartureAsync();
+            }
+            finally { Room.Order.Release(); }
+        }
         await base.OnDisconnectedAsync(exception);
     }
 
@@ -244,15 +295,15 @@ public sealed class LaboratoryHub(RoomStateStore store, RoomPersistenceService p
         var participant = departure.Participant;
         if (participant is not null)
         {
-            await Clients.OthersInGroup(CollaborationProtocol.RoomId)
+            await Clients.OthersInGroup(Room.Id)
                 .SendAsync("ParticipantLeft", participant.Id);
         }
         foreach (var releasedLock in departure.ReleasedLocks)
         {
             if (discardedPreviews.Contains(releasedLock.EntityId))
                 await BroadcastConfirmedAsync(
-                    Clients.OthersInGroup(CollaborationProtocol.RoomId), store, releasedLock.EntityId);
-            await Clients.OthersInGroup(CollaborationProtocol.RoomId)
+                    Clients.OthersInGroup(Room.Id), store, releasedLock.EntityId);
+            await Clients.OthersInGroup(Room.Id)
                 .SendAsync("LockChanged", new EditLockDto(
                     releasedLock.EntityId,
                     string.Empty,

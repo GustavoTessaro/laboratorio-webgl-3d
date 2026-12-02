@@ -27,10 +27,18 @@ public sealed class RoomStateStore
     {
     }
 
-    public RoomStateStore(TimeProvider timeProvider, int maximumParticipants = 30)
+    public RoomStateStore(TimeProvider timeProvider, int maximumParticipants = 30, string roomId = CollaborationProtocol.RoomId)
     {
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
         _maximumParticipants = maximumParticipants;
+        RoomId = roomId;
+    }
+
+    public string RoomId { get; }
+
+    internal bool HasParticipants
+    {
+        get { lock (_sync) return _participants.Count != 0; }
     }
 
     public bool IsInitialized
@@ -620,7 +628,7 @@ public sealed class RoomStateStore
     {
         return new RoomSnapshotDto(
             CollaborationProtocol.Version,
-            CollaborationProtocol.RoomId,
+            RoomId,
             _entities.Values.ToArray(),
             _participants.Values.ToArray(),
             _locks.Where(entry => entry.Value.ExpiresAt > _timeProvider.GetUtcNow()).Select(entry => new EditLockDto(

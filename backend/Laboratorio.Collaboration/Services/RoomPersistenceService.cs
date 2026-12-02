@@ -14,7 +14,10 @@ public sealed partial class RoomPersistenceService(
     ILogger<RoomPersistenceService> logger,
     bool applyMigrationsOnStartup = true,
     TimeSpan? recoveryInterval = null,
-    IHubContext<LaboratoryHub>? hubContext = null) : BackgroundService
+    IHubContext<LaboratoryHub>? hubContext = null,
+    bool providerAlreadyReady = false,
+    TimeProvider? clock = null,
+    SemaphoreSlim? invocationOrder = null) : BackgroundService
 {
     private readonly TimeSpan _recoveryInterval = recoveryInterval ?? TimeSpan.FromSeconds(10);
     private readonly SemaphoreSlim _writeLock = new(1, 1);
@@ -29,6 +32,24 @@ public sealed partial class RoomPersistenceService(
     private volatile bool _isReady;
 
     public bool IsReady => _isReady;
+    private string RoomId => store.RoomId;
+    private bool IsPublic => RoomId == CollaborationProtocol.RoomId;
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private DateTime? _expiresAtUtc;
+    private DateTime? _emptySinceUtc;
+    private volatile bool _unavailable;
+    internal bool CanEvict
+    {
+        get { lock (_reconciliationSync) return _reconciliationTask is null || _reconciliationTask.IsCompleted; }
+    }
+
+    internal void EnsureRoomAvailable()
+    {
+        if (IsPublic) return;
+        var now = _clock.GetUtcNow().UtcDateTime;
+        if (_unavailable || _expiresAtUtc <= now || (!store.HasParticipants && _emptySinceUtc <= now.AddHours(-2)))
+            throw new RoomUnavailableException();
+    }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -93,14 +114,8 @@ public sealed partial class RoomPersistenceService(
         try
         {
             await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
-            if (applyMigrationsOnStartup)
-            {
-                await context.Database.MigrateAsync(cancellationToken);
-            }
-            else if ((await context.Database.GetPendingMigrationsAsync(cancellationToken)).Any())
-            {
-                throw new InvalidOperationException("Aplique as migrations pendentes antes de iniciar a colaboração.");
-            }
+            if (!providerAlreadyReady)
+                await RoomPersistenceProvider.VerifySchemaAsync(context, applyMigrationsOnStartup, cancellationToken);
             ApplyPersistedState(await ReadPersistedRoomAsync(context, cancellationToken));
             _isReady = true;
         }
@@ -162,7 +177,6 @@ public sealed partial class RoomPersistenceService(
             _writeLock.Release();
         }
     }
-
     private void TrackReconciliationChanges(
         IReadOnlyCollection<EntityDto> previousEntities,
         IReadOnlyCollection<EditLockDto> previousLocks,
@@ -208,31 +222,31 @@ public sealed partial class RoomPersistenceService(
 
         if (_reconcileEnvironment)
         {
-            await hubContext.Clients.Group(CollaborationProtocol.RoomId)
+            await hubContext.Clients.Group(RoomId)
                 .SendAsync("EnvironmentReconciled", store.GetSnapshot(), cancellationToken);
             return;
         }
 
-        await hubContext.Clients.Group(CollaborationProtocol.RoomId)
+        await hubContext.Clients.Group(RoomId)
             .SendAsync("RoomLightingChanged", store.GetLighting(), cancellationToken);
-        await hubContext.Clients.Group(CollaborationProtocol.RoomId)
+        await hubContext.Clients.Group(RoomId)
             .SendAsync("RoomParticlesChanged", store.GetParticles(), cancellationToken);
 
         foreach (var entityId in _pendingDeletes)
         {
-            await hubContext.Clients.Group(CollaborationProtocol.RoomId)
+            await hubContext.Clients.Group(RoomId)
                 .SendAsync("EntityDeleted", entityId, cancellationToken);
         }
 
         foreach (var entity in _pendingUpserts.Values)
         {
-            await hubContext.Clients.Group(CollaborationProtocol.RoomId)
+            await hubContext.Clients.Group(RoomId)
                 .SendAsync("EntityUpserted", entity, cancellationToken);
         }
 
         foreach (var entityId in _pendingLockReleases)
         {
-            await hubContext.Clients.Group(CollaborationProtocol.RoomId)
+            await hubContext.Clients.Group(RoomId)
                 .SendAsync("LockChanged", new EditLockDto(entityId, string.Empty, string.Empty), cancellationToken);
         }
     }
@@ -263,6 +277,8 @@ public sealed partial class RoomPersistenceService(
              (expectedEntity is not null && expectedEntity == storedEntity)))
         {
             ReplacePersistedEntities(persistedState.Entities);
+        _expiresAtUtc = persistedState.ExpiresAtUtc;
+        _emptySinceUtc = persistedState.EmptySinceUtc;
             return;
         }
 
@@ -298,6 +314,8 @@ public sealed partial class RoomPersistenceService(
             expectedEntities.All(expected => persistedState.Entities.Contains(expected)))
         {
             ReplacePersistedEntities(persistedState.Entities);
+        _expiresAtUtc = persistedState.ExpiresAtUtc;
+        _emptySinceUtc = persistedState.EmptySinceUtc;
             return;
         }
 
@@ -311,20 +329,28 @@ public sealed partial class RoomPersistenceService(
         return await ReadPersistedRoomAsync(context, cancellationToken);
     }
 
-    private static async Task<PersistedRoomState> ReadPersistedRoomAsync(
+    private async Task<PersistedRoomState> ReadPersistedRoomAsync(
         RoomDbContext context, CancellationToken cancellationToken)
     {
         var room = await context.Rooms
             .AsNoTracking()
-            .SingleOrDefaultAsync(room => room.RoomId == CollaborationProtocol.RoomId, cancellationToken);
+            .SingleOrDefaultAsync(room => room.RoomId == RoomId, cancellationToken);
+        if (!IsPublic)
+        {
+            var now = _clock.GetUtcNow().UtcDateTime;
+            if (room?.Kind != RoomKind.Temporary || room.ExpiresAtUtc is null || room.ExpiresAtUtc <= now ||
+                (!store.HasParticipants && room.EmptySinceUtc <= now.AddHours(-2)))
+                throw new RoomUnavailableException();
+        }
         var records = room is not null
             ? await context.RoomEntities
                 .AsNoTracking()
-                .Where(entity => entity.RoomId == CollaborationProtocol.RoomId)
+                .Where(entity => entity.RoomId == RoomId)
                 .ToListAsync(cancellationToken)
             : [];
         return new PersistedRoomState(room is not null, records.Select(ToDto).ToArray(),
-            LightingSettings.FromStorage(room?.LightingJson), ParticleSettings.FromStorage(room?.ParticlesJson));
+            LightingSettings.FromStorage(room?.LightingJson), ParticleSettings.FromStorage(room?.ParticlesJson),
+            room?.ExpiresAtUtc, room?.EmptySinceUtc);
     }
 
     private void ApplyPersistedState(PersistedRoomState persistedState)
@@ -332,6 +358,8 @@ public sealed partial class RoomPersistenceService(
         store.InitializeFromPersistence(
             persistedState.Entities, persistedState.RoomExists, persistedState.Lighting, persistedState.Particles);
         ReplacePersistedEntities(persistedState.Entities);
+        _expiresAtUtc = persistedState.ExpiresAtUtc;
+        _emptySinceUtc = persistedState.EmptySinceUtc;
     }
 
     private void MarkStateUncertain(string? entityId = null)
@@ -358,7 +386,9 @@ public sealed partial class RoomPersistenceService(
         {
             try
             {
-                await ReconcileFromDatabaseAsync(cancellationToken);
+                if (invocationOrder is not null) await invocationOrder.WaitAsync(cancellationToken);
+                try { await ReconcileFromDatabaseAsync(cancellationToken); }
+                finally { invocationOrder?.Release(); }
                 logger.LogInformation(
                     "A sala foi reconciliada com o banco e as alterações autoritativas foram propagadas.");
                 lock (_reconciliationSync)
@@ -372,6 +402,11 @@ public sealed partial class RoomPersistenceService(
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
+                return;
+            }
+            catch (RoomUnavailableException)
+            {
+                _unavailable = true;
                 return;
             }
             catch (Exception exception)
@@ -407,9 +442,10 @@ public sealed partial class RoomPersistenceService(
     }
 
     private sealed record PersistedRoomState(
-        bool RoomExists, EntityDto[] Entities, RoomLightingDto Lighting, RoomParticlesDto Particles);
+        bool RoomExists, EntityDto[] Entities, RoomLightingDto Lighting, RoomParticlesDto Particles,
+        DateTime? ExpiresAtUtc, DateTime? EmptySinceUtc);
 
-    private static bool IsTransientDatabaseFailure(Exception exception)
+    internal static bool IsTransientDatabaseFailure(Exception exception)
     {
         var pending = new Stack<Exception>();
         pending.Push(exception);
@@ -451,6 +487,7 @@ public sealed partial class RoomPersistenceService(
         {
             EnsureReady();
             var firstJoin = !store.IsInitialized;
+            if (firstJoin && !IsPublic) throw new RoomUnavailableException();
             var receipts = firstJoin ? PrepareInitialCreationReceipts(initialEntities, initialCreations ?? []) : [];
             var snapshot = store.Join(connectionId, displayName, protocolVersion, initialEntities);
             if (!firstJoin)
@@ -542,7 +579,7 @@ public sealed partial class RoomPersistenceService(
         try
         {
             await using var context = await contextFactory.CreateDbContextAsync();
-            var room = await context.Rooms.SingleAsync(item => item.RoomId == CollaborationProtocol.RoomId);
+            var room = await context.Rooms.SingleAsync(item => item.RoomId == RoomId);
             assign(room);
             room.UpdatedAtUtc = DateTime.UtcNow;
             await context.SaveChangesAsync();
@@ -554,7 +591,7 @@ public sealed partial class RoomPersistenceService(
             {
                 await using var context = await contextFactory.CreateDbContextAsync();
                 var room = await context.Rooms.AsNoTracking()
-                    .SingleAsync(item => item.RoomId == CollaborationProtocol.RoomId);
+                    .SingleAsync(item => item.RoomId == RoomId);
                 persisted = matches(room);
             }
             catch (Exception verificationException)
@@ -644,7 +681,7 @@ public sealed partial class RoomPersistenceService(
         await using var context = await contextFactory.CreateDbContextAsync();
         context.Rooms.Add(new RoomRecord
         {
-            RoomId = CollaborationProtocol.RoomId,
+            RoomId = RoomId,
             UpdatedAtUtc = DateTime.UtcNow
         });
         context.RoomEntities.AddRange(entities.Select(ToRecord));
@@ -656,14 +693,14 @@ public sealed partial class RoomPersistenceService(
     {
         await using var context = await contextFactory.CreateDbContextAsync();
         var room = await context.Rooms.SingleOrDefaultAsync(record =>
-            record.RoomId == CollaborationProtocol.RoomId);
+            record.RoomId == RoomId);
         if (room is null)
         {
             throw new InvalidOperationException("A sala não foi inicializada no banco de dados.");
         }
 
         var storedEntity = await context.RoomEntities.SingleOrDefaultAsync(record =>
-            record.RoomId == CollaborationProtocol.RoomId && record.Id == entityId);
+            record.RoomId == RoomId && record.Id == entityId);
         if (entity is null)
         {
             if (storedEntity is not null)
@@ -684,16 +721,16 @@ public sealed partial class RoomPersistenceService(
         await context.SaveChangesAsync();
     }
 
-    private static RoomEntityRecord ToRecord(EntityDto entity)
+    private RoomEntityRecord ToRecord(EntityDto entity)
     {
         var record = new RoomEntityRecord();
         CopyToRecord(entity, record);
         return record;
     }
 
-    private static void CopyToRecord(EntityDto entity, RoomEntityRecord record)
+    private void CopyToRecord(EntityDto entity, RoomEntityRecord record)
     {
-        record.RoomId = CollaborationProtocol.RoomId;
+        record.RoomId = RoomId;
         record.Id = entity.Id;
         record.Name = entity.Name;
         record.Type = entity.Type;
@@ -751,6 +788,7 @@ public sealed partial class RoomPersistenceService(
 
     private void EnsureReady()
     {
+        EnsureRoomAvailable();
         if (!_isReady)
         {
             throw new RoomPersistenceException(

@@ -25,7 +25,7 @@ public sealed partial class RoomPersistenceService
             var previousLighting = store.GetLighting(connectionId);
             var previousParticles = store.GetParticles(connectionId);
             await using var context = await contextFactory.CreateDbContextAsync();
-            if (await context.EnvironmentReceipts.FindAsync(CollaborationProtocol.RoomId, command.OperationId) is { } receipt)
+            if (await context.EnvironmentReceipts.FindAsync(RoomId, command.OperationId) is { } receipt)
             {
                 ValidateReceipt(receipt, command);
                 return null;
@@ -33,7 +33,7 @@ public sealed partial class RoomPersistenceService
             var change = store.PrepareEnvironment(connectionId, command, preset);
             try
             {
-                var room = await context.Rooms.SingleAsync(item => item.RoomId == CollaborationProtocol.RoomId);
+                var room = await context.Rooms.SingleAsync(item => item.RoomId == RoomId);
                 if (change.Mode == "replace")
                 {
                     var old = await context.RoomEntities.Where(item => item.RoomId == room.RoomId).ToListAsync();
@@ -63,7 +63,7 @@ public sealed partial class RoomPersistenceService
                     {
                         await using var verification = await contextFactory.CreateDbContextAsync();
                         persisted = await verification.EnvironmentReceipts.AsNoTracking()
-                            .SingleOrDefaultAsync(item => item.RoomId == CollaborationProtocol.RoomId &&
+                            .SingleOrDefaultAsync(item => item.RoomId == RoomId &&
                                 item.OperationId == command.OperationId);
                     }
                     catch (Exception verificationError)
