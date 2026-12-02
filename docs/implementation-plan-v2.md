@@ -66,7 +66,7 @@
 - [ ] V2-15G adiada por decisão do usuário. Os testes manuais finais permanecem pendentes.
 - [x] V2-15H consolidou a documentação e executou a validação técnica automatizada.
 - [x] V2-15H.1 corrigiu H-02 com atualização isolada da dependência transitiva.
-- [ ] V2-16 com evidências dos dez requisitos, qualidade visual, interação, animação e recurso avançado.
+- [x] V2-16 registrou a revisão acadêmica e o roteiro local. O ensaio de apresentação permanece pendente.
 - [ ] V2-17 com README, ordem de publicação verificada e demonstração pronta para 11/12.
 
 ## Registro da V2-02
@@ -613,3 +613,10 @@ Permanecem pendentes a publicação real coordenada, a retomada do Azure SQL ser
 **Evidências.** npm audit reportou zero vulnerabilidades. Passaram 107 testes JavaScript, 72 testes .NET e ambos os builds, com os avisos Vite conhecidos. A suíte JS repetiu os cenários de conexão, indisponibilidade temporária, reingresso, ordenação e fila. Um ensaio separado em loopback com Node, backend real e SQLite descartável confirmou a negociação e o ingresso no protocolo 12 por WebSockets, SSE e Long Polling. Cada transporte confirmou uma criação e outro cliente recebeu a atualização. Após reiniciar o backend e ingressar novamente, as três entidades foram recuperadas e o reenvio de cada operação foi reconhecido como já executado. git diff --check passou e git status --short mostrou apenas package-lock.json e este plano.
 
 O protocolo 12, o schema e os workflows foram preservados. A V2-15G continua adiada por decisão do usuário.
+
+
+## V2-16 — Revisão dos requisitos acadêmicos
+
+O [relatório acadêmico](academic-validation-v2.md) relaciona os dez itens do PRD e o critério explícito de matrizes solicitado na revisão ao código, aos testes, às limitações e a uma ação de demonstração. A busca local não localizou o enunciado original. A referência foi a transcrição do PRD e do plano. Todos os itens revisados têm implementação identificável. A fonte de partículas é o recurso avançado principal do roteiro local de oito minutos, com a trajetória circular como alternativa.
+
+Passaram 107 testes JavaScript, 72 testes .NET, o build Vite e o build .NET Release. Permanecem os avisos Vite conhecidos. A revisão alterou apenas o relatório acadêmico e este plano. A V2-15G continua adiada por decisão do usuário. O ensaio do roteiro, a validação manual final e a publicação real seguem pendentes.
