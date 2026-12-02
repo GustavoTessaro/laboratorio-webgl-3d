@@ -124,6 +124,14 @@ app.MapGet("/", () => Results.Ok(new
     protocolVersion = Laboratorio.Collaboration.Contracts.CollaborationProtocol.Version,
     room = "laboratorio-principal",
 }));
+app.MapGet("/health/live", () => Results.Ok(new { status = "alive" }));
+app.MapGet("/health/ready", (RoomPersistenceService persistence, HttpContext context) =>
+{
+    context.Response.Headers.CacheControl = "no-store";
+    var ready = persistence.IsReady;
+    return Results.Json(new { status = ready ? "ready" : "unavailable" },
+        statusCode: ready ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
+});
 app.MapHub<LaboratoryHub>("/hubs/laboratory");
 app.Run();
 

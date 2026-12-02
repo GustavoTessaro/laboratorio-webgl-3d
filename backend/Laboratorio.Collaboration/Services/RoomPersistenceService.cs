@@ -97,6 +97,10 @@ public sealed partial class RoomPersistenceService(
             {
                 await context.Database.MigrateAsync(cancellationToken);
             }
+            else if ((await context.Database.GetPendingMigrationsAsync(cancellationToken)).Any())
+            {
+                throw new InvalidOperationException("Aplique as migrations pendentes antes de iniciar a colaboração.");
+            }
             ApplyPersistedState(await ReadPersistedRoomAsync(context, cancellationToken));
             _isReady = true;
         }

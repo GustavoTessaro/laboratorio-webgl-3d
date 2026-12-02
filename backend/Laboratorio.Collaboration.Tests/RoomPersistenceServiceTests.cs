@@ -730,6 +730,22 @@ public sealed class RoomPersistenceServiceTests
     }
 
     [Fact]
+    public async Task StartupWithoutAutomaticMigrationsRejectsPendingSchemaBeforeBecomingReady()
+    {
+        await using var connection = await OpenDatabaseAsync();
+        var factory = CreateFactory(connection);
+        await using (var context = factory.CreateDbContext())
+            await context.GetService<IMigrator>().MigrateAsync("20261127174109_AddEnvironmentReceipts");
+        using var service = new RoomPersistenceService(factory, new RoomStateStore(),
+            NullLogger<RoomPersistenceService>.Instance, applyMigrationsOnStartup: false);
+        await service.StartAsync(CancellationToken.None);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => service.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Contains("migrations", error.Message);
+        Assert.False(service.IsReady);
+    }
+
+    [Fact]
     public async Task JoinReturnsTransientFailureWhileStartupOwnsTheWriteLock()
     {
         await using var connection = await OpenDatabaseAsync();
