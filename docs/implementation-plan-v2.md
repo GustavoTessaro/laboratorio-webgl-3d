@@ -65,6 +65,7 @@
 - [x] V2-15F.1 preparou a publicação coordenada manual por SHA e validou os controles localmente.
 - [ ] V2-15G adiada por decisão do usuário. Os testes manuais finais permanecem pendentes.
 - [x] V2-15H consolidou a documentação e executou a validação técnica automatizada.
+- [x] V2-15H.1 corrigiu H-02 com atualização isolada da dependência transitiva.
 - [ ] V2-16 com evidências dos dez requisitos, qualidade visual, interação, animação e recurso avançado.
 - [ ] V2-17 com README, ordem de publicação verificada e demonstração pronta para 11/12.
 
@@ -596,6 +597,19 @@ A V2-15H atualizou apenas PRD, TDD e este plano. A integração entre cena, desc
 
 ### Novo achado e pendências
 
-**H-02 · P2 · Dependência transitiva de clientes Node.** O lockfile resolve `@microsoft/signalr@10.0.11 → ws@7.5.13`. O `npm audit` reporta uma vulnerabilidade de severidade alta por possibilidade de esgotamento de memória em processos Node que usam o transporte dessa biblioteca. O cliente publicado usa WebSocket nativo no navegador e o hub usa ASP.NET Core. A inspeção estática indica impacto nos clientes Node que carregam a dependência afetada, como ferramentas locais de ensaio. Recomenda-se tratar em alteração isolada para resolver `ws` em versão corrigida compatível e repetir auditoria npm, build e testes SignalR em Node. Nesta etapa o lockfile foi preservado. [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr).
+**H-02 · P2 · Dependência transitiva de clientes Node.** O lockfile resolve `@microsoft/signalr@10.0.11 → ws@7.5.13`. O `npm audit` reporta uma vulnerabilidade de severidade alta por possibilidade de esgotamento de memória em processos Node que usam o transporte dessa biblioteca. O cliente publicado usa WebSocket nativo no navegador e o hub usa ASP.NET Core. A inspeção estática indica impacto nos clientes Node que carregam a dependência afetada, como ferramentas locais de ensaio. Recomenda-se tratar em alteração isolada para resolver `ws` em versão corrigida compatível e repetir auditoria npm, build e testes SignalR em Node. Na V2-15H o lockfile foi preservado. O tratamento consta na V2-15H.1. [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr).
 
 Permanecem pendentes a publicação real coordenada, a retomada do Azure SQL serverless, a capacidade e o custo efetivos na infraestrutura gratuita, a validação em GPU física e os testes manuais adiados. As evidências SQL Server desta etapa são de Express local. A revisão acadêmica V2-16 e o README e a publicação final V2-17 permanecem em suas etapas.
+
+
+## V2-15H.1 — Tratamento isolado de H-02
+
+**H-02 corrigido.** O advisory GHSA-37g9-w4hg-h9qr (CVE-2026-140009) classifica como alta a possibilidade de esgotamento de memória em processos que usam versões afetadas de ws. As faixas afetadas são abaixo de 5.2.8, 6.0.0 até antes de 6.2.7, 7.0.0 até antes de 7.5.14 e 8.0.0 até antes de 8.23.0. Os primeiros patches de cada linha são 5.2.8, 6.2.7, 7.5.14 e 8.23.0. [Advisory oficial](https://github.com/advisories/GHSA-37g9-w4hg-h9qr).
+
+`npm ls` e `npm explain` confirmaram a cadeia projeto → @microsoft/signalr@10.0.11 → ws, com faixa ^7.5.10 declarada pelo SignalR. A atualização direcionada do lockfile passou de ws@7.5.13 para ws@7.5.14 dentro dessa faixa. Somente a entrada de ws mudou em package-lock.json. package.json, a versão do SignalR e as demais dependências foram preservadas. A instalação limpa com npm ci reproduziu a versão corrigida sem override.
+
+**Exposição.** O frontend usa WebSocket nativo no navegador. O build manteve exatamente o mesmo nome com hash no chunk de colaboração. O servidor usa SignalR do ASP.NET Core. Em Node.js, o cliente SignalR usa ws para WebSockets, o que foi confirmado pela instância do transporte no ensaio. SSE e Long Polling usam transportes distintos. A CI instalada com npm ci recebe o pacote transitivo, mas seus jobs de teste e build não mantêm um endpoint WebSocket Node aberto. Os testes determinísticos de recuperação exercitam o fluxo com transporte simulado. A exposição de runtime identificada é em clientes e ferramentas Node que abrem conexões via ws.
+
+**Evidências.** npm audit reportou zero vulnerabilidades. Passaram 107 testes JavaScript, 72 testes .NET e ambos os builds, com os avisos Vite conhecidos. A suíte JS repetiu os cenários de conexão, indisponibilidade temporária, reingresso, ordenação e fila. Um ensaio separado em loopback com Node, backend real e SQLite descartável confirmou a negociação e o ingresso no protocolo 12 por WebSockets, SSE e Long Polling. Cada transporte confirmou uma criação e outro cliente recebeu a atualização. Após reiniciar o backend e ingressar novamente, as três entidades foram recuperadas e o reenvio de cada operação foi reconhecido como já executado. git diff --check passou e git status --short mostrou apenas package-lock.json e este plano.
+
+O protocolo 12, o schema e os workflows foram preservados. A V2-15G continua adiada por decisão do usuário.
