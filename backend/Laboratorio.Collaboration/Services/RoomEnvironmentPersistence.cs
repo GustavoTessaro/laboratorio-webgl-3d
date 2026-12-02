@@ -25,7 +25,7 @@ public sealed partial class RoomPersistenceService
             var previousLighting = store.GetLighting(connectionId);
             var previousParticles = store.GetParticles(connectionId);
             await using var context = await contextFactory.CreateDbContextAsync();
-            if (await context.EnvironmentReceipts.FindAsync(command.OperationId) is { } receipt)
+            if (await context.EnvironmentReceipts.FindAsync(CollaborationProtocol.RoomId, command.OperationId) is { } receipt)
             {
                 ValidateReceipt(receipt, command);
                 return null;
@@ -47,6 +47,7 @@ public sealed partial class RoomPersistenceService
                 room.UpdatedAtUtc = DateTime.UtcNow;
                 context.EnvironmentReceipts.Add(new EnvironmentReceipt
                 {
+                    RoomId = room.RoomId,
                     OperationId = command.OperationId, EnvironmentId = command.EnvironmentId,
                     Mode = command.Mode, CatalogVersion = command.CatalogVersion
                 });
@@ -62,7 +63,8 @@ public sealed partial class RoomPersistenceService
                     {
                         await using var verification = await contextFactory.CreateDbContextAsync();
                         persisted = await verification.EnvironmentReceipts.AsNoTracking()
-                            .SingleOrDefaultAsync(item => item.OperationId == command.OperationId);
+                            .SingleOrDefaultAsync(item => item.RoomId == CollaborationProtocol.RoomId &&
+                                item.OperationId == command.OperationId);
                     }
                     catch (Exception verificationError)
                     {

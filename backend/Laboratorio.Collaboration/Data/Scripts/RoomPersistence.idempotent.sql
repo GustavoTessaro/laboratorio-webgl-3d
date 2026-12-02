@@ -1,4 +1,5 @@
 SET XACT_ABORT ON;
+SET QUOTED_IDENTIFIER ON;
 GO
 
 IF OBJECT_ID(N'[__EFMigrationsHistory]') IS NULL
@@ -228,6 +229,117 @@ IF NOT EXISTS (
 BEGIN
     INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
     VALUES (N'20261201211751_AddEntityCreationReceipts', N'10.0.9');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202200036_AddTemporaryRoomPersistence'
+)
+BEGIN
+    ALTER TABLE [Rooms] ADD [AccessCodeDigest] binary(32) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202200036_AddTemporaryRoomPersistence'
+)
+BEGIN
+    ALTER TABLE [Rooms] ADD [CreatedAtUtc] datetime2 NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202200036_AddTemporaryRoomPersistence'
+)
+BEGIN
+    ALTER TABLE [Rooms] ADD [EmptySinceUtc] datetime2 NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202200036_AddTemporaryRoomPersistence'
+)
+BEGIN
+    ALTER TABLE [Rooms] ADD [ExpiresAtUtc] datetime2 NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202200036_AddTemporaryRoomPersistence'
+)
+BEGIN
+    ALTER TABLE [Rooms] ADD [Kind] nvarchar(9) NOT NULL DEFAULT N'Public';
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202200036_AddTemporaryRoomPersistence'
+)
+BEGIN
+    ALTER TABLE [Rooms] ADD [ManagementCredentialDigest] binary(32) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202200036_AddTemporaryRoomPersistence'
+)
+BEGIN
+    ALTER TABLE [Rooms] ADD [Name] nvarchar(64) NOT NULL DEFAULT N'Laboratório principal';
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202200036_AddTemporaryRoomPersistence'
+)
+BEGIN
+    CREATE TABLE [RoomEnvironmentReceipts] (
+        [RoomId] nvarchar(128) NOT NULL,
+        [OperationId] uniqueidentifier NOT NULL,
+        [EnvironmentId] nvarchar(32) NOT NULL,
+        [Mode] nvarchar(7) NOT NULL,
+        [CatalogVersion] int NOT NULL,
+        CONSTRAINT [PK_RoomEnvironmentReceipts] PRIMARY KEY ([RoomId], [OperationId]),
+        CONSTRAINT [FK_RoomEnvironmentReceipts_Rooms_RoomId] FOREIGN KEY ([RoomId]) REFERENCES [Rooms] ([RoomId]) ON DELETE CASCADE
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202200036_AddTemporaryRoomPersistence'
+)
+BEGIN
+    EXEC(N'INSERT INTO RoomEnvironmentReceipts (RoomId, OperationId, EnvironmentId, Mode, CatalogVersion)
+    SELECT ''laboratorio-principal'', OperationId, EnvironmentId, Mode, CatalogVersion
+    FROM EnvironmentReceipts;');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202200036_AddTemporaryRoomPersistence'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [IX_Rooms_AccessCodeDigest] ON [Rooms] ([AccessCodeDigest]) WHERE [AccessCodeDigest] IS NOT NULL');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202200036_AddTemporaryRoomPersistence'
+)
+BEGIN
+    CREATE INDEX [IX_Rooms_Kind_ExpiresAtUtc] ON [Rooms] ([Kind], [ExpiresAtUtc]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202200036_AddTemporaryRoomPersistence'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261202200036_AddTemporaryRoomPersistence', N'10.0.9');
 END;
 
 COMMIT;

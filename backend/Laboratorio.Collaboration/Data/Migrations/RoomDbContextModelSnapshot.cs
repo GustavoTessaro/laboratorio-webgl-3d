@@ -3,6 +3,7 @@ using System;
 using Laboratorio.Collaboration.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 #nullable disable
@@ -15,7 +16,9 @@ namespace Laboratorio.Collaboration.Data.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.9");
+            modelBuilder
+                .HasAnnotation("ProductVersion", "10.0.9");
+
 
             modelBuilder.Entity("Laboratorio.Collaboration.Data.EntityCreationReceipt", b =>
                 {
@@ -42,8 +45,10 @@ namespace Laboratorio.Collaboration.Data.Migrations
 
             modelBuilder.Entity("Laboratorio.Collaboration.Data.EnvironmentReceipt", b =>
                 {
-                    b.Property<Guid>("OperationId")
-                        .ValueGeneratedOnAdd();
+                    b.Property<string>("RoomId")
+                        .HasMaxLength(128);
+
+                    b.Property<Guid>("OperationId");
 
                     b.Property<int>("CatalogVersion");
 
@@ -55,9 +60,9 @@ namespace Laboratorio.Collaboration.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(7);
 
-                    b.HasKey("OperationId");
+                    b.HasKey("RoomId", "OperationId");
 
-                    b.ToTable("EnvironmentReceipts", (string)null);
+                    b.ToTable("RoomEnvironmentReceipts", (string)null);
                 });
 
             modelBuilder.Entity("Laboratorio.Collaboration.Data.RoomEntityRecord", b =>
@@ -132,8 +137,34 @@ namespace Laboratorio.Collaboration.Data.Migrations
                     b.Property<string>("RoomId")
                         .HasMaxLength(128);
 
+                    b.Property<byte[]>("AccessCodeDigest")
+                        .HasMaxLength(32)
+                        .IsFixedLength();
+
+                    b.Property<DateTime?>("CreatedAtUtc");
+
+                    b.Property<DateTime?>("EmptySinceUtc");
+
+                    b.Property<DateTime?>("ExpiresAtUtc");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(9)
+                        .HasDefaultValue("Public");
+
                     b.Property<string>("LightingJson")
                         .HasMaxLength(2048);
+
+                    b.Property<byte[]>("ManagementCredentialDigest")
+                        .HasMaxLength(32)
+                        .IsFixedLength();
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(64)
+                        .HasDefaultValue("Laboratório principal");
 
                     b.Property<string>("ParticlesJson")
                         .HasMaxLength(2048);
@@ -142,7 +173,22 @@ namespace Laboratorio.Collaboration.Data.Migrations
 
                     b.HasKey("RoomId");
 
+                    b.HasIndex("AccessCodeDigest")
+                        .IsUnique()
+                        .HasFilter("[AccessCodeDigest] IS NOT NULL");
+
+                    b.HasIndex("Kind", "ExpiresAtUtc");
+
                     b.ToTable("Rooms", (string)null);
+                });
+
+            modelBuilder.Entity("Laboratorio.Collaboration.Data.EnvironmentReceipt", b =>
+                {
+                    b.HasOne("Laboratorio.Collaboration.Data.RoomRecord", null)
+                        .WithMany()
+                        .HasForeignKey("RoomId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Laboratorio.Collaboration.Data.RoomEntityRecord", b =>

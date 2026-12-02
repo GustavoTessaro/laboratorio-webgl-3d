@@ -117,7 +117,7 @@ public sealed class RoomPersistenceServiceTests
     }
 
     [Fact]
-    public async Task CreationReceiptMigrationPreservesExistingEntitiesAndEnvironmentReceipts()
+    public async Task TemporaryRoomMigrationPreservesExistingEntitiesAndReceipts()
     {
         await using var connection = await OpenDatabaseAsync();
         var factory = CreateFactory(connection);
@@ -125,15 +125,21 @@ public sealed class RoomPersistenceServiceTests
         var environmentId = Guid.NewGuid();
         await using (var legacy = factory.CreateDbContext())
         {
-            await legacy.GetService<IMigrator>().MigrateAsync("20261127174109_AddEnvironmentReceipts");
-            legacy.Rooms.Add(new RoomRecord { RoomId = CollaborationProtocol.RoomId, UpdatedAtUtc = DateTime.UtcNow });
+            await legacy.GetService<IMigrator>().MigrateAsync("20261201211751_AddEntityCreationReceipts");
+            await legacy.Database.ExecuteSqlInterpolatedAsync($"""INSERT INTO Rooms (RoomId, UpdatedAtUtc) VALUES ({CollaborationProtocol.RoomId}, {DateTime.UtcNow})""");
             legacy.RoomEntities.Add(new RoomEntityRecord {
                 RoomId = CollaborationProtocol.RoomId, Id = entity.Id, Name = entity.Name, Type = entity.Type,
                 Color = entity.Color, MaterialMode = entity.MaterialMode, PositionY = .75,
                 ScaleX = 1, ScaleY = 1, ScaleZ = 1, AnimationAxis = "y",
             });
-            legacy.EnvironmentReceipts.Add(new EnvironmentReceipt {
-                OperationId = environmentId, Mode = "replace", EnvironmentId = "empty-scene", CatalogVersion = 1,
+            await legacy.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO EnvironmentReceipts (OperationId, Mode, EnvironmentId, CatalogVersion)
+                VALUES ({environmentId}, 'replace', 'empty-scene', 1)
+                """);
+            legacy.EntityCreationReceipts.Add(new EntityCreationReceipt
+            {
+                RoomId = CollaborationProtocol.RoomId, OperationId = environmentId, EntityId = entity.Id,
+                PayloadHash = new string('B', 64)
             });
             await legacy.SaveChangesAsync();
         }
@@ -141,9 +147,14 @@ public sealed class RoomPersistenceServiceTests
         await StartAndWaitAsync(service);
         var scene = await service.JoinAsync("ana", "Ana", CollaborationProtocol.Version, []);
         Assert.Equal(entity.Id, Assert.Single(scene.Entities).Id);
+        Assert.Null(await service.ApplyEnvironmentAsync("ana",
+            new EnvironmentCommandDto("empty-scene", "replace", environmentId, 1)));
+        Assert.Equal(entity.Id, Assert.Single((await service.JoinAsync("ana", "Ana", CollaborationProtocol.Version, [])).Entities).Id);
         await using var upgraded = factory.CreateDbContext();
         Assert.Equal(environmentId, (await upgraded.EnvironmentReceipts.SingleAsync()).OperationId);
-        Assert.Empty(await upgraded.EntityCreationReceipts.ToListAsync());
+        var creation = await upgraded.EntityCreationReceipts.SingleAsync();
+        Assert.Equal(entity.Id, creation.EntityId);
+        Assert.Equal(new string('B', 64), creation.PayloadHash);
     }
 
     [Fact]
@@ -1069,7 +1080,7 @@ public sealed class RoomPersistenceServiceTests
 
         await using (var db = factory.CreateDbContext())
             await db.Database.ExecuteSqlRawAsync("""
-                CREATE TRIGGER reject_environment_receipt BEFORE INSERT ON EnvironmentReceipts
+                CREATE TRIGGER reject_environment_receipt BEFORE INSERT ON RoomEnvironmentReceipts
                 BEGIN SELECT RAISE(ABORT, 'simulated failed batch'); END;
                 """);
         await Assert.ThrowsAsync<RoomPersistenceException>(() => service.ApplyEnvironmentAsync("ana",

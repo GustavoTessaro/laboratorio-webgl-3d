@@ -22,8 +22,11 @@ public sealed class RoomDbContext(DbContextOptions<RoomDbContext> options) : DbC
         });
         modelBuilder.Entity<EnvironmentReceipt>(entity =>
         {
-            entity.ToTable("EnvironmentReceipts");
-            entity.HasKey(item => item.OperationId);
+            entity.ToTable("RoomEnvironmentReceipts");
+            entity.HasKey(item => new { item.RoomId, item.OperationId });
+            entity.Property(item => item.RoomId).HasMaxLength(128);
+            entity.HasOne<RoomRecord>().WithMany().HasForeignKey(item => item.RoomId)
+                .OnDelete(DeleteBehavior.Cascade);
             entity.Property(item => item.EnvironmentId).HasMaxLength(32).IsRequired();
             entity.Property(item => item.Mode).HasMaxLength(7).IsRequired();
         });
@@ -33,6 +36,14 @@ public sealed class RoomDbContext(DbContextOptions<RoomDbContext> options) : DbC
             entity.HasKey(room => room.RoomId);
             entity.Property(room => room.RoomId).HasMaxLength(128);
             entity.Property(room => room.UpdatedAtUtc).IsRequired();
+            entity.Property(room => room.Kind).HasConversion<string>().HasMaxLength(9)
+                .HasDefaultValue(RoomKind.Public);
+            entity.Property(room => room.Name).HasMaxLength(64).HasDefaultValue("Laboratório principal");
+            entity.Property(room => room.AccessCodeDigest).HasMaxLength(32).IsFixedLength();
+            entity.Property(room => room.ManagementCredentialDigest).HasMaxLength(32).IsFixedLength();
+            entity.HasIndex(room => room.AccessCodeDigest).IsUnique()
+                .HasFilter("[AccessCodeDigest] IS NOT NULL");
+            entity.HasIndex(room => new { room.Kind, room.ExpiresAtUtc });
             entity.Property(room => room.LightingJson).HasMaxLength(2048);
             entity.Property(room => room.ParticlesJson).HasMaxLength(2048);
         });
@@ -62,15 +73,25 @@ public sealed class RoomDbContext(DbContextOptions<RoomDbContext> options) : DbC
 
 public sealed class EnvironmentReceipt
 {
+    public string RoomId { get; init; } = string.Empty;
     public Guid OperationId { get; set; }
     public string EnvironmentId { get; set; } = string.Empty;
     public string Mode { get; set; } = string.Empty;
     public int CatalogVersion { get; set; }
 }
 
+public enum RoomKind { Public, Temporary }
+
 public sealed class RoomRecord
 {
-    public string RoomId { get; set; } = string.Empty;
+    public string RoomId { get; init; } = string.Empty;
+    public RoomKind Kind { get; init; }
+    public string Name { get; set; } = "Laboratório principal";
+    public DateTime? CreatedAtUtc { get; init; }
+    public DateTime? ExpiresAtUtc { get; init; }
+    public DateTime? EmptySinceUtc { get; set; }
+    public byte[]? AccessCodeDigest { get; init; }
+    public byte[]? ManagementCredentialDigest { get; init; }
     public DateTime UpdatedAtUtc { get; set; }
     public string? LightingJson { get; set; }
     public string? ParticlesJson { get; set; }
