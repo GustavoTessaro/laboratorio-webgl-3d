@@ -1,3 +1,4 @@
+using System.Reflection;
 using Laboratorio.Collaboration.Hubs;
 using Laboratorio.Collaboration.Data;
 using Laboratorio.Collaboration.Services;
@@ -122,6 +123,7 @@ app.MapGet("/", () => Results.Ok(new
 {
     service = "Laboratório WebGL 3D Collaboration",
     protocolVersion = Laboratorio.Collaboration.Contracts.CollaborationProtocol.Version,
+    revision = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion,
     room = "laboratorio-principal",
 }));
 app.MapGet("/health/live", () => Results.Ok(new { status = "alive" }));

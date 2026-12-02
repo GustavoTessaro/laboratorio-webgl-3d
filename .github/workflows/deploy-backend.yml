@@ -1,37 +1,143 @@
-name: Deploy backend
+name: Publicação coordenada
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "backend/Laboratorio.Collaboration/**"
-      - ".github/workflows/deploy-backend.yml"
   workflow_dispatch:
+    inputs:
+      release_sha:
+        description: SHA completo do commit aprovado em main
+        type: string
+        required: true
+      migration_id:
+        description: ID completo da última migration aplicada e verificada para esse SHA
+        type: string
+        required: true
+      migrations_confirmed:
+        description: Autorizo a publicação deste SHA e confirmo a aplicação das migrations e a recuperação disponível
+        type: boolean
+        required: true
+        default: false
 
 permissions:
-  id-token: write
   contents: read
 
+concurrency:
+  group: laboratorio-webgl-3d-production
+  cancel-in-progress: false
+
 jobs:
-  deploy:
+  build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    permissions:
-      id-token: write
-      contents: read
+    timeout-minutes: 20
+    env:
+      RELEASE_SHA: ${{ inputs.release_sha }}
+      MIGRATION_ID: ${{ inputs.migration_id }}
+      MIGRATIONS_CONFIRMED: ${{ inputs.migrations_confirmed }}
+      VITE_COLLABORATION_URL: ${{ vars.VITE_COLLABORATION_URL }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verificar autorização e selecionar o commit
+        shell: bash
+        run: |
+          if [[ "$MIGRATIONS_CONFIRMED" != true || ! "$RELEASE_SHA" =~ ^[a-f0-9]{40}$ ]]; then
+            echo 'Informe um SHA completo e confirme a aplicação das migrations.' >&2
+            exit 1
+          fi
+          test "$(git cat-file -t "$RELEASE_SHA")" = commit
+          git merge-base --is-ancestor "$RELEASE_SHA" "$GITHUB_SHA"
+          git checkout --detach "$RELEASE_SHA"
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          latest="$(git ls-files backend/Laboratorio.Collaboration/Data/Migrations \
+            | sed -nE 's@.*/([0-9]{14}_[^./]+)\.cs$@\1@p' | LC_ALL=C sort | tail -n 1)"
+          if [[ -z "$latest" || "$latest" != "$MIGRATION_ID" ]]; then
+            echo 'O ID confirmado deve corresponder à última migration do SHA selecionado.' >&2
+            exit 1
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - run: dotnet test backend/Laboratorio.Collaboration.Tests/Laboratorio.Collaboration.Tests.csproj --configuration Release
-      - run: dotnet publish backend/Laboratorio.Collaboration/Laboratorio.Collaboration.csproj --configuration Release --output ./publish
+      - name: Validar configuração pública e protocolo
+        run: node .github/scripts/verify-release.mjs prepare
+      - run: npm ci
+      - run: node --test
+      - run: npm run build
+      - run: dotnet test backend/Laboratorio.Collaboration.Tests --configuration Release
+      - name: Empacotar a mesma revisão
+        shell: bash
+        run: |
+          dotnet publish backend/Laboratorio.Collaboration --configuration Release --output release/backend \
+            -p:InformationalVersion="$RELEASE_SHA" -p:IncludeSourceRevisionInInformationalVersion=false
+          (cd release/backend && zip -qr ../backend.zip .)
+          rm -r release/backend
+          cp "$RUNNER_TEMP/webgl-release.json" dist/release.json
+          mv dist release/frontend
+      - uses: actions/upload-artifact@v4
+        with:
+          name: publication
+          path: release/
+          if-no-files-found: error
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RELEASE_SHA: ${{ inputs.release_sha }}
+      VITE_COLLABORATION_URL: ${{ vars.VITE_COLLABORATION_URL }}
+      FRONTEND_ORIGIN: https://purple-water-0ebaab710.3.azurestaticapps.net
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: publication
+          path: release
+      - name: Conferir revisão dos artefatos
+        run: node .github/scripts/verify-release.mjs artifact
+      - name: Conferir disponibilidade do token do frontend
+        shell: bash
+        env:
+          SWA_TOKEN: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_PURPLE_WATER_0EBAAB710 }}
+        run: |
+          if [[ -z "$SWA_TOKEN" ]]; then
+            echo 'O token do frontend não está disponível.' >&2
+            exit 1
+          fi
       - uses: azure/login@v2
         with:
           client-id: ${{ secrets.AZUREAPPSERVICE_CLIENTID_FFB8FF471FCF4492911A990A8C4DB53A }}
           tenant-id: ${{ secrets.AZUREAPPSERVICE_TENANTID_4CFBF919F7244157BF6D60A0BCB78376 }}
           subscription-id: ${{ secrets.AZUREAPPSERVICE_SUBSCRIPTIONID_12FEC0581C0A42B1B0C10CC940F525AA }}
-      - uses: azure/webapps-deploy@v3
+      - name: Publicar backend
+        uses: azure/webapps-deploy@v3
         with:
           app-name: laboratorio-webgl-3d-api
-          package: ./publish
+          package: release/backend.zip
+      - name: Confirmar revisão, protocolo e prontidão do backend
+        run: node .github/scripts/verify-release.mjs backend
+      - name: Publicar frontend
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_PURPLE_WATER_0EBAAB710 }}
+          action: upload
+          production_branch: main
+          app_location: release/frontend
+          api_location: ""
+          output_location: ""
+          skip_app_build: true
+      - name: Verificar a versão pública e a negociação SignalR
+        run: node .github/scripts/verify-release.mjs published
