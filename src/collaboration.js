@@ -6,6 +6,7 @@ import {
 } from '@microsoft/signalr';
 
 import { COLLABORATION_PROTOCOL_VERSION } from './collaboration-protocol.js';
+import { rememberManagement, managementFor } from './temporary-room-access.js';
 import { createRoomDelivery } from './room-delivery.js';
 import { classifyJoinFailure, recoverRoom, ROOM_RECOVERY_TIMEOUT, untilAborted } from './room-recovery.js';
 
@@ -14,7 +15,8 @@ const HUB_URL = import.meta.env?.VITE_COLLABORATION_URL?.trim()
   || (import.meta.env?.DEV ? 'http://localhost:5080/hubs/laboratory' : null);
 
 export class CollaborationClient {
-  constructor(handlers = {}, { connection, retryDelays, wait, recoveryTimeoutMs = ROOM_RECOVERY_TIMEOUT } = {}) {
+  constructor(handlers = {}, { connection, retryDelays, wait, recoveryTimeoutMs = ROOM_RECOVERY_TIMEOUT,
+    temporaryInvite = null } = {}) {
     if (!connection && !HUB_URL) {
       throw new Error('Configure VITE_COLLABORATION_URL para habilitar a colaboração.');
     }
@@ -38,6 +40,8 @@ export class CollaborationClient {
     this.displayName = '';
     this.initialEntities = [];
     this.initialCreations = [];
+    this.temporaryInvite = temporaryInvite ? Object.freeze({ ...temporaryInvite }) : null;
+    this.admittedRoomId = this.temporaryInvite?.roomId ?? null;
     this.connectPromise = null;
     this.joinPromise = null;
     this.lastSnapshot = null;
@@ -63,6 +67,7 @@ export class CollaborationClient {
       },
     });
     const orderedRoomEvent = (event, handler) => this.connection.on(event, (value) => {
+      if (event === 'EnvironmentReconciled' && this.admittedRoomId && value?.roomId !== this.admittedRoomId) return;
       if (this.joined || this.hydrating) this.delivery.push(handler, value);
       else if (this.joinPromise && !this.delivery.signal.aborted) this.queuedRoomEvents.push([handler, value]);
     });
@@ -190,13 +195,18 @@ export class CollaborationClient {
     this.delivery.reset();
     const firstDelivery = this.delivery.signal;
     this.queuedRoomEvents.length = 0;
-    const request = this.connection.invoke(
+    const invocation = this.temporaryInvite
+      ? this.connection.invoke('JoinTemporaryRoom', COLLABORATION_PROTOCOL_VERSION, {
+        code: this.temporaryInvite.code, displayName: this.displayName, expectedRoomId: this.admittedRoomId,
+      })
+      : this.connection.invoke(
       'JoinRoom',
       this.displayName,
       COLLABORATION_PROTOCOL_VERSION,
       this.initialEntities,
       this.initialCreations,
-    ).catch((cause) => {
+    );
+    const request = invocation.catch((cause) => {
       const error = new Error(cause?.message ?? String(cause), { cause });
       error.joinOutcome = classifyJoinFailure(cause, true);
       throw error;
@@ -206,6 +216,11 @@ export class CollaborationClient {
       if (snapshot.protocolVersion !== COLLABORATION_PROTOCOL_VERSION) {
         throw new Error('[ROOM:protocol] A sala usa uma versão incompatível. Atualize a página.');
       }
+      if (this.temporaryInvite && (!snapshot.temporaryRoom ||
+          (this.admittedRoomId && snapshot.roomId !== this.admittedRoomId))) {
+        throw new Error('[ROOM:validation] O convite não corresponde à sala original.');
+      }
+      if (this.temporaryInvite) this.admittedRoomId = snapshot.roomId;
       this.handlers.onStatus?.('hydrating', 'Recuperando a cena compartilhada…');
       const loading = this.handlers.prepareRoomEvent?.('onSnapshot', snapshot, firstDelivery);
       if (loading) await untilAborted(loading, signal);
@@ -322,7 +337,24 @@ export class CollaborationClient {
   }
 
   applyEnvironment(command) {
-    return this.invokeConfirmed('ApplyEnvironment', command);
+    const credential = this.temporaryInvite && command.mode === 'replace' &&
+      managementFor(this.admittedRoomId);
+    return this.invokeConfirmed('ApplyEnvironment', credential ?
+      { ...command, managementCredential: credential } : command);
+  }
+
+  async createTemporaryRoom(request) {
+    const generation = this.connectionGeneration;
+    if (this.connection.state === HubConnectionState.Disconnected) await this.connection.start();
+    if (generation !== this.connectionGeneration) throw new DOMException('Conexão encerrada.', 'AbortError');
+    const result = await this.connection.invoke('CreateTemporaryRoom', COLLABORATION_PROTOCOL_VERSION, request);
+    if (generation !== this.connectionGeneration) throw new DOMException('Conexão encerrada.', 'AbortError');
+    rememberManagement(result.roomId, result.managementCredential);
+    return result;
+  }
+
+  authorizeTemporaryRoomClosure() {
+    return this.invokeReady('AuthorizeTemporaryRoomClosure', managementFor(this.admittedRoomId));
   }
 
   async deleteEntity(entityId) {

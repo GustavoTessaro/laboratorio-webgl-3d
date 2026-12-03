@@ -8,7 +8,8 @@ internal sealed class RoomInvocationOrder(RoomDirectory rooms) : IHubFilter
     public async ValueTask<object?> InvokeMethodAsync(HubInvocationContext context,
         Func<HubInvocationContext, ValueTask<object?>> next)
     {
-        if (context.HubMethodName == nameof(LaboratoryHub.JoinRoom))
+        if (context.HubMethodName is nameof(LaboratoryHub.JoinRoom) or nameof(LaboratoryHub.JoinTemporaryRoom)
+            or nameof(LaboratoryHub.CreateTemporaryRoom))
             return await next(context);
 
         var id = context.Context.ConnectionId;

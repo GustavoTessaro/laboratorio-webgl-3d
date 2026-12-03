@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { verifyBackend } from '../.github/scripts/verify-release.mjs';
 
-const release = { revision: 'a'.repeat(40), protocolVersion: 12 };
+import { COLLABORATION_PROTOCOL_VERSION } from '../src/collaboration-protocol.js';
+
+const release = { revision: 'a'.repeat(40), protocolVersion: COLLABORATION_PROTOCOL_VERSION };
 const origin = 'https://laboratory.example';
 const result = (status, data) => new Response(JSON.stringify(data), { status });
 
@@ -40,7 +42,7 @@ test('an incompatible protocol at the expected SHA stops immediately', async () 
       calls++;
       return url.pathname === '/health/live'
         ? result(200, { status: 'alive' })
-        : result(200, { ...release, protocolVersion: 11 });
+        : result(200, { ...release, protocolVersion: COLLABORATION_PROTOCOL_VERSION - 1 });
     },
   }), /incompatível/);
   assert.equal(calls, 2);

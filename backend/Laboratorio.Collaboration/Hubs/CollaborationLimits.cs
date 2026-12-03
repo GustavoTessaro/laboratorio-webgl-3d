@@ -73,6 +73,8 @@ public sealed class CollaborationLimits(CollaborationCapacity capacity, TimeProv
             var (key, personal, room) = method switch
             {
                 "JoinRoom" => ("join", new Rule(4, 1), Admission),
+                "JoinTemporaryRoom" => ("temporary-join", new Rule(8, 8d / 60), new Rule(40, 2)),
+                "CreateTemporaryRoom" => ("temporary-create", new Rule(4, 2d / 600), new Rule(10, 10d / 600)),
                 "CreateEntity" => ("create", new Rule(6, .4), new Rule(24, .6)),
                 "DeleteEntity" => ("delete", new Rule(6, .4), new Rule(20, .5)),
                 "UpdateEntity" when preview => ("preview", new Rule(20, 14), new Rule(90, 300)),
@@ -90,6 +92,9 @@ public sealed class CollaborationLimits(CollaborationCapacity capacity, TimeProv
                 (Get(connection.Buckets, key), personal), (Get(_room, key), room)
             ];
             if (key == "join") checks = [.. checks, (GetOrigin(connection.Origin, now), Origin)];
+            if (key is "temporary-join" or "temporary-create")
+                checks = [.. checks, (GetOrigin(key + ":" + connection.Origin, now),
+                    key == "temporary-join" ? new Rule(30, .5) : new Rule(8, 5d / 600))];
             if (key is "create" or "delete" or "edit" or "settings" or "environment")
                 checks = [.. checks, (Get(_room, "durable"), Durable)];
             var delay = Charge(now, checks);

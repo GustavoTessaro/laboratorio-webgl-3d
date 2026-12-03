@@ -40,6 +40,11 @@ var capacity = builder.Configuration.GetSection("CollaborationCapacity").Get<Col
 if (capacity.Connections is < 1 or > 100 || capacity.Participants < 1 || capacity.Participants > capacity.Connections)
     throw new InvalidOperationException("Configure de 1 a 100 conexões e um limite de participantes compatível.");
 builder.Services.AddSingleton(capacity);
+var temporaryRooms = builder.Configuration.GetSection("TemporaryRooms").Get<TemporaryRoomOptions>() ?? new();
+if (temporaryRooms.Rooms is < 1 or > 10 || temporaryRooms.ParticipantsPerRoom is < 1 or > 10)
+    throw new InvalidOperationException("Configure de 1 a 10 salas temporárias e participantes por sala.");
+builder.Services.AddSingleton(temporaryRooms);
+builder.Services.AddSingleton<TemporaryRooms>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<CollaborationLimits>();
 builder.Services.AddSingleton<CollaborationLimitFilter>();
@@ -93,6 +98,7 @@ builder.Services.AddHostedService(serviceProvider =>
 builder.Services.AddHostedService<LockLeaseCleanupService>();
 
 var app = builder.Build();
+_ = app.Services.GetRequiredService<TemporaryRooms>();
 app.UseCors("Frontend");
 app.Use(async (context, next) =>
 {

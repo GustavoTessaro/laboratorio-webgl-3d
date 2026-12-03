@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.SignalR;
 
 namespace Laboratorio.Collaboration.Hubs;
 
-public sealed class LaboratoryHub(RoomDirectory rooms) : Hub
+public sealed class LaboratoryHub(RoomDirectory rooms, TemporaryRooms temporary) : Hub
 {
     internal RoomContext Room { get; set; } = null!;
     private RoomStateStore store => Room.Store;
@@ -13,9 +13,14 @@ public sealed class LaboratoryHub(RoomDirectory rooms) : Hub
 
     public async Task<string[]> ApplyEnvironment(EnvironmentCommandDto command)
     {
+        if (command?.Mode == "replace" && Room.Id != CollaborationProtocol.RoomId)
+        {
+            await temporary.RequireManagementAsync(Room.Id, command.ManagementCredential, Context.ConnectionAborted);
+            command = command with { ManagementCredential = null };
+        }
         try
         {
-            var change = await persistence.ApplyEnvironmentAsync(Context.ConnectionId, command);
+            var change = await persistence.ApplyEnvironmentAsync(Context.ConnectionId, command!);
             if (change is not null)
             {
                 try
@@ -45,11 +50,34 @@ public sealed class LaboratoryHub(RoomDirectory rooms) : Hub
         IReadOnlyCollection<EntityDto>? initialEntities,
         IReadOnlyCollection<InitialCreationDto>? initialCreations)
     {
-        if (protocolVersion != CollaborationProtocol.Version)
-            throw Failure("protocol", "Versão de colaboração incompatível. Atualize a página para entrar na sala.");
+        CheckProtocol(protocolVersion);
 
         return await JoinAdmittedRoomAsync(CollaborationProtocol.RoomId, displayName, protocolVersion,
             initialEntities ?? [], initialCreations);
+    }
+
+    public Task<TemporaryRoomCreated> CreateTemporaryRoom(int protocolVersion, CreateTemporaryRoomRequest request)
+    {
+        CheckProtocol(protocolVersion);
+        return temporary.CreateAsync(request, Context.ConnectionAborted);
+    }
+
+    public async Task<RoomSnapshotDto> JoinTemporaryRoom(int protocolVersion, JoinTemporaryRoomRequest request)
+    {
+        CheckProtocol(protocolVersion);
+        var id = await temporary.ResolveAsync(request, Context.ConnectionAborted);
+        return await JoinAdmittedRoomAsync(id, request.DisplayName, protocolVersion, []);
+    }
+
+    public async Task AuthorizeTemporaryRoomClosure(string managementCredential)
+    {
+        await temporary.RequireManagementAsync(Room.Id, managementCredential, Context.ConnectionAborted);
+    }
+
+    private static void CheckProtocol(int protocolVersion)
+    {
+        if (protocolVersion != CollaborationProtocol.Version)
+            throw Failure("protocol", "Versão de colaboração incompatível. Atualize a página para entrar na sala.");
     }
 
     // The public protocol always passes the permanent room ID.
@@ -87,7 +115,11 @@ public sealed class LaboratoryHub(RoomDirectory rooms) : Hub
                 if (added)
                     await Clients.OthersInGroup(Room.Id).SendAsync("ParticipantJoined",
                         snapshot.Participants.Single(p => p.Id == Context.ConnectionId));
-                return snapshot with { Lighting = store.GetLighting(), Particles = store.GetParticles() };
+                return snapshot with
+                {
+                    Lighting = store.GetLighting(), Particles = store.GetParticles(),
+                    TemporaryRoom = persistence.GetTemporaryInfo()
+                };
             }
             catch
             {

@@ -114,17 +114,21 @@ public sealed record RoomSnapshotDto(
     IReadOnlyCollection<ParticipantDto> Participants,
     IReadOnlyCollection<EditLockDto> Locks,
     RoomLightingDto Lighting,
-    RoomParticlesDto Particles);
+    RoomParticlesDto Particles,
+    TemporaryRoomInfoDto? TemporaryRoom = null);
+
+public sealed record TemporaryRoomInfoDto(string Name, DateTime ExpiresAtUtc, DateTime ServerUtc);
 
 public sealed record LockResultDto(bool Granted, string? OwnerName = null, string? Reason = null);
 public sealed record EntityEditDto(EntityDto Before, EntityDto After, bool Final);
 
-public sealed record EnvironmentCommandDto(string EnvironmentId, string Mode, Guid OperationId, int CatalogVersion);
+public sealed record EnvironmentCommandDto(string EnvironmentId, string Mode, Guid OperationId, int CatalogVersion,
+    string? ManagementCredential = null);
 public sealed record EnvironmentChangeDto(Guid OperationId, string Mode, EntityDto[] Entities,
     RoomLightingDto Lighting, RoomParticlesDto Particles);
 
 public static class CollaborationProtocol
 {
-    public const int Version = 12;
+    public const int Version = 13;
     public const string RoomId = "laboratorio-principal";
 }

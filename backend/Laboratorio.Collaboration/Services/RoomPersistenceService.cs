@@ -37,6 +37,7 @@ public sealed partial class RoomPersistenceService(
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private DateTime? _expiresAtUtc;
     private DateTime? _emptySinceUtc;
+    private string? _roomName;
     private volatile bool _unavailable;
     internal bool CanEvict
     {
@@ -50,6 +51,11 @@ public sealed partial class RoomPersistenceService(
         if (_unavailable || _expiresAtUtc <= now || (!store.HasParticipants && _emptySinceUtc <= now.AddHours(-2)))
             throw new RoomUnavailableException();
     }
+
+    internal TemporaryRoomInfoDto? GetTemporaryInfo() =>
+        _expiresAtUtc is { } expires && !IsPublic
+            ? new(_roomName!, DateTime.SpecifyKind(expires, DateTimeKind.Utc), _clock.GetUtcNow().UtcDateTime)
+            : null;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -223,7 +229,7 @@ public sealed partial class RoomPersistenceService(
         if (_reconcileEnvironment)
         {
             await hubContext.Clients.Group(RoomId)
-                .SendAsync("EnvironmentReconciled", store.GetSnapshot(), cancellationToken);
+                .SendAsync("EnvironmentReconciled", store.GetSnapshot() with { TemporaryRoom = GetTemporaryInfo() }, cancellationToken);
             return;
         }
 
@@ -350,7 +356,7 @@ public sealed partial class RoomPersistenceService(
             : [];
         return new PersistedRoomState(room is not null, records.Select(ToDto).ToArray(),
             LightingSettings.FromStorage(room?.LightingJson), ParticleSettings.FromStorage(room?.ParticlesJson),
-            room?.ExpiresAtUtc, room?.EmptySinceUtc);
+            room?.ExpiresAtUtc, room?.EmptySinceUtc, room?.Name);
     }
 
     private void ApplyPersistedState(PersistedRoomState persistedState)
@@ -360,6 +366,7 @@ public sealed partial class RoomPersistenceService(
         ReplacePersistedEntities(persistedState.Entities);
         _expiresAtUtc = persistedState.ExpiresAtUtc;
         _emptySinceUtc = persistedState.EmptySinceUtc;
+        _roomName = persistedState.Name;
     }
 
     private void MarkStateUncertain(string? entityId = null)
@@ -443,7 +450,7 @@ public sealed partial class RoomPersistenceService(
 
     private sealed record PersistedRoomState(
         bool RoomExists, EntityDto[] Entities, RoomLightingDto Lighting, RoomParticlesDto Particles,
-        DateTime? ExpiresAtUtc, DateTime? EmptySinceUtc);
+        DateTime? ExpiresAtUtc, DateTime? EmptySinceUtc, string? Name);
 
     internal static bool IsTransientDatabaseFailure(Exception exception)
     {

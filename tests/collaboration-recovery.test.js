@@ -5,6 +5,7 @@ import { COLLABORATION_PROTOCOL_VERSION } from '../src/collaboration-protocol.js
 import { CollaborationClient } from '../src/collaboration.js';
 import { classifyJoinFailure } from '../src/room-recovery.js';
 import { createRoomSettingsSession } from '../src/room-settings-session.js';
+import { createTemporaryRoomRequest, readTemporaryInvite, temporaryInviteUrl } from '../src/temporary-room-access.js';
 
 const snapshot = { roomId: 'lab', protocolVersion: COLLABORATION_PROTOCOL_VERSION, entities: [] };
 const transient = () => new Error('[ROOM:transient] A sala está carregando.');
@@ -25,7 +26,8 @@ class Transport {
   async stop() { this.state = HubConnectionState.Disconnected; this.closed(); }
   async invoke(method, ...args) {
     this.calls.push([method, ...args]);
-    if (method === 'JoinRoom') return this.replies.length ? this.replies.shift()() : snapshot;
+    if (method === 'JoinRoom' || method === 'JoinTemporaryRoom')
+      return this.replies.length ? this.replies.shift()() : snapshot;
   }
 
   lose() {
@@ -39,6 +41,50 @@ class Transport {
     return this.reconnected();
   }
 }
+
+test('temporary invitations keep credentials out of URLs and produce a stable retry request', () => {
+  const request = createTemporaryRoomRequest('Sala', 'Ana');
+  assert.match(request.requestSecret, /^[0-9a-f]{64}$/);
+  assert.notEqual(request.requestSecret, createTemporaryRoomRequest('Sala', 'Ana').requestSecret);
+  const result = { roomId: 'original', code: 'ABCDEFGH', managementCredential: 'manager' };
+  const url = new URL(temporaryInviteUrl('https://example.test/', result));
+  assert.equal(url.search, '');
+  assert.equal(url.href.includes('manager'), false);
+  assert.deepEqual(readTemporaryInvite(url.hash), { roomId: 'original', code: 'ABCDEFGH' });
+});
+
+test('temporary reconnect is pinned to the original id and rejects recycled codes and foreign snapshots', async () => {
+  const connection = new Transport();
+  const applied = [];
+  const original = { ...snapshot, roomId: 'original', temporaryRoom: { name: 'Original' } };
+  connection.replies.push(() => original);
+  const client = new CollaborationClient({ onSnapshot: (value) => applied.push(value) }, {
+    connection, temporaryInvite: { code: 'ABCDEFGH' },
+  });
+  await client.connect('Ana', []);
+  connection.events.get('EnvironmentReconciled')({ ...original, roomId: 'other' });
+  connection.replies.push(() => ({ ...original, roomId: 'other' }));
+  connection.lose();
+  await connection.restore();
+  assert.equal(connection.calls[0][2].expectedRoomId, null);
+  assert.equal(connection.calls[1][2].expectedRoomId, 'original');
+  assert.deepEqual(applied, [original]);
+  assert.equal(client.connected, false);
+});
+
+test('a confirmation from a stopped temporary session cannot affect another session', async () => {
+  const connection = new Transport();
+  const original = { ...snapshot, roomId: 'original', temporaryRoom: { name: 'Original' } };
+  connection.replies.push(() => original);
+  const client = new CollaborationClient({}, { connection, temporaryInvite: { code: 'ABCDEFGH' } });
+  await client.connect('Ana', []);
+  let confirm;
+  connection.invoke = () => new Promise((resolve) => { confirm = resolve; });
+  const pending = client.createEntity({ operationId: 'pending' });
+  await client.stop();
+  confirm({ status: 'created' });
+  await assert.rejects(pending, { name: 'AbortError' });
+});
 
 test('a reconnected transport retries JoinRoom when persistence is temporarily unavailable', async () => {
   const connection = new Transport();

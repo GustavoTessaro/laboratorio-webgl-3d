@@ -13,7 +13,8 @@ public sealed class RoomDirectory(
     IHubContext<LaboratoryHub> hub,
     TimeProvider clock,
     CollaborationCapacity capacity,
-    IHostApplicationLifetime lifetime) : IDisposable
+    IHostApplicationLifetime lifetime,
+    TemporaryRoomOptions temporary) : IDisposable
 {
     private readonly object _sync = new();
     private readonly Dictionary<string, RoomContext> _rooms = new(StringComparer.Ordinal);
@@ -38,7 +39,9 @@ public sealed class RoomDirectory(
         {
             if (!_rooms.TryGetValue(roomId, out var room))
             {
-                var store = new RoomStateStore(clock, capacity.Participants, roomId);
+                var participants = roomId == CollaborationProtocol.RoomId
+                    ? capacity.Participants : temporary.ParticipantsPerRoom;
+                var store = new RoomStateStore(clock, participants, roomId);
                 var order = new SemaphoreSlim(1);
                 var persistence = new RoomPersistenceService(factory, store, logger, hubContext: hub,
                     providerAlreadyReady: true, clock: clock, invocationOrder: order);
