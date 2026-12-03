@@ -72,6 +72,8 @@ public sealed class LaboratoryHub(RoomDirectory rooms, TemporaryRooms temporary)
     public async Task AuthorizeTemporaryRoomClosure(string managementCredential)
     {
         await temporary.RequireManagementAsync(Room.Id, managementCredential, Context.ConnectionAborted);
+        var participant = store.MarkCreator(Context.ConnectionId);
+        await Clients.Group(Room.Id).SendAsync("ParticipantUpdated", participant);
     }
 
     private static void CheckProtocol(int protocolVersion)
@@ -118,7 +120,7 @@ public sealed class LaboratoryHub(RoomDirectory rooms, TemporaryRooms temporary)
                 return snapshot with
                 {
                     Lighting = store.GetLighting(), Particles = store.GetParticles(),
-                    TemporaryRoom = persistence.GetTemporaryInfo()
+                    TemporaryRoom = persistence.GetTemporaryInfo(), ParticipantCapacity = store.ParticipantCapacity
                 };
             }
             catch

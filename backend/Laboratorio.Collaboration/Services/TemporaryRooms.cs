@@ -125,9 +125,11 @@ public sealed class TemporaryRooms(
             var digest = AccessDigest(code);
             await using var context = await factory.CreateDbContextAsync(token);
             var room = await context.Rooms.AsNoTracking().SingleOrDefaultAsync(item => item.AccessCodeDigest == digest, token);
-            if (!Available(room) || (request.ExpectedRoomId is not null && room!.RoomId != request.ExpectedRoomId))
+            if (room?.Kind != RoomKind.Temporary ||
+                (request.ExpectedRoomId is not null && room.RoomId != request.ExpectedRoomId))
                 throw Reject("Convite inválido ou indisponível.");
-            return room!.RoomId;
+            if (!Available(room)) throw Reject("A sala temporária expirou.");
+            return room.RoomId;
         }
         catch (Exception error) when (RoomPersistenceService.IsTransientDatabaseFailure(error))
         {

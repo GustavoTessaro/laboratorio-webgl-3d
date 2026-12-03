@@ -108,6 +108,12 @@ public sealed class RoomIsolationTests
                     env with { ManagementCredential = second.GetProperty("managementCredential").GetString() })).Error);
                 Assert.Contains("[ROOM:validation]", (await peer.Invoke("AuthorizeTemporaryRoomClosure", new string('0', 64))).Error);
                 Assert.Null((await creator.Invoke("AuthorizeTemporaryRoomClosure", credential)).Error);
+                var authorizedPresence = (await peer.Invoke("JoinTemporaryRoom", 13,
+                    new { code, displayName = "Bia" })).Result.GetProperty("participants").EnumerateArray().ToArray();
+                Assert.True(Assert.Single(authorizedPresence, participant =>
+                    participant.GetProperty("name").GetString() == "Ana").GetProperty("isCreator").GetBoolean());
+                Assert.False(Assert.Single(authorizedPresence, participant =>
+                    participant.GetProperty("name").GetString() == "Bia").GetProperty("isCreator").GetBoolean());
                 Assert.Null((await creator.Invoke("ApplyEnvironment", env with { ManagementCredential = credential })).Error);
 
                 var extra = new List<Client>();

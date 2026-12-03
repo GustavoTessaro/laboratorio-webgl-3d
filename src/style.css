@@ -240,6 +240,37 @@ a {
   color: #f1c75b !important;
 }
 
+#collaboration-mode {
+  width: 100%;
+}
+
+.active-room {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.active-room p {
+  margin: 4px 0;
+  color: var(--text-muted);
+}
+
+.active-room [data-room-remaining] {
+  font-variant-numeric: tabular-nums;
+}
+
+.room-copy-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.active-room[hidden] {
+  display: none;
+}
+
 .participant-list {
   display: grid;
   gap: 6px;

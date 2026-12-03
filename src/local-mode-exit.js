@@ -5,7 +5,7 @@ export function bindLocalModeExit(headerButton, dialogButton, {
   function requestExit() {
     if (!roomRequested && !dialog.open) return;
     if (roomRequested && hasPending() && !confirm(
-      'Há alterações sem confirmação. Ao sair, elas deixam de ser reenviadas e a cena exibida fica neste navegador. Operações já enviadas ainda podem ser confirmadas na sala. Voltar ao modo local?',
+      'Há alterações sem confirmação. Ao sair, a última cena confirmada fica neste navegador e as alterações pendentes deixam de ser reenviadas. Operações já enviadas ainda podem ser confirmadas na sala. Voltar ao modo individual?',
     )) return;
 
     setRoomRequested(false);
@@ -15,7 +15,7 @@ export function bindLocalModeExit(headerButton, dialogButton, {
   function setRoomRequested(requested) {
     roomRequested = requested;
     headerButton.hidden = !requested;
-    dialogButton.textContent = requested ? 'Voltar ao modo local' : 'Continuar no modo local';
+    dialogButton.textContent = requested ? 'Cancelar e voltar ao modo individual' : 'Continuar no modo individual';
   }
 
   headerButton.addEventListener('click', requestExit, { signal });

@@ -20,6 +20,7 @@ export function bindEnvironmentControls(root, { load, frame }, signal) {
   let busy = false;
   let installed = null;
   let requested;
+  let canReplace = true;
   for (const preset of environments) {
     const option = root.ownerDocument.createElement('option');
     option.value = preset.id;
@@ -30,14 +31,16 @@ export function bindEnvironmentControls(root, { load, frame }, signal) {
   function sync() {
     const preset = selected();
     add.hidden = Boolean(preset.replaceOnly);
-    select.disabled = add.disabled = replace.disabled = busy;
+    select.disabled = add.disabled = busy;
+    replace.disabled = busy || !canReplace;
+    replace.title = canReplace ? '' : 'Somente o criador pode substituir a cena temporária.';
     frameButton.disabled = busy || !installed;
     root.querySelector('[data-environment-icon]').setAttribute('d', icons[preset.icon]);
     root.querySelector('[data-environment-description]').textContent = preset.description;
     root.querySelector('[data-environment-objective]').textContent = preset.objective;
   }
   async function apply(preset, mode) {
-    if (busy) return;
+    if (busy || (mode === 'replace' && !canReplace)) return;
     busy = true;
     status.textContent = 'Aplicando ambiente…';
     sync();
@@ -66,4 +69,12 @@ export function bindEnvironmentControls(root, { load, frame }, signal) {
   }, { signal });
   frameButton.addEventListener('click', () => frame(installed.preset, installed.ids), { signal });
   sync();
+  return {
+    setCanReplace(value) {
+      if (canReplace === value) return;
+      canReplace = value;
+      if (!value && dialog.open) dialog.close('cancel');
+      sync();
+    },
+  };
 }

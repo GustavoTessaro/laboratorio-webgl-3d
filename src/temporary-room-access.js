@@ -1,5 +1,13 @@
 const managementKey = (roomId) => `webgl:room-management:${roomId}`;
 
+export function normalizeRoomCode(code) {
+  return String(code ?? '').trim().toUpperCase();
+}
+
+export function isRoomCode(code) {
+  return /^[A-HJ-NP-Z2-9]{8}$/.test(code);
+}
+
 export function createTemporaryRoomRequest(name, displayName) {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   const requestSecret = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');

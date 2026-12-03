@@ -72,6 +72,7 @@ export class CollaborationClient {
       else if (this.joinPromise && !this.delivery.signal.aborted) this.queuedRoomEvents.push([handler, value]);
     });
     orderedRoomEvent('ParticipantJoined', 'onParticipantJoined');
+    orderedRoomEvent('ParticipantUpdated', 'onParticipantJoined');
     orderedRoomEvent('ParticipantLeft', 'onParticipantLeft');
     orderedRoomEvent('EntityUpserted', 'onEntityUpserted');
     orderedRoomEvent('EntityPreviewed', 'onEntityPreviewed');
@@ -237,8 +238,11 @@ export class CollaborationClient {
       this.lastSnapshot = snapshot;
       this.handlers.onStatus?.('connected', restoring
         ? 'Colaboração restabelecida.'
-        : `Conectado à sala ${snapshot.roomId}`);
+        : 'Conectado');
       this.handlers.onRoomReady?.();
+      if (this.temporaryInvite && managementFor(this.admittedRoomId)) {
+        void this.authorizeTemporaryRoomClosure().catch(() => {});
+      }
       return snapshot;
     }).catch((error) => {
       if (generation === this.connectionGeneration) {
@@ -414,4 +418,15 @@ export class CollaborationClient {
     window.clearInterval(this.renewalTimer);
     this.renewalTimer = null;
   }
+}
+
+export async function fetchRoomAvailability(signal) {
+  if (!HUB_URL) return { enabled: false };
+  const response = await fetch(new URL('/', HUB_URL), { signal, cache: 'no-store' });
+  if (!response.ok) throw new Error('Colaboração indisponível.');
+  const status = await response.json();
+  return {
+    enabled: status.protocolVersion === COLLABORATION_PROTOCOL_VERSION && status.temporaryRoomsEnabled === true,
+    capacity: status.temporaryRoomParticipantCapacity,
+  };
 }

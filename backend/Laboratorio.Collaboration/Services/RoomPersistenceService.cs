@@ -229,7 +229,10 @@ public sealed partial class RoomPersistenceService(
         if (_reconcileEnvironment)
         {
             await hubContext.Clients.Group(RoomId)
-                .SendAsync("EnvironmentReconciled", store.GetSnapshot() with { TemporaryRoom = GetTemporaryInfo() }, cancellationToken);
+                .SendAsync("EnvironmentReconciled", store.GetSnapshot() with
+                {
+                    TemporaryRoom = GetTemporaryInfo(), ParticipantCapacity = store.ParticipantCapacity
+                }, cancellationToken);
             return;
         }
 

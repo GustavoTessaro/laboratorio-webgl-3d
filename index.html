@@ -19,12 +19,12 @@
         </a>
         <div class="topbar-actions">
           <span id="collaboration-status" class="collaboration-status" data-state="disconnected" role="status">
-            Modo local · desconectado
+            Modo individual · desconectado
           </span>
           <button id="collaboration-open" class="collaboration-open" type="button" aria-haspopup="dialog">
-            Entrar na sala
+            Colaboração
           </button>
-          <button class="collaboration-open" type="button" data-leave-room hidden>Voltar ao modo local</button>
+          <button class="collaboration-open" type="button" data-leave-room hidden>Sair da sala</button>
           <span class="technology-badge">Three.js <span aria-hidden="true">·</span> WebGL</span>
         </div>
       </header>
@@ -33,13 +33,28 @@
         <form id="collaboration-form" method="dialog">
           <p class="eyebrow">LABORATÓRIO COMPARTILHADO</p>
           <h2 id="collaboration-title">Entrar na colaboração</h2>
-          <p>Escolha um nome de exibição para participar. Ao ingressar em uma sala existente, a cena compartilhada será carregada. Seus modelos particulares ficam reservados até você voltar ao modo local.</p>
+          <label for="collaboration-mode">Como você quer participar?</label>
+          <select id="collaboration-mode" class="geometry-select">
+            <option value="public">Entrar na sala pública</option>
+            <option value="create">Criar sala temporária</option>
+            <option value="join">Entrar em sala temporária por código</option>
+          </select>
+          <p data-room-availability role="status"></p>
           <label for="collaboration-name">Nome de exibição</label>
           <input id="collaboration-name" name="displayName" maxlength="32" required autocomplete="nickname" />
+          <div data-room-create hidden>
+            <label for="temporary-room-name">Nome da sala</label>
+            <input id="temporary-room-name" maxlength="64" />
+            <p>A sala começa vazia. Dura até 24 horas e expira após duas horas sem participantes. Capacidade de até <span data-room-create-capacity>10</span> participantes.</p>
+          </div>
+          <div data-room-join hidden>
+            <label for="temporary-room-code">Código de oito caracteres</label>
+            <input id="temporary-room-code" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="32" />
+          </div>
           <p id="collaboration-message" class="collaboration-message" role="status" aria-live="polite"></p>
           <div class="collaboration-dialog-actions">
-            <button class="object-action" type="button" data-collaboration-local>Continuar no modo local</button>
-            <button class="collaboration-submit" type="submit">Conectar</button>
+            <button class="object-action" type="button" data-collaboration-local>Continuar no modo individual</button>
+            <button class="collaboration-submit" type="submit">Entrar na sala pública</button>
           </div>
         </form>
       </dialog>
@@ -131,6 +146,23 @@
 
           <section class="participants-controls" aria-labelledby="participants-title">
             <h3 id="participants-title" class="control-section-title">Participantes na sala</h3>
+            <div class="active-room" data-active-room hidden>
+              <strong data-active-room-name></strong>
+              <p data-room-occupancy></p>
+              <div data-active-temporary hidden>
+                <p>Código <code data-active-room-code></code></p>
+                <p>Tempo restante <output data-room-remaining aria-live="off"></output></p>
+                <div class="room-copy-actions">
+                  <button type="button" class="object-action" data-copy-room-code>Copiar código</button>
+                  <button type="button" class="object-action" data-copy-room-link>Copiar convite</button>
+                </div>
+                <p data-room-copy-message role="status"></p>
+                <div data-room-management hidden>
+                  <button type="button" class="object-action" disabled>Encerrar sala</button>
+                  <p>O encerramento antecipado ainda está indisponível.</p>
+                </div>
+              </div>
+            </div>
             <ul id="participant-list" class="participant-list" aria-live="polite">
               <li>Nenhuma conexão ativa</li>
             </ul>

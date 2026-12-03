@@ -129,6 +129,8 @@ app.MapGet("/", () => Results.Ok(new
     protocolVersion = Laboratorio.Collaboration.Contracts.CollaborationProtocol.Version,
     revision = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion,
     room = "laboratorio-principal",
+    temporaryRoomsEnabled = temporaryRooms.Enabled,
+    temporaryRoomParticipantCapacity = temporaryRooms.ParticipantsPerRoom,
 }));
 app.MapGet("/health/live", () => Results.Ok(new { status = "alive" }));
 app.MapGet("/health/ready", (RoomPersistenceProvider persistence, HttpContext context) =>

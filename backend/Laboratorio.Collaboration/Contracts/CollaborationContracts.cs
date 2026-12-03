@@ -97,7 +97,7 @@ public sealed class GeometryParametersDto : Dictionary<string, double>, IEquatab
     }
 }
 
-public sealed record ParticipantDto(string Id, string Name);
+public sealed record ParticipantDto(string Id, string Name, bool IsCreator = false);
 
 public sealed record EditLockDto(string EntityId, string ParticipantId, string ParticipantName);
 
@@ -115,7 +115,8 @@ public sealed record RoomSnapshotDto(
     IReadOnlyCollection<EditLockDto> Locks,
     RoomLightingDto Lighting,
     RoomParticlesDto Particles,
-    TemporaryRoomInfoDto? TemporaryRoom = null);
+    TemporaryRoomInfoDto? TemporaryRoom = null,
+    int ParticipantCapacity = 30);
 
 public sealed record TemporaryRoomInfoDto(string Name, DateTime ExpiresAtUtc, DateTime ServerUtc);
 

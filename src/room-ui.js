@@ -1,0 +1,182 @@
+import { normalizeRoomCode, temporaryInviteUrl } from './temporary-room-access.js';
+
+export function roomClock(info, now = performance.now()) {
+  const remaining = Math.max(0, Date.parse(info.expiresAtUtc) - Date.parse(info.serverUtc));
+  return { deadline: now + remaining };
+}
+
+export function formatRoomTime(clock, now = performance.now()) {
+  const remaining = Math.max(0, Math.ceil((clock.deadline - now) / 1000));
+  const units = [Math.floor(remaining / 3600), Math.floor(remaining / 60) % 60, remaining % 60];
+  return units.map((value) => String(value).padStart(2, '0')).join(':');
+}
+
+export function bindRoomDialog(dialog, invitation, signal) {
+  const mode = dialog.querySelector('#collaboration-mode');
+  const submit = dialog.querySelector('[type="submit"]');
+  const name = dialog.querySelector('#temporary-room-name');
+  const code = dialog.querySelector('#temporary-room-code');
+  const displayName = dialog.querySelector('#collaboration-name');
+  const message = dialog.querySelector('[data-room-availability]');
+  let available = false;
+  let busy = false;
+  let locked = false;
+  let checking = false;
+  let checkId = 0;
+  if (invitation) {
+    mode.value = 'join';
+    code.value = normalizeRoomCode(invitation.code);
+  }
+
+  function sync() {
+    const create = mode.value === 'create';
+    const join = mode.value === 'join';
+    dialog.querySelector('[data-room-create]').hidden = !create;
+    dialog.querySelector('[data-room-join]').hidden = !join;
+    name.required = create;
+    code.required = join;
+    mode.disabled = displayName.disabled = name.disabled = code.disabled = busy || locked;
+    submit.disabled = busy || (!locked && (create || join) && !available);
+    submit.dataset.loading = String(busy);
+    submit.textContent = busy ? 'Aguarde…' : locked ? 'Reconectar à sala' :
+      create ? 'Criar sala' : join ? 'Entrar com código' : 'Entrar na sala pública';
+  }
+
+  mode.addEventListener('change', sync, { signal });
+  code.addEventListener('change', () => { code.value = normalizeRoomCode(code.value); }, { signal });
+  sync();
+
+  return {
+    open() {
+      if (!dialog.open) dialog.showModal();
+      if (locked) submit.focus();
+      else displayName.focus();
+    },
+    async refreshAvailability(loader) {
+      if (checking) return;
+      checking = true;
+      available = false;
+      sync();
+      const id = ++checkId;
+      message.textContent = 'Verificando disponibilidade de salas temporárias…';
+      try {
+        const status = await loader(signal);
+        if (id !== checkId || signal.aborted) return;
+        available = status.enabled;
+        if (status.capacity) dialog.querySelector('[data-room-create-capacity]').textContent = status.capacity;
+        message.textContent = available ? '' : 'Salas temporárias indisponíveis. Você pode usar o modo individual ou a sala pública.';
+      } catch {
+        if (id !== checkId || signal.aborted) return;
+        available = false;
+        message.textContent = 'Não foi possível consultar as salas temporárias. Você pode continuar no modo individual.';
+      } finally {
+        checking = false;
+        sync();
+      }
+    },
+    setBusy(value) { busy = value; sync(); },
+    setLocked(value) { locked = value; sync(); },
+    values() {
+      const normalized = normalizeRoomCode(code.value);
+      return {
+        mode: mode.value, displayName: displayName.value.trim(), name: name.value.trim(),
+        code: normalized,
+        expectedRoomId: normalized === normalizeRoomCode(invitation?.code) ? invitation?.roomId : null,
+      };
+    },
+  };
+}
+
+export function bindRoomPanel(root, onManagementChange, signal) {
+  const panel = root.querySelector('[data-active-room]');
+  const temporary = root.querySelector('[data-active-temporary]');
+  const name = root.querySelector('[data-active-room-name]');
+  const code = root.querySelector('[data-active-room-code]');
+  const time = root.querySelector('[data-room-remaining]');
+  const occupancy = root.querySelector('[data-room-occupancy]');
+  const management = root.querySelector('[data-room-management]');
+  const feedback = root.querySelector('[data-room-copy-message]');
+  const list = root.querySelector('#participant-list');
+  const empty = list.firstElementChild;
+  const rows = new Map();
+  let active;
+  let countdown;
+  let timer;
+
+  function stop() {
+    clearInterval(timer);
+    timer = undefined;
+  }
+
+  function setTime() {
+    if (!countdown) return;
+    const value = formatRoomTime(countdown);
+    if (time.textContent !== value) time.textContent = value;
+  }
+
+  async function copy(value, label) {
+    if (!value) return;
+    const current = active?.roomId;
+    let text;
+    try {
+      await navigator.clipboard.writeText(value);
+      text = label + ' copiado.';
+    } catch {
+      text = 'Não foi possível copiar. Selecione o código exibido e copie manualmente.';
+    }
+    if (active?.roomId === current && !signal.aborted) feedback.textContent = text;
+  }
+
+  root.querySelector('[data-copy-room-code]').addEventListener('click', () => void copy(active?.code, 'Código'), { signal });
+  root.querySelector('[data-copy-room-link]').addEventListener('click', () => {
+    if (!active?.code) return;
+    void copy(temporaryInviteUrl(location.href, active), 'Convite');
+  }, { signal });
+  signal.addEventListener('abort', stop, { once: true });
+
+  return {
+    setRoom(snapshot, inviteCode) {
+      const previous = active?.roomId;
+      active = snapshot ? { roomId: snapshot.roomId, code: inviteCode, capacity: snapshot.participantCapacity } : null;
+      panel.hidden = !active;
+      temporary.hidden = !snapshot?.temporaryRoom;
+      if (previous !== active?.roomId) feedback.textContent = '';
+      name.textContent = snapshot?.temporaryRoom?.name ?? 'Sala pública';
+      code.textContent = inviteCode ?? '';
+      countdown = snapshot?.temporaryRoom ? roomClock(snapshot.temporaryRoom) : null;
+      stop();
+      if (countdown) {
+        setTime();
+        timer = setInterval(setTime, 250);
+      }
+    },
+    renderParticipants(participants, ownId, connected) {
+      for (const [id, row] of rows) {
+        if (participants.has(id)) continue;
+        row.remove();
+        rows.delete(id);
+      }
+      empty.hidden = participants.size > 0;
+      const emptyText = connected ? 'Você está sozinho nesta sala' : 'Nenhuma conexão ativa';
+      if (empty.textContent !== emptyText) empty.textContent = emptyText;
+      for (const participant of participants.values()) {
+        let row = rows.get(participant.id);
+        if (!row) {
+          row = document.createElement('li');
+          rows.set(participant.id, row);
+          list.append(row);
+        }
+        const label = participant.name + (participant.id === ownId ? ' (você)' : '') +
+          (participant.isCreator ? ' · Criador' : '');
+        if (row.textContent !== label) row.textContent = label;
+      }
+      if (active) {
+        const text = connected ? `${participants.size}/${active.capacity} participantes` : 'Conexão em recuperação';
+        if (occupancy.textContent !== text) occupancy.textContent = text;
+      }
+      const manager = Boolean(connected && participants.get(ownId)?.isCreator);
+      management.hidden = !manager;
+      onManagementChange(manager);
+    },
+  };
+}

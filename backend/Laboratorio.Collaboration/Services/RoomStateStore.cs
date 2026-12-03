@@ -35,6 +35,17 @@ public sealed class RoomStateStore
     }
 
     public string RoomId { get; }
+    internal int ParticipantCapacity => _maximumParticipants;
+
+    internal ParticipantDto MarkCreator(string connectionId)
+    {
+        lock (_sync)
+        {
+            var participant = _participants[connectionId] with { IsCreator = true };
+            _participants[connectionId] = participant;
+            return participant;
+        }
+    }
 
     internal bool HasParticipants
     {
@@ -193,7 +204,8 @@ public sealed class RoomStateStore
                 _initialized = true;
             }
 
-            _participants[connectionId] = new ParticipantDto(connectionId, name);
+            _participants[connectionId] = new ParticipantDto(connectionId, name,
+                _participants.GetValueOrDefault(connectionId)?.IsCreator == true);
             return SnapshotUnsafe();
         }
     }
