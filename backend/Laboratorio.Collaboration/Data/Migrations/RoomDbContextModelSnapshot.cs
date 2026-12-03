@@ -3,7 +3,6 @@ using System;
 using Laboratorio.Collaboration.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 #nullable disable
@@ -140,6 +139,8 @@ namespace Laboratorio.Collaboration.Data.Migrations
                     b.Property<byte[]>("AccessCodeDigest")
                         .HasMaxLength(32)
                         .IsFixedLength();
+
+                    b.Property<DateTime?>("ClosedAtUtc");
 
                     b.Property<DateTime?>("CreatedAtUtc");
 

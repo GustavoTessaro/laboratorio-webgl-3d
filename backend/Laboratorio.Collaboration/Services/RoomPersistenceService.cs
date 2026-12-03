@@ -38,18 +38,20 @@ public sealed partial class RoomPersistenceService(
     private DateTime? _expiresAtUtc;
     private DateTime? _emptySinceUtc;
     private string? _roomName;
-    private volatile bool _unavailable;
+    private volatile string? _terminalReason;
     internal bool CanEvict
     {
-        get { lock (_reconciliationSync) return _reconciliationTask is null || _reconciliationTask.IsCompleted; }
+        get
+        {
+            lock (_reconciliationSync)
+                return (!_vacancyPending || _expiresAtUtc <= _clock.GetUtcNow().UtcDateTime) &&
+                    (_reconciliationTask is null || _reconciliationTask.IsCompleted);
+        }
     }
 
     internal void EnsureRoomAvailable()
     {
-        if (IsPublic) return;
-        var now = _clock.GetUtcNow().UtcDateTime;
-        if (_unavailable || _expiresAtUtc <= now || (!store.HasParticipants && _emptySinceUtc <= now.AddHours(-2)))
-            throw new RoomUnavailableException();
+        if (TerminationReason is { } reason) throw new RoomUnavailableException(reason);
     }
 
     internal TemporaryRoomInfoDto? GetTemporaryInfo() =>
@@ -122,7 +124,7 @@ public sealed partial class RoomPersistenceService(
             await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
             if (!providerAlreadyReady)
                 await RoomPersistenceProvider.VerifySchemaAsync(context, applyMigrationsOnStartup, cancellationToken);
-            ApplyPersistedState(await ReadPersistedRoomAsync(context, cancellationToken));
+            ApplyPersistedState(await ReadPersistedRoomAsync(context, cancellationToken, recoverVacancy: true));
             _isReady = true;
         }
         finally
@@ -286,8 +288,6 @@ public sealed partial class RoomPersistenceService(
              (expectedEntity is not null && expectedEntity == storedEntity)))
         {
             ReplacePersistedEntities(persistedState.Entities);
-        _expiresAtUtc = persistedState.ExpiresAtUtc;
-        _emptySinceUtc = persistedState.EmptySinceUtc;
             return;
         }
 
@@ -323,8 +323,6 @@ public sealed partial class RoomPersistenceService(
             expectedEntities.All(expected => persistedState.Entities.Contains(expected)))
         {
             ReplacePersistedEntities(persistedState.Entities);
-        _expiresAtUtc = persistedState.ExpiresAtUtc;
-        _emptySinceUtc = persistedState.EmptySinceUtc;
             return;
         }
 
@@ -339,7 +337,7 @@ public sealed partial class RoomPersistenceService(
     }
 
     private async Task<PersistedRoomState> ReadPersistedRoomAsync(
-        RoomDbContext context, CancellationToken cancellationToken)
+        RoomDbContext context, CancellationToken cancellationToken, bool recoverVacancy = false)
     {
         var room = await context.Rooms
             .AsNoTracking()
@@ -347,9 +345,16 @@ public sealed partial class RoomPersistenceService(
         if (!IsPublic)
         {
             var now = _clock.GetUtcNow().UtcDateTime;
+            if (room?.ClosedAtUtc is not null) throw new RoomUnavailableException("closed");
             if (room?.Kind != RoomKind.Temporary || room.ExpiresAtUtc is null || room.ExpiresAtUtc <= now ||
                 (!store.HasParticipants && room.EmptySinceUtc <= now.AddHours(-2)))
                 throw new RoomUnavailableException();
+            if (recoverVacancy && room.EmptySinceUtc is null)
+            {
+                await context.Rooms.Where(item => item.RoomId == RoomId && item.EmptySinceUtc == null)
+                    .ExecuteUpdateAsync(update => update.SetProperty(item => item.EmptySinceUtc, (DateTime?)now), cancellationToken);
+                room.EmptySinceUtc = now;
+            }
         }
         var records = room is not null
             ? await context.RoomEntities
@@ -397,7 +402,11 @@ public sealed partial class RoomPersistenceService(
             try
             {
                 if (invocationOrder is not null) await invocationOrder.WaitAsync(cancellationToken);
-                try { await ReconcileFromDatabaseAsync(cancellationToken); }
+                try
+                {
+                    EnsureRoomAvailable();
+                    await ReconcileFromDatabaseAsync(cancellationToken);
+                }
                 finally { invocationOrder?.Release(); }
                 logger.LogInformation(
                     "A sala foi reconciliada com o banco e as alterações autoritativas foram propagadas.");
@@ -414,9 +423,9 @@ public sealed partial class RoomPersistenceService(
             {
                 return;
             }
-            catch (RoomUnavailableException)
+            catch (RoomUnavailableException error)
             {
-                _unavailable = true;
+                Seal(error.Reason);
                 return;
             }
             catch (Exception exception)
@@ -499,7 +508,10 @@ public sealed partial class RoomPersistenceService(
             var firstJoin = !store.IsInitialized;
             if (firstJoin && !IsPublic) throw new RoomUnavailableException();
             var receipts = firstJoin ? PrepareInitialCreationReceipts(initialEntities, initialCreations ?? []) : [];
+            var wasEmpty = !store.HasParticipants;
             var snapshot = store.Join(connectionId, displayName, protocolVersion, initialEntities);
+            if (!IsPublic && wasEmpty)
+                await PersistOccupiedAsync(connectionId);
             if (!firstJoin)
             {
                 return snapshot;

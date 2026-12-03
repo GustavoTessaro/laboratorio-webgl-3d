@@ -13,17 +13,26 @@ public sealed class LockLeaseCleanupService(
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
         while (await timer.WaitForNextTickAsync(stoppingToken))
-        {
-            await Task.WhenAll(rooms.RoomIds().Select(id => SweepAsync(id, stoppingToken)));
-            rooms.EvictIdle();
-        }
+            await SweepOnceAsync(stoppingToken);
+    }
+
+    internal async Task SweepOnceAsync(CancellationToken stoppingToken)
+    {
+        await Task.WhenAll(rooms.RoomIds().Select(id => SweepAsync(id, stoppingToken)));
+        rooms.EvictIdle();
     }
 
     private async Task SweepAsync(string id, CancellationToken stoppingToken)
     {
         using var use = rooms.Existing(id);
         if (use is null || !use.Room.Load.IsCompletedSuccessfully || !use.Room.Order.Wait(0)) return;
-        try { await ExpireAsync(use.Room.Store, stoppingToken); }
+        try
+        {
+            if (use.Room.Persistence.TerminationReason is { } reason)
+                await rooms.RetireAsync(use.Room, reason);
+            else
+                await ExpireAsync(use.Room.Store, stoppingToken);
+        }
         finally { use.Room.Order.Release(); }
     }
 

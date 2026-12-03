@@ -86,6 +86,26 @@ test('a confirmation from a stopped temporary session cannot affect another sess
   await assert.rejects(pending, { name: 'AbortError' });
 });
 
+test('a terminal rejoin ends only the original temporary session and stops recovery', async () => {
+  const connection = new Transport();
+  const original = { ...snapshot, roomId: 'original', temporaryRoom: { name: 'Original' } };
+  connection.replies.push(() => original);
+  const ended = [];
+  const client = new CollaborationClient({ onRoomEnded: (event) => {
+    ended.push(event);
+    void client.stop();
+  } }, { connection, temporaryInvite: { code: 'ABCDEFGH' } });
+  await client.connect('Ana', []);
+  connection.events.get('TemporaryRoomEnded')({ roomId: 'other', reason: 'closed' });
+  assert.deepEqual(ended, []);
+  connection.replies.push(() => { throw new Error('[ROOM:closed] A sala foi encerrada.'); });
+  connection.lose();
+  await connection.restore();
+  assert.deepEqual(ended, [{ roomId: 'original', reason: 'closed' }]);
+  assert.equal(connection.calls.length, 2);
+  assert.equal(client.connected, false);
+});
+
 test('a reconnected transport retries JoinRoom when persistence is temporarily unavailable', async () => {
   const connection = new Transport();
   const client = new CollaborationClient({}, { connection, retryDelays: [0], wait: async () => {} });

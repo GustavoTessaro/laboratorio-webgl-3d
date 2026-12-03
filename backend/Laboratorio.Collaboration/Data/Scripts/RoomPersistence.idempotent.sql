@@ -344,3 +344,24 @@ END;
 
 COMMIT;
 GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261203012249_AddTemporaryRoomClosure'
+)
+BEGIN
+    ALTER TABLE [Rooms] ADD [ClosedAtUtc] datetime2 NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261203012249_AddTemporaryRoomClosure'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261203012249_AddTemporaryRoomClosure', N'10.0.9');
+END;
+
+COMMIT;
+GO

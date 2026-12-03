@@ -24,7 +24,8 @@ public sealed class TemporaryRooms(
     IDbContextFactory<RoomDbContext> factory,
     RoomPersistenceProvider provider,
     TimeProvider clock,
-    IConfiguration configuration)
+    IConfiguration configuration,
+    RoomStorageCleanup? cleanup = null)
 {
     private const string Alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private const int CodeAttempts = 32;
@@ -35,6 +36,11 @@ public sealed class TemporaryRooms(
     {
         if (!options.Enabled) throw Reject("As salas temporárias estão desativadas.");
         if (!provider.IsReady) throw new HubException("[ROOM:transient] A persistência ainda está indisponível.");
+    }
+
+    internal void OnDatabaseActivity()
+    {
+        if (options.Enabled) cleanup?.OnDatabaseActivity();
     }
 
     internal async Task<TemporaryRoomCreated> CreateAsync(CreateTemporaryRoomRequest request, CancellationToken token)
@@ -70,6 +76,8 @@ public sealed class TemporaryRooms(
                 var existing = await context.Rooms.AsNoTracking().SingleOrDefaultAsync(room => room.RoomId == roomId, ct);
                 if (existing is not null)
                 {
+                    if (existing.ClosedAtUtc is not null)
+                        throw Ended("closed", "A sala criada por este pedido foi encerrada.");
                     if (!Available(existing) || existing.Name != name || !Matches(existing.ManagementCredentialDigest, verifier))
                         throw Reject("O pedido de criação não pode ser reaproveitado.");
                     for (var attempt = 0; attempt < CodeAttempts; attempt++)
@@ -109,7 +117,11 @@ public sealed class TemporaryRooms(
         {
             throw new HubException("[ROOM:ambiguous] Confirme o resultado reenviando o mesmo pedido de criação.");
         }
-        finally { _creation.Release(); }
+        finally
+        {
+            _creation.Release();
+            cleanup?.OnDatabaseActivity();
+        }
     }
 
     internal async Task<string> ResolveAsync(JoinTemporaryRoomRequest request, CancellationToken token)
@@ -125,19 +137,23 @@ public sealed class TemporaryRooms(
             var digest = AccessDigest(code);
             await using var context = await factory.CreateDbContextAsync(token);
             var room = await context.Rooms.AsNoTracking().SingleOrDefaultAsync(item => item.AccessCodeDigest == digest, token);
-            if (room?.Kind != RoomKind.Temporary ||
-                (request.ExpectedRoomId is not null && room.RoomId != request.ExpectedRoomId))
+            if (request.ExpectedRoomId is not null && room?.RoomId != request.ExpectedRoomId)
+                throw Ended("expired", "O convite não corresponde mais à sala original.");
+            if (room?.Kind != RoomKind.Temporary)
                 throw Reject("Convite inválido ou indisponível.");
-            if (!Available(room)) throw Reject("A sala temporária expirou.");
+            if (room.ClosedAtUtc is not null) throw Ended("closed", "A sala temporária foi encerrada.");
+            if (!Available(room)) throw Ended("expired", "A sala temporária expirou.");
             return room.RoomId;
         }
         catch (Exception error) when (RoomPersistenceService.IsTransientDatabaseFailure(error))
         {
             throw new HubException("[ROOM:transient] Não foi possível consultar a sala. Tente novamente.");
         }
+        finally { cleanup?.OnDatabaseActivity(); }
     }
 
-    internal async Task RequireManagementAsync(string roomId, string? credential, CancellationToken token)
+    internal async Task<bool> RequireManagementAsync(string roomId, string? credential, CancellationToken token,
+        bool allowClosed = false)
     {
         EnsureEnabled();
         if (!IsHex(credential, 64))
@@ -146,17 +162,25 @@ public sealed class TemporaryRooms(
         {
             await using var context = await factory.CreateDbContextAsync(token);
             var room = await context.Rooms.AsNoTracking().SingleOrDefaultAsync(item => item.RoomId == roomId, token);
-            if (!Available(room) || !Matches(room!.ManagementCredentialDigest, ManagementDigest(credential!)))
+            if (room?.Kind != RoomKind.Temporary || !Matches(room.ManagementCredentialDigest, ManagementDigest(credential!)))
                 throw Reject("Credencial de gerenciamento inválida.");
+            if (room.ClosedAtUtc is not null)
+            {
+                if (allowClosed) return true;
+                throw Ended("closed", "A sala temporária foi encerrada.");
+            }
+            if (!Available(room)) throw Ended("expired", "A sala temporária expirou.");
+            return false;
         }
         catch (Exception error) when (RoomPersistenceService.IsTransientDatabaseFailure(error))
         {
             throw new HubException("[ROOM:transient] Não foi possível verificar a credencial. Tente novamente.");
         }
+        finally { cleanup?.OnDatabaseActivity(); }
     }
 
     private bool Available(RoomRecord? room) => room?.Kind == RoomKind.Temporary &&
-        room.ExpiresAtUtc > clock.GetUtcNow().UtcDateTime;
+        room.ClosedAtUtc == null && room.ExpiresAtUtc > clock.GetUtcNow().UtcDateTime;
 
     private string GetCode(string intent, int attempt) =>
         new(Derive("code", intent + ":" + attempt.ToString(CultureInfo.InvariantCulture))
@@ -171,6 +195,7 @@ public sealed class TemporaryRooms(
     private static bool IsHex(string? value, int length) =>
         value?.Length == length && value.All(Uri.IsHexDigit);
     private static HubException Reject(string message) => new("[ROOM:validation] " + message);
+    private static HubException Ended(string reason, string message) => new($"[ROOM:{reason}] {message}");
 
     private static byte[] ReadKey(string? encoded)
     {

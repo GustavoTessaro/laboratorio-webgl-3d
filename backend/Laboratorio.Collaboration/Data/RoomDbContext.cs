@@ -89,6 +89,7 @@ public sealed class RoomRecord
     public string Name { get; set; } = "Laboratório principal";
     public DateTime? CreatedAtUtc { get; init; }
     public DateTime? ExpiresAtUtc { get; init; }
+    public DateTime? ClosedAtUtc { get; set; }
     public DateTime? EmptySinceUtc { get; set; }
     public byte[]? AccessCodeDigest { get; init; }
     public byte[]? ManagementCredentialDigest { get; init; }

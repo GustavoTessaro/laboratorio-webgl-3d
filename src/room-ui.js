@@ -11,6 +11,12 @@ export function formatRoomTime(clock, now = performance.now()) {
   return units.map((value) => String(value).padStart(2, '0')).join(':');
 }
 
+export function expirationWarning(remainingMs, previous = Infinity) {
+  if (remainingMs <= 0) return null;
+  const minutes = [1, 5, 15, 30].find((limit) => remainingMs <= limit * 60_000);
+  return minutes < previous ? minutes : null;
+}
+
 export function bindRoomDialog(dialog, invitation, signal) {
   const mode = dialog.querySelector('#collaboration-mode');
   const submit = dialog.querySelector('[type="submit"]');
@@ -87,7 +93,7 @@ export function bindRoomDialog(dialog, invitation, signal) {
   };
 }
 
-export function bindRoomPanel(root, onManagementChange, signal) {
+export function bindRoomPanel(root, { onManagementChange, onExpired, onCloseRoom }, signal) {
   const panel = root.querySelector('[data-active-room]');
   const temporary = root.querySelector('[data-active-temporary]');
   const name = root.querySelector('[data-active-room-name]');
@@ -96,12 +102,16 @@ export function bindRoomPanel(root, onManagementChange, signal) {
   const occupancy = root.querySelector('[data-room-occupancy]');
   const management = root.querySelector('[data-room-management]');
   const feedback = root.querySelector('[data-room-copy-message]');
+  const warning = root.querySelector('[data-room-expiration-warning]');
+  const close = root.querySelector('[data-close-temporary-room]');
   const list = root.querySelector('#participant-list');
   const empty = list.firstElementChild;
   const rows = new Map();
   let active;
   let countdown;
   let timer;
+  let shownWarning = Infinity;
+  let closing = false;
 
   function stop() {
     clearInterval(timer);
@@ -112,6 +122,22 @@ export function bindRoomPanel(root, onManagementChange, signal) {
     if (!countdown) return;
     const value = formatRoomTime(countdown);
     if (time.textContent !== value) time.textContent = value;
+    const remaining = countdown.deadline - performance.now();
+    if (remaining <= 0) {
+      stop();
+      countdown = null;
+      const id = active.roomId;
+      queueMicrotask(() => onExpired(id));
+      return;
+    }
+    const minutes = expirationWarning(remaining, shownWarning);
+    if (minutes !== null) {
+      shownWarning = minutes;
+      warning.hidden = false;
+      warning.dataset.minutes = minutes;
+      warning.textContent = `A sala será encerrada em até ${minutes} ${minutes === 1 ? 'minuto' : 'minutos'}. ` +
+        'Para reutilizar a cena depois de fechar a página, será necessário exportá-la. A exportação ainda está indisponível.';
+    }
   }
 
   async function copy(value, label) {
@@ -132,6 +158,20 @@ export function bindRoomPanel(root, onManagementChange, signal) {
     if (!active?.code) return;
     void copy(temporaryInviteUrl(location.href, active), 'Convite');
   }, { signal });
+  close.addEventListener('click', async () => {
+    if (closing || management.hidden || !active) return;
+    if (!window.confirm('Encerrar a sala para todos? Todos os participantes serão desconectados.')) return;
+    const roomId = active.roomId;
+    closing = close.disabled = true;
+    feedback.textContent = '';
+    try { await onCloseRoom(roomId); }
+    catch (error) {
+      if (active?.roomId === roomId) feedback.textContent = error.message;
+    } finally {
+      closing = close.disabled = false;
+    }
+  }, { signal });
+  document.addEventListener('visibilitychange', setTime, { signal });
   signal.addEventListener('abort', stop, { once: true });
 
   return {
@@ -140,14 +180,18 @@ export function bindRoomPanel(root, onManagementChange, signal) {
       active = snapshot ? { roomId: snapshot.roomId, code: inviteCode, capacity: snapshot.participantCapacity } : null;
       panel.hidden = !active;
       temporary.hidden = !snapshot?.temporaryRoom;
-      if (previous !== active?.roomId) feedback.textContent = '';
+      if (previous !== active?.roomId) {
+        feedback.textContent = '';
+        warning.hidden = true;
+        shownWarning = Infinity;
+      }
       name.textContent = snapshot?.temporaryRoom?.name ?? 'Sala pública';
       code.textContent = inviteCode ?? '';
       countdown = snapshot?.temporaryRoom ? roomClock(snapshot.temporaryRoom) : null;
       stop();
       if (countdown) {
         setTime();
-        timer = setInterval(setTime, 250);
+        if (countdown) timer = setInterval(setTime, 250);
       }
     },
     renderParticipants(participants, ownId, connected) {

@@ -45,6 +45,16 @@ public sealed class TemporaryRoomPersistenceTests
         Assert.Equal(active.ExpiresAtUtc, persisted.ExpiresAtUtc);
         Assert.Equal(active.ManagementCredentialDigest, persisted.ManagementCredentialDigest);
         Assert.False(await TemporaryRoomCleanup.DeleteExpiredAsync(context, active.RoomId, now));
+        await context.Database.ExecuteSqlRawAsync("""
+            CREATE TRIGGER reject_receipt_cleanup BEFORE DELETE ON EntityCreationReceipts
+            BEGIN SELECT RAISE(ABORT, 'simulated cleanup failure'); END;
+            """);
+        await Assert.ThrowsAsync<SqliteException>(() => TemporaryRoomCleanup.DeleteExpiredAsync(context, expired.RoomId, now));
+        Assert.Equal(3, await context.Rooms.CountAsync());
+        Assert.Equal(3, await context.RoomEntities.CountAsync());
+        Assert.Equal(3, await context.EnvironmentReceipts.CountAsync());
+        Assert.Equal(3, await context.EntityCreationReceipts.CountAsync());
+        await context.Database.ExecuteSqlRawAsync("DROP TRIGGER reject_receipt_cleanup;");
         Assert.True(await TemporaryRoomCleanup.DeleteExpiredAsync(context, expired.RoomId, now));
         Assert.Equal(2, await context.RoomEntities.CountAsync());
         Assert.Equal(2, await context.EntityCreationReceipts.CountAsync());

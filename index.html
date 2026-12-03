@@ -28,6 +28,7 @@
           <span class="technology-badge">Three.js <span aria-hidden="true">·</span> WebGL</span>
         </div>
       </header>
+      <p class="room-end-notice" data-room-end-notice role="status" hidden></p>
 
       <dialog id="collaboration-dialog" class="collaboration-dialog" aria-labelledby="collaboration-title">
         <form id="collaboration-form" method="dialog">
@@ -152,14 +153,14 @@
               <div data-active-temporary hidden>
                 <p>Código <code data-active-room-code></code></p>
                 <p>Tempo restante <output data-room-remaining aria-live="off"></output></p>
+                <p class="room-expiration-warning" data-room-expiration-warning role="status" hidden></p>
                 <div class="room-copy-actions">
                   <button type="button" class="object-action" data-copy-room-code>Copiar código</button>
                   <button type="button" class="object-action" data-copy-room-link>Copiar convite</button>
                 </div>
                 <p data-room-copy-message role="status"></p>
                 <div data-room-management hidden>
-                  <button type="button" class="object-action" disabled>Encerrar sala</button>
-                  <p>O encerramento antecipado ainda está indisponível.</p>
+                  <button type="button" class="object-action object-action--danger" data-close-temporary-room>Encerrar sala</button>
                 </div>
               </div>
             </div>

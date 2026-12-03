@@ -83,6 +83,10 @@ export class CollaborationClient {
     orderedRoomEvent('EnvironmentReconciled', 'onSnapshot');
     orderedRoomEvent('LockChanged', 'onLockChanged');
     orderedRoomEvent('LockExpired', 'onLockChanged');
+    this.connection.on('TemporaryRoomEnded', ({ roomId, reason }) => {
+      if (this.temporaryInvite && roomId === this.admittedRoomId && (this.joined || this.joinPromise))
+        this.handlers.onRoomEnded?.({ roomId, reason });
+    });
     this.connection.onreconnecting(() => {
       this.invalidateRoom();
       this.handlers.onStatus?.('reconnecting', 'Reconectando à colaboração…');
@@ -131,6 +135,10 @@ export class CollaborationClient {
     }).catch(async (error) => {
       if (generation !== this.connectionGeneration) throw error;
       const outcome = classifyJoinFailure(error);
+      if (['expired', 'closed'].includes(outcome) && this.lastSnapshot?.temporaryRoom) {
+        this.handlers.onRoomEnded?.({ roomId: this.admittedRoomId, reason: outcome });
+        throw error;
+      }
       const recoveredLater = ['transient', 'offline', 'timeout', 'ambiguous', 'rate'].includes(outcome);
       if (outcome !== 'cancelled') {
         // Close an exhausted or rejected session so a later transport event cannot restart it.
@@ -361,6 +369,10 @@ export class CollaborationClient {
     return this.invokeReady('AuthorizeTemporaryRoomClosure', managementFor(this.admittedRoomId));
   }
 
+  closeTemporaryRoom() {
+    return this.invokeReady('CloseTemporaryRoom', this.admittedRoomId, managementFor(this.admittedRoomId));
+  }
+
   async deleteEntity(entityId) {
     await this.invokeConfirmed('DeleteEntity', entityId);
     this.heldLocks.delete(entityId);
@@ -369,7 +381,15 @@ export class CollaborationClient {
 
   async invokeReady(method, ...args) {
     if (!this.connected) throw new Error('[ROOM:transient] A sala ainda não está pronta.');
-    return this.connection.invoke(method, ...args);
+    const generation = this.connectionGeneration;
+    try { return await this.connection.invoke(method, ...args); }
+    catch (error) {
+      const { status } = classifyRoomFailure(error);
+      if (generation === this.connectionGeneration && this.temporaryInvite && ['expired', 'closed'].includes(status)) {
+        this.handlers.onRoomEnded?.({ roomId: this.admittedRoomId, reason: status });
+      }
+      throw error;
+    }
   }
 
   async stop() {

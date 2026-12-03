@@ -271,6 +271,37 @@ a {
   display: none;
 }
 
+.active-room .room-expiration-warning,
+.room-end-notice {
+  padding: 8px 12px;
+  border-left: 3px solid #efbd62;
+  background: #2c261c;
+  color: #f6dcaa;
+}
+
+.active-room .room-expiration-warning[data-minutes='5'],
+.active-room .room-expiration-warning[data-minutes='1'] {
+  border-left-color: #ff8b7b;
+  background: #3a211f;
+  color: #ffd7cc;
+  font-weight: 600;
+}
+
+.active-room .room-expiration-warning[data-minutes='15'] {
+  border-left-width: 4px;
+  font-weight: 600;
+}
+
+.active-room .room-expiration-warning[data-minutes='1'] {
+  border-left-width: 5px;
+  outline: 1px solid #ff8b7b;
+}
+
+.room-end-notice {
+  margin: 0;
+  font-size: 13px;
+}
+
 .participant-list {
   display: grid;
   gap: 6px;

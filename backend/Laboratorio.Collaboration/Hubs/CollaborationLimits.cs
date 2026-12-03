@@ -75,6 +75,7 @@ public sealed class CollaborationLimits(CollaborationCapacity capacity, TimeProv
                 "JoinRoom" => ("join", new Rule(4, 1), Admission),
                 "JoinTemporaryRoom" => ("temporary-join", new Rule(8, 8d / 60), new Rule(40, 2)),
                 "CreateTemporaryRoom" => ("temporary-create", new Rule(4, 2d / 600), new Rule(10, 10d / 600)),
+                "CloseTemporaryRoom" => ("temporary-close", new Rule(4, .2), new Rule(12, 1)),
                 "CreateEntity" => ("create", new Rule(6, .4), new Rule(24, .6)),
                 "DeleteEntity" => ("delete", new Rule(6, .4), new Rule(20, .5)),
                 "UpdateEntity" when preview => ("preview", new Rule(20, 14), new Rule(90, 300)),

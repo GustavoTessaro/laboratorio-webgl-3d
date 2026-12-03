@@ -154,7 +154,7 @@ public sealed class RoomIsolationTests
                 Assert.NotNull(old.ManagementCredentialDigest);
                 clock.Now = clock.Now.AddHours(24);
                 await using var other = await Client.ConnectAsync(Endpoint(app), "", token);
-                Assert.Contains("[ROOM:validation]", (await other.Invoke("JoinTemporaryRoom", 13,
+                Assert.Contains("[ROOM:expired]", (await other.Invoke("JoinTemporaryRoom", 13,
                     new { code, displayName = "Ana", expectedRoomId = oldId })).Error);
                 Assert.True(await TemporaryRoomCleanup.DeleteExpiredAsync(db, oldId, clock.Now.UtcDateTime, token));
                 var replacementId = new string('F', 64);
@@ -165,7 +165,7 @@ public sealed class RoomIsolationTests
                     ExpiresAtUtc = clock.Now.UtcDateTime.AddHours(24), AccessCodeDigest = old.AccessCodeDigest
                 });
                 await db.SaveChangesAsync(token);
-                Assert.Contains("[ROOM:validation]", (await other.Invoke("JoinTemporaryRoom", 13,
+                Assert.Contains("[ROOM:expired]", (await other.Invoke("JoinTemporaryRoom", 13,
                     new { code, displayName = "Ana", expectedRoomId = oldId })).Error);
                 Assert.Equal(replacementId, (await other.Invoke("JoinTemporaryRoom", 13,
                     new { code, displayName = "Ana" })).Result.GetProperty("roomId").GetString());
@@ -183,6 +183,158 @@ public sealed class RoomIsolationTests
     }
 
     private static string Endpoint(WebApplication app) => app.Urls.Single().Replace("http://", "ws://");
+    private static string Id(JsonElement room) => room.GetProperty("roomId").GetString()!;
+
+    [Fact]
+    public async Task LifeCycleRetainsCreationReplayAndPersistsVacancyAcrossRestarts()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"lab-lifecycle-{Guid.NewGuid():N}.db");
+        var clock = new TestClock();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        var token = timeout.Token;
+        CreateTemporaryRoomRequest Request(string name) =>
+            new(name, "Ana", Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), clock.Now.ToUnixTimeSeconds());
+        async Task<JsonElement> Create(Client client, CreateTemporaryRoomRequest request)
+        {
+            var response = await client.Invoke("CreateTemporaryRoom", 13, request);
+            Assert.Null(response.Error);
+            return response.Result;
+        }
+        Task<(JsonElement Result, string? Error)> Enter(Client client, JsonElement room, string name) =>
+            client.Invoke("JoinTemporaryRoom", 13, new
+            {
+                code = room.GetProperty("code").GetString(), displayName = name,
+                expectedRoomId = room.GetProperty("roomId").GetString()
+            });
+        var initial = Request("Encerrada");
+        JsonElement closed, vacant, interrupted, absolute;
+        try
+        {
+            await using (var app = await StartHostAsync(path, clock, new(), token))
+            {
+                await using var owner = await Client.ConnectAsync(Endpoint(app), "", token);
+                await using var peer = await Client.ConnectAsync(Endpoint(app), "", token);
+                await using var publicClient = await Client.ConnectAsync(Endpoint(app), "", token);
+                closed = await Create(owner, initial);
+                vacant = await Create(owner, Request("Sem participantes"));
+                interrupted = await Create(owner, Request("Parada abrupta"));
+                absolute = await Create(owner, Request("Prazo absoluto"));
+                Assert.Null((await publicClient.Join("Pública")).Error);
+                Assert.Null((await Enter(owner, closed, "Ana")).Error);
+                var joiningPeer = await Enter(peer, closed, "Bia");
+                Assert.Null(joiningPeer.Error);
+                var peerId = Assert.Single(joiningPeer.Result.GetProperty("participants").EnumerateArray(),
+                    participant => participant.GetProperty("name").GetString() == "Bia").GetProperty("id").GetString()!;
+                var manager = closed.GetProperty("managementCredential").GetString()!;
+                Assert.Contains("[ROOM:validation]", (await peer.Invoke("CloseTemporaryRoom", Id(closed),
+                    vacant.GetProperty("managementCredential").GetString()!)).Error);
+                Assert.Contains("[ROOM:validation]", (await publicClient.Invoke("CloseTemporaryRoom",
+                    CollaborationProtocol.RoomId, manager)).Error);
+                var directory = app.Services.GetRequiredService<RoomDirectory>();
+                var entity = new EntityDto(Guid.NewGuid().ToString(), "Última edição", "box", "#ff0000", "solid",
+                    new(0, 1, 0), new(0, 0, 0), new(1, 1, 1), new(false, "y", 1));
+                using (var use = directory.Existing(Id(closed))!)
+                {
+                    Task<(JsonElement Result, string? Error)> pendingClose;
+                    await use.Room.Order.WaitAsync(token);
+                    try
+                    {
+                        pendingClose = owner.Invoke("CloseTemporaryRoom", Id(closed), manager);
+                        var publicReply = await publicClient.Join("Pública");
+                        Assert.Null(publicReply.Error);
+                        Assert.False(pendingClose.IsCompleted);
+                        var confirmed = await use.Room.Persistence.CreateEntityAsync(peerId, new(Guid.NewGuid(), entity));
+                        Assert.True(confirmed.Created);
+                    }
+                    finally { use.Room.Order.Release(); }
+                    Assert.Null((await pendingClose).Error);
+                }
+                Assert.Equal("closed", (await peer.Event("TemporaryRoomEnded")).GetProperty("reason").GetString());
+                Assert.Null((await owner.Invoke("CloseTemporaryRoom", Id(closed), manager)).Error);
+                Assert.Contains("[ROOM:closed]", (await Enter(peer, closed, "Bia")).Error);
+                Assert.Contains("[ROOM:closed]", (await owner.Invoke("CreateTemporaryRoom", 13, initial)).Error);
+                var factory = app.Services.GetRequiredService<IDbContextFactory<RoomDbContext>>();
+                await using var db = await factory.CreateDbContextAsync(token);
+                Assert.True(await db.RoomEntities.AnyAsync(record => record.Id == entity.Id, token));
+                Assert.False(await TemporaryRoomCleanup.DeleteExpiredAsync(db, Id(closed), clock.Now.UtcDateTime, token));
+
+                Assert.Null((await Enter(peer, vacant, "Bia")).Error);
+                Assert.Null(await db.Rooms.Where(room => room.RoomId == Id(vacant))
+                    .Select(room => room.EmptySinceUtc).SingleAsync(token));
+                clock.Now = clock.Now.AddHours(1);
+                await peer.CloseAsync();
+                var vacantSince = clock.Now.UtcDateTime;
+                while (await db.Rooms.Where(room => room.RoomId == Id(vacant))
+                    .Select(room => room.EmptySinceUtc).SingleAsync(token) != vacantSince)
+                    await Task.Delay(10, token);
+
+                // A null marker simulates a backend that stopped before writing its last departure.
+                await db.Rooms.Where(room => room.RoomId == Id(interrupted))
+                    .ExecuteUpdateAsync(update => update.SetProperty(room => room.EmptySinceUtc, (DateTime?)null), token);
+                await owner.CloseAsync();
+                await publicClient.CloseAsync();
+                await app.StopAsync(token);
+            }
+
+            clock.Now = clock.Now.AddMinutes(59);
+            var restartProbe = new AmbiguousEnvironment();
+            await using var restarted = await StartHostAsync(path, clock, restartProbe, token);
+            await using var returning = await Client.ConnectAsync(Endpoint(restarted), "", token);
+            await using var recovery = await Client.ConnectAsync(Endpoint(restarted), "", token);
+            await using var expiry = await Client.ConnectAsync(Endpoint(restarted), "", token);
+            var factoryAfter = restarted.Services.GetRequiredService<IDbContextFactory<RoomDbContext>>();
+            await using var after = await factoryAfter.CreateDbContextAsync(token);
+            Assert.Equal(clock.Now.UtcDateTime.AddMinutes(-59),
+                await after.Rooms.Where(room => room.RoomId == Id(vacant)).Select(room => room.EmptySinceUtc).SingleAsync(token));
+            Assert.Null((await Enter(returning, vacant, "Voltou")).Error);
+            Assert.Null((await Enter(recovery, interrupted, "Recuperou")).Error);
+            Assert.Null((await Enter(expiry, absolute, "Ativa")).Error);
+            Assert.Null(await after.Rooms.Where(room => room.RoomId == Id(vacant)).Select(room => room.EmptySinceUtc).SingleAsync(token));
+            var storageCleanup = ActivatorUtilities.CreateInstance<RoomStorageCleanup>(restarted.Services);
+            await storageCleanup.CleanBatchAsync(token);
+            Assert.False(await after.Rooms.AnyAsync(room => room.RoomId == Id(closed), token));
+            Assert.False(await TemporaryRoomCleanup.DeleteExpiredAsync(after, Id(closed), clock.Now.UtcDateTime, token));
+            Assert.Contains("[ROOM:validation]", (await returning.Invoke("CreateTemporaryRoom", 13, initial)).Error);
+            clock.Now = clock.Now.AddMinutes(2);
+            Assert.Null((await returning.Invoke("RenewEditLock", "absent")).Error);
+            await returning.CloseAsync();
+            var nowEmpty = clock.Now.UtcDateTime;
+            while (await after.Rooms.Where(room => room.RoomId == Id(vacant))
+                .Select(room => room.EmptySinceUtc).SingleAsync(token) != nowEmpty)
+                await Task.Delay(10, token);
+            clock.Now = clock.Now.AddHours(2);
+            await using var late = await Client.ConnectAsync(Endpoint(restarted), "", token);
+            Assert.Contains("[ROOM:expired]", (await Enter(late, vacant, "Atrasada")).Error);
+            Assert.True(await TemporaryRoomCleanup.DeleteExpiredAsync(after, Id(vacant), clock.Now.UtcDateTime, token));
+
+            restartProbe.Reads.RoomToBlock = Id(absolute);
+            restartProbe.Armed = true;
+            var environment = new EnvironmentCommandDto("empty-scene", "replace", Guid.NewGuid(), 1,
+                absolute.GetProperty("managementCredential").GetString());
+            Assert.Contains("[ROOM:ambiguous]", (await expiry.Invoke("ApplyEnvironment", environment)).Error);
+            await restartProbe.Reads.Reconciling.Task.WaitAsync(token);
+            var racingJoin = Enter(late, absolute, "Ingresso concorrente");
+            clock.Now = clock.Now.AddHours(21);
+            restartProbe.Reads.Resume.TrySetResult();
+            Assert.Contains("[ROOM:expired]", (await racingJoin).Error);
+            var directoryAfter = restarted.Services.GetRequiredService<RoomDirectory>();
+            using (var use = directoryAfter.Existing(Id(absolute))!)
+            {
+                await use.Room.Order.WaitAsync(token);
+                use.Room.Order.Release();
+            }
+            var sweeper = ActivatorUtilities.CreateInstance<LockLeaseCleanupService>(restarted.Services);
+            var readsBefore = restartProbe.Reads.TotalReads;
+            await sweeper.SweepOnceAsync(token);
+            Assert.Equal("expired", (await expiry.Event("TemporaryRoomEnded")).GetProperty("reason").GetString());
+            Assert.Equal(readsBefore, restartProbe.Reads.TotalReads);
+            Assert.True(await after.Rooms.AnyAsync(room => room.RoomId == CollaborationProtocol.RoomId, token));
+        }
+        finally
+        {
+            foreach (var file in new[] { path, path + "-shm", path + "-wal" }) File.Delete(file);
+        }
+    }
 
     [Fact]
     public async Task SignalRIsolatesSnapshotsCommandsAndEventsBetweenAdmittedRooms()
@@ -219,8 +371,8 @@ public sealed class RoomIsolationTests
             Assert.All(joined, result => Assert.Equal(OtherRoom, result.Result.GetProperty("roomId").GetString()));
             Assert.Equal(2, joined.Max(result => result.Result.GetProperty("participants").GetArrayLength()));
             Assert.Equal(1, failure.Reads.TemporaryRoomReads);
-            Assert.Contains("[ROOM:validation]", (await expired.Join("Vencida")).Error);
-            Assert.Contains("[ROOM:validation]", (await missing.Join("Ausente")).Error);
+            Assert.Contains("[ROOM:expired]", (await expired.Join("Vencida")).Error);
+            Assert.Contains("[ROOM:expired]", (await missing.Join("Ausente")).Error);
             Assert.Contains("[ROOM:validation]", (await expired.Invoke("CreateEntity", new { })).Error);
 
             using (var publicUse = rooms.Existing(CollaborationProtocol.RoomId)!)
@@ -322,7 +474,7 @@ public sealed class RoomIsolationTests
             Assert.Equal("alreadyDeleted", (await restoredPublic.Invoke("CreateEntity",
                 new EntityCreationDto(operation, Entity("Objeto público")))).Result.GetProperty("status").GetString());
             clock.Now = clock.Now.AddHours(2);
-            Assert.Contains("[ROOM:validation]", (await restoredTemporary.Invoke("RenewEditLock", id)).Error);
+            Assert.Contains("[ROOM:expired]", (await restoredTemporary.Invoke("RenewEditLock", id)).Error);
             Assert.Null((await restoredPublic.Join("Pública")).Error);
             await using var verification = await restarted.Services.GetRequiredService<IDbContextFactory<RoomDbContext>>()
                 .CreateDbContextAsync(token);
@@ -422,7 +574,9 @@ public sealed class RoomIsolationTests
 
     private sealed class AmbiguousRead : DbCommandInterceptor
     {
+        internal string RoomToBlock = OtherRoom;
         internal int TemporaryRoomReads;
+        internal int TotalReads;
         internal volatile bool FailVerification;
         private volatile bool _waitForReconciliation;
         internal TaskCompletionSource Reconciling { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -431,6 +585,7 @@ public sealed class RoomIsolationTests
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
+            Interlocked.Increment(ref TotalReads);
             if (FailVerification && command.CommandText.Contains("RoomEnvironmentReceipts") &&
                 command.CommandText.StartsWith("SELECT", StringComparison.Ordinal))
             {
@@ -440,7 +595,7 @@ public sealed class RoomIsolationTests
             }
             if ((command.CommandText.Contains("FROM \"Rooms\"") ||
                 command.CommandText.Contains("FROM [Rooms]")) &&
-                command.Parameters.Cast<DbParameter>().Any(parameter => Equals(parameter.Value, OtherRoom)))
+                command.Parameters.Cast<DbParameter>().Any(parameter => Equals(parameter.Value, RoomToBlock)))
             {
                 Interlocked.Increment(ref TemporaryRoomReads);
                 if (_waitForReconciliation)
@@ -512,6 +667,18 @@ public sealed class RoomIsolationTests
                 if (type != 3 || message.GetProperty("invocationId").GetString() != invocationId) continue;
                 return (message.TryGetProperty("result", out var result) ? result : default,
                     message.TryGetProperty("error", out var error) ? error.GetString() : null);
+            }
+        }
+
+        internal async Task<JsonElement> Event(string target)
+        {
+            var queued = Events.Find(item => item.GetProperty("target").GetString() == target);
+            if (queued.ValueKind != JsonValueKind.Undefined) return queued.GetProperty("arguments")[0];
+            while (true)
+            {
+                var message = await Receive();
+                if (message.GetProperty("type").GetInt32() == 1 &&
+                    message.GetProperty("target").GetString() == target) return message.GetProperty("arguments")[0];
             }
         }
 

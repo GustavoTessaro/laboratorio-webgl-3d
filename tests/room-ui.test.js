@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { roomClock, formatRoomTime } from '../src/room-ui.js';
+import { roomClock, formatRoomTime, expirationWarning } from '../src/room-ui.js';
 import { isRoomCode, normalizeRoomCode } from '../src/temporary-room-access.js';
 
 test('the temporary room clock uses server timestamps and local monotonic elapsed time', () => {
@@ -20,4 +20,16 @@ test('pasted codes are trimmed and normalized using the same alphabet as the bac
   assert.equal(isRoomCode('ABCDI234'), false);
   assert.equal(isRoomCode('ABCDO234'), false);
   assert.equal(isRoomCode('ABCD234'), false);
+});
+
+test('expiration warns once at each threshold and skips older thresholds after a suspended tab', () => {
+  let previous = Infinity;
+  for (const minutes of [30, 15, 5, 1]) {
+    previous = expirationWarning(minutes * 60_000, previous);
+    assert.equal(previous, minutes);
+    assert.equal(expirationWarning(minutes * 60_000 - 5_000, previous), null);
+  }
+  assert.equal(expirationWarning(4 * 60_000), 5);
+  assert.equal(expirationWarning(40_000), 1);
+  assert.equal(expirationWarning(0), null);
 });

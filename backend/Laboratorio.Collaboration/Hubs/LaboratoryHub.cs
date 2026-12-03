@@ -23,6 +23,7 @@ public sealed class LaboratoryHub(RoomDirectory rooms, TemporaryRooms temporary)
             var change = await persistence.ApplyEnvironmentAsync(Context.ConnectionId, command!);
             if (change is not null)
             {
+                temporary.OnDatabaseActivity();
                 try
                 {
                     await Clients.Group(Room.Id).SendAsync("EnvironmentApplied", change);
@@ -76,6 +77,46 @@ public sealed class LaboratoryHub(RoomDirectory rooms, TemporaryRooms temporary)
         await Clients.Group(Room.Id).SendAsync("ParticipantUpdated", participant);
     }
 
+    public async Task CloseTemporaryRoom(string roomId, string managementCredential)
+    {
+        if (roomId == CollaborationProtocol.RoomId)
+            throw Failure("validation", "A sala pública é permanente.");
+        using var use = rooms.ForConnection(Context.ConnectionId);
+        if (use is not null && use.Room.Id != roomId)
+            throw Failure("validation", "A conexão pertence a outra sala.");
+
+        if (use is null)
+        {
+            if (await temporary.RequireManagementAsync(roomId, managementCredential, Context.ConnectionAborted, allowClosed: true))
+                return;
+            throw Failure("validation", "Entre na sala antes de encerrá-la.");
+        }
+
+        Room = use.Room;
+        await Room.Order.WaitAsync(Context.ConnectionAborted);
+        try
+        {
+            var closed = await temporary.RequireManagementAsync(roomId, managementCredential,
+                Context.ConnectionAborted, allowClosed: true);
+            if (!closed)
+            {
+                if (!rooms.IsAdmitted(Context.ConnectionId, Room))
+                    throw Failure("validation", "A conexão não pertence mais à sala.");
+                await persistence.CloseTemporaryAsync();
+            }
+            await rooms.RetireAsync(Room, "closed");
+        }
+        catch (RoomPersistenceException error)
+        {
+            throw Failure(PersistenceCode(error), error.Message);
+        }
+        catch (RoomUnavailableException error)
+        {
+            throw Failure(error.Reason, error.Message);
+        }
+        finally { Room.Order.Release(); }
+    }
+
     private static void CheckProtocol(int protocolVersion)
     {
         if (protocolVersion != CollaborationProtocol.Version)
@@ -96,7 +137,7 @@ public sealed class LaboratoryHub(RoomDirectory rooms, TemporaryRooms temporary)
         }
         catch (RoomUnavailableException error)
         {
-            throw Failure("validation", error.Message);
+            throw Failure(error.Reason, error.Message);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
@@ -129,6 +170,7 @@ public sealed class LaboratoryHub(RoomDirectory rooms, TemporaryRooms temporary)
                 {
                     rooms.Forget(Context.ConnectionId, Room);
                     store.Leave(Context.ConnectionId);
+                    await persistence.RecordDepartureAsync();
                     await Groups.RemoveFromGroupAsync(Context.ConnectionId, Room.Id);
                 }
                 throw;
@@ -137,6 +179,11 @@ public sealed class LaboratoryHub(RoomDirectory rooms, TemporaryRooms temporary)
         catch (RoomPersistenceException exception)
         {
             throw Failure(PersistenceCode(exception), exception.Message);
+        }
+        catch (RoomUnavailableException error)
+        {
+            await rooms.RetireAsync(Room, error.Reason);
+            throw Failure(error.Reason, error.Message);
         }
         catch (InvalidOperationException exception)
         {
@@ -151,7 +198,10 @@ public sealed class LaboratoryHub(RoomDirectory rooms, TemporaryRooms temporary)
         {
             var (state, changed) = await persistence.UpdateLightingAsync(Context.ConnectionId, group, patch);
             if (changed)
+            {
+                temporary.OnDatabaseActivity();
                 await Clients.Group(Room.Id).SendAsync("RoomLightingChanged", state);
+            }
             return state;
         }
         catch (Exception error) when (error is RoomPersistenceException or InvalidOperationException)
@@ -166,7 +216,10 @@ public sealed class LaboratoryHub(RoomDirectory rooms, TemporaryRooms temporary)
         {
             var (state, changed) = await persistence.UpdateParticlesAsync(Context.ConnectionId, command);
             if (changed)
+            {
+                temporary.OnDatabaseActivity();
                 await Clients.Group(Room.Id).SendAsync("RoomParticlesChanged", state);
+            }
             return state;
         }
         catch (Exception error) when (error is RoomPersistenceException or InvalidOperationException)
@@ -230,6 +283,7 @@ public sealed class LaboratoryHub(RoomDirectory rooms, TemporaryRooms temporary)
             var receivers = result.created ? Clients.Group(Room.Id) : Clients.Caller;
             await receivers.SendAsync("EntityUpserted", result.stored);
         }
+        if (result.created) temporary.OnDatabaseActivity();
         return new EntityCreationResultDto(result.created ? "created" :
             result.stored is null ? "alreadyDeleted" : "alreadyCreated");
     }
@@ -295,6 +349,7 @@ public sealed class LaboratoryHub(RoomDirectory rooms, TemporaryRooms temporary)
 
         if (!deleted) throw Failure("validation", "O objeto não existe mais na sala.");
 
+        temporary.OnDatabaseActivity();
         await Clients.Group(Room.Id).SendAsync("EntityDeleted", entityId);
         await Clients.Group(Room.Id)
             .SendAsync("LockChanged", new EditLockDto(entityId, string.Empty, string.Empty));
@@ -329,6 +384,7 @@ public sealed class LaboratoryHub(RoomDirectory rooms, TemporaryRooms temporary)
         var participant = departure.Participant;
         if (participant is not null)
         {
+            await persistence.RecordDepartureAsync();
             await Clients.OthersInGroup(Room.Id)
                 .SendAsync("ParticipantLeft", participant.Id);
         }

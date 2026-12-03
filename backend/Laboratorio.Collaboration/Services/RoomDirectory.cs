@@ -90,6 +90,32 @@ public sealed class RoomDirectory(
         }
     }
 
+    // The caller owns the room order gate.
+    internal async Task RetireAsync(RoomContext room, string reason)
+    {
+        if (room.Id == CollaborationProtocol.RoomId || room.Retired) return;
+        room.Retired = true;
+        room.Persistence.Seal(reason);
+        string[] connections;
+        lock (_sync)
+            connections = _admitted.Where(entry => entry.Value == room).Select(entry => entry.Key).ToArray();
+        try
+        {
+            await hub.Clients.Group(room.Id).SendAsync("TemporaryRoomEnded", new { roomId = room.Id, reason });
+        }
+        catch (Exception error)
+        {
+            logger.LogWarning(error, "Falha ao entregar o aviso de encerramento de uma sala.");
+        }
+        foreach (var connection in connections)
+        {
+            try { await hub.Groups.RemoveFromGroupAsync(connection, room.Id); }
+            catch (Exception error) { logger.LogWarning(error, "Falha ao remover uma inscrição encerrada."); }
+            Forget(connection, room);
+            room.Store.Leave(connection);
+        }
+    }
+
     internal string[] RoomIds()
     {
         lock (_sync) return _rooms.Keys.ToArray();
@@ -109,7 +135,7 @@ public sealed class RoomDirectory(
             removed = _rooms.Values.Where(room => room.Users == 0 && room.Load.IsCompleted &&
                 !_admitted.ContainsValue(room) &&
                 !room.Store.HasParticipants && room.Persistence.CanEvict &&
-                (!room.Load.IsCompletedSuccessfully || room.LastUse <= threshold)).ToArray();
+                (room.Retired || !room.Load.IsCompletedSuccessfully || room.LastUse <= threshold)).ToArray();
             foreach (var room in removed) _rooms.Remove(room.Id);
         }
         foreach (var room in removed) room.Persistence.Dispose();
@@ -150,6 +176,7 @@ internal sealed class RoomContext(RoomStateStore store, RoomPersistenceService p
     internal Task Load { get; set; } = Task.CompletedTask;
     internal int Users { get; set; }
     internal DateTimeOffset LastUse { get; set; }
+    internal bool Retired { get; set; }
 }
 
 internal sealed class RoomUse(RoomContext room, Action release) : IDisposable
@@ -159,5 +186,8 @@ internal sealed class RoomUse(RoomContext room, Action release) : IDisposable
     public void Dispose() => Interlocked.Exchange(ref _release, null)?.Invoke();
 }
 
-internal sealed class RoomUnavailableException()
-    : InvalidOperationException("A sala não existe ou expirou.");
+internal sealed class RoomUnavailableException(string reason = "expired")
+    : InvalidOperationException(reason == "closed" ? "A sala temporária foi encerrada." : "A sala não existe ou expirou.")
+{
+    internal string Reason { get; } = reason;
+}

@@ -56,6 +56,7 @@ builder.Services.AddSignalR(options =>
 });
 builder.Services.AddSingleton<RoomInvocationOrder>();
 builder.Services.AddSingleton<RoomDirectory>();
+builder.Services.AddSingleton<RoomStorageCleanup>();
 var persistenceProvider = builder.Configuration["Persistence:Provider"]
     ?? (builder.Environment.IsDevelopment() ? "Sqlite" : "SqlServer");
 var roomConnectionString = builder.Configuration.GetConnectionString("RoomDatabase");

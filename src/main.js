@@ -33,6 +33,7 @@ const collaborationOpenButton = document.querySelector('#collaboration-open');
 const collaborationDialog = document.querySelector('#collaboration-dialog');
 const collaborationForm = document.querySelector('#collaboration-form');
 const collaborationMessage = document.querySelector('#collaboration-message');
+const roomEndNotice = document.querySelector('[data-room-end-notice]');
 const leaveRoomButton = document.querySelector('[data-leave-room]');
 const useLocalButton = document.querySelector('[data-collaboration-local]');
 
@@ -179,9 +180,17 @@ try {
     },
   }, signal);
 
-  const roomPanel = bindRoomPanel(document.querySelector('.participants-controls'), (authorized) => {
-    manager = authorized;
-    environmentControls.setCanReplace(!activeRoom?.temporaryRoom || manager);
+  const roomPanel = bindRoomPanel(document.querySelector('.participants-controls'), {
+    onManagementChange(authorized) {
+      manager = authorized;
+      environmentControls.setCanReplace(!activeRoom?.temporaryRoom || manager);
+    },
+    onExpired(roomId) { finishTemporaryRoom({ roomId, reason: 'expired' }); },
+    async onCloseRoom(roomId) {
+      if (!manager || activeRoom?.roomId !== roomId) return;
+      await collaborationClient.closeTemporaryRoom();
+      finishTemporaryRoom({ roomId, reason: 'closed' });
+    },
   }, signal);
 
   function applyEnvironmentChange(change, shared) {
@@ -667,6 +676,7 @@ try {
       onRoomLoadError(error) { reportOperationResult({ message: error.message }); },
       onStatus: setCollaborationStatus,
       onSnapshot: applyRoomSnapshot,
+      onRoomEnded: finishTemporaryRoom,
       onRoomReady() {
         renderParticipants();
         lightingSession.activate();
@@ -812,13 +822,27 @@ try {
 
   const localModeExit = bindLocalModeExit(leaveRoomButton, useLocalButton, {
     dialog: collaborationDialog,
-    hasPending: () => pendingOperations.length > 0 ||
-      [...scheduledOperations].some((operation) => operation.final !== false && !operation.confirmed) ||
-      activeEdits.size > 0 || lightingSession.pending || particleSession.pending ||
-      Boolean(unresolvedEnvironment || creationClient),
+    hasPending: hasPendingRoomOperations,
     confirm: (message) => window.confirm(message),
     leave: returnToLocal,
   }, signal);
+
+  function hasPendingRoomOperations() {
+    return pendingOperations.length > 0 ||
+      [...scheduledOperations].some((operation) => operation.final !== false && !operation.confirmed) ||
+      activeEdits.size > 0 || lightingSession.pending || particleSession.pending ||
+      Boolean(unresolvedEnvironment || creationClient);
+  }
+
+  function finishTemporaryRoom({ roomId, reason }) {
+    if (!activeRoom?.temporaryRoom || activeRoom.roomId !== roomId || signal.aborted) return;
+    const pending = hasPendingRoomOperations();
+    returnToLocal();
+    roomEndNotice.textContent = (reason === 'closed' ? 'O criador encerrou a sala.' : 'A sala temporária expirou.') +
+      ' A última cena confirmada está disponível no modo individual.' +
+      (pending ? ' Alterações sem confirmação não foram recuperadas.' : '');
+    roomEndNotice.hidden = false;
+  }
 
   function returnToLocal() {
     if (roomRequested) setCollaborationStatus('leaving', 'Saindo da colaboração…');
@@ -889,6 +913,7 @@ try {
     }
 
     requestedMode = activeRoom ? requestedMode : choice.mode;
+    roomEndNotice.hidden = true;
     roomRequested = true;
     connectionAttemptInProgress = true;
     modelControls.cancel('Carregamento cancelado ao conectar à sala.');
