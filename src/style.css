@@ -279,12 +279,44 @@ a {
   color: #f6dcaa;
 }
 
+.room-end-notice p {
+  margin: 0 0 6px;
+}
+
+.scene-file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+[data-export-exclusions] ul {
+  max-height: 8rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding-inline-start: 20px;
+}
+
+.collaboration-dialog .scene-export-consent {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.collaboration-dialog .scene-export-consent input {
+  width: 1rem;
+  min-height: auto;
+}
+
 .active-room .room-expiration-warning[data-minutes='5'],
 .active-room .room-expiration-warning[data-minutes='1'] {
   border-left-color: #ff8b7b;
   background: #3a211f;
   color: #ffd7cc;
   font-weight: 600;
+}
+
+.active-room .room-expiration-warning p {
+  color: inherit;
 }
 
 .active-room .room-expiration-warning[data-minutes='15'] {

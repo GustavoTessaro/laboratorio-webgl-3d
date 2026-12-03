@@ -545,6 +545,7 @@ export function createScene(container, {
     setSelectionChangeHandler,
     setCollaborationHandlers,
     getSharedEntities: entityRegistry.getSharedEntities,
+    getPrivateModelNames: entityRegistry.getPrivateModelNames,
     applySharedSnapshot,
     applyEnvironmentEntities,
     applySharedEntity,

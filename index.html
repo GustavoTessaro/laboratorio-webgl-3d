@@ -28,7 +28,10 @@
           <span class="technology-badge">Three.js <span aria-hidden="true">·</span> WebGL</span>
         </div>
       </header>
-      <p class="room-end-notice" data-room-end-notice role="status" hidden></p>
+      <div class="room-end-notice" data-room-ended hidden>
+        <p data-room-end-notice role="status"></p>
+        <button class="object-action" type="button" data-export-ended-scene hidden>Exportar cena agora</button>
+      </div>
 
       <dialog id="collaboration-dialog" class="collaboration-dialog" aria-labelledby="collaboration-title">
         <form id="collaboration-form" method="dialog">
@@ -67,6 +70,28 @@
           <div class="collaboration-dialog-actions">
             <button class="object-action" type="button" data-delete-entity-cancel autofocus>Cancelar</button>
             <button class="object-action object-action--danger" type="submit">Excluir objeto</button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog id="scene-export-dialog" class="collaboration-dialog" aria-labelledby="scene-export-title">
+        <form>
+          <h2 id="scene-export-title">Exportar cena em JSON</h2>
+          <label for="scene-export-name">Nome do arquivo</label>
+          <input id="scene-export-name" name="filename" maxlength="100" autocomplete="off" />
+          <p data-export-pending hidden>Há alterações sem confirmação. O arquivo contém somente o estado confirmado disponível.</p>
+          <div data-export-exclusions hidden>
+            <p>Os seguintes modelos particulares ficarão fora do arquivo. Guarde os arquivos originais para reutilizá-los.</p>
+            <ul></ul>
+            <label class="scene-export-consent">
+              <input type="checkbox" />
+              Exportar mesmo sem esses modelos
+            </label>
+          </div>
+          <p class="collaboration-message" data-export-error role="status"></p>
+          <div class="collaboration-dialog-actions">
+            <button class="object-action" type="button" data-export-cancel>Cancelar</button>
+            <button class="collaboration-submit" type="submit">Baixar JSON</button>
           </div>
         </form>
       </dialog>
@@ -114,6 +139,10 @@
               <h2 id="controls-title">Controles</h2>
             </div>
           </div>
+          <div class="scene-file-actions">
+            <button class="object-action" type="button" data-export-current-scene>Exportar cena</button>
+          </div>
+          <p class="object-action-message" data-export-status role="status"></p>
 
           <section class="scene-objects-controls" aria-labelledby="scene-objects-title">
             <h3 id="scene-objects-title" tabindex="-1" class="control-section-title">Objetos da cena</h3>
@@ -153,7 +182,10 @@
               <div data-active-temporary hidden>
                 <p>Código <code data-active-room-code></code></p>
                 <p>Tempo restante <output data-room-remaining aria-live="off"></output></p>
-                <p class="room-expiration-warning" data-room-expiration-warning role="status" hidden></p>
+                <div class="room-expiration-warning" data-room-expiration-warning hidden>
+                  <p data-room-expiration-text role="status"></p>
+                  <button class="object-action" type="button" data-export-expiring-scene>Exportar cena agora</button>
+                </div>
                 <div class="room-copy-actions">
                   <button type="button" class="object-action" data-copy-room-code>Copiar código</button>
                   <button type="button" class="object-action" data-copy-room-link>Copiar convite</button>

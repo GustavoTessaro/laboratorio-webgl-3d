@@ -103,6 +103,7 @@ export function bindRoomPanel(root, { onManagementChange, onExpired, onCloseRoom
   const management = root.querySelector('[data-room-management]');
   const feedback = root.querySelector('[data-room-copy-message]');
   const warning = root.querySelector('[data-room-expiration-warning]');
+  const warningText = warning.querySelector('[data-room-expiration-text]');
   const close = root.querySelector('[data-close-temporary-room]');
   const list = root.querySelector('#participant-list');
   const empty = list.firstElementChild;
@@ -135,8 +136,8 @@ export function bindRoomPanel(root, { onManagementChange, onExpired, onCloseRoom
       shownWarning = minutes;
       warning.hidden = false;
       warning.dataset.minutes = minutes;
-      warning.textContent = `A sala será encerrada em até ${minutes} ${minutes === 1 ? 'minuto' : 'minutos'}. ` +
-        'Para reutilizar a cena depois de fechar a página, será necessário exportá-la. A exportação ainda está indisponível.';
+      warningText.textContent = `A sala será encerrada em até ${minutes} ${minutes === 1 ? 'minuto' : 'minutos'}. ` +
+        'Exporte a cena se quiser guardá-la para depois.';
     }
   }
 

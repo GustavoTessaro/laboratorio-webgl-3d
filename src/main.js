@@ -1,4 +1,6 @@
 import { bindRoomDialog, bindRoomPanel } from './room-ui.js';
+import { bindSceneExportDialog } from './scene-export-dialog.js';
+import { createSceneExport } from './scene-export.js';
 import { createTemporaryRoomRequest, isRoomCode, readTemporaryInvite } from './temporary-room-access.js';
 import { bindLocalModeExit } from './local-mode-exit.js';
 import { bindDeleteConfirmation } from './delete-confirmation.js';
@@ -34,6 +36,8 @@ const collaborationDialog = document.querySelector('#collaboration-dialog');
 const collaborationForm = document.querySelector('#collaboration-form');
 const collaborationMessage = document.querySelector('#collaboration-message');
 const roomEndNotice = document.querySelector('[data-room-end-notice]');
+const roomEndPanel = document.querySelector('[data-room-ended]');
+const endedExportButton = document.querySelector('[data-export-ended-scene]');
 const leaveRoomButton = document.querySelector('[data-leave-room]');
 const useLocalButton = document.querySelector('[data-collaboration-local]');
 
@@ -82,6 +86,7 @@ try {
   const roomDialog = bindRoomDialog(collaborationDialog, invitation, signal);
   let requestedMode = 'public';
   let activeRoom = null;
+  let endedScene = null;
   let manager = false;
   let creationClient = null;
   let creationAttempt = null;
@@ -192,6 +197,26 @@ try {
       finishTemporaryRoom({ roomId, reason: 'closed' });
     },
   }, signal);
+
+  const exportDialog = bindSceneExportDialog(document.querySelector('#scene-export-dialog'),
+    document.querySelector('[data-export-status]'), signal);
+  for (const trigger of document.querySelectorAll('[data-export-current-scene], [data-export-expiring-scene]')) {
+    trigger.addEventListener('click', () => exportDialog.open(currentExportSource(), trigger), { signal });
+  }
+  endedExportButton.addEventListener('click', () => {
+    if (endedScene) exportDialog.open(endedScene, endedExportButton);
+  }, { signal });
+
+  function currentExportSource() {
+    return {
+      entities: activeRoom ? [...serverEntities.values()] : sceneControls.getSharedEntities(),
+      lighting: lightingSession.confirmed,
+      particles: particleSession.confirmed,
+      privateNames: sceneControls.getPrivateModelNames(),
+      pending: Boolean(activeRoom && hasPendingRoomOperations()),
+      suggestedName: activeRoom?.temporaryRoom?.name ?? (activeRoom ? 'sala-publica' : 'laboratorio-webgl-3d'),
+    };
+  }
 
   function applyEnvironmentChange(change, shared) {
     const replace = change.mode === 'replace';
@@ -837,11 +862,21 @@ try {
   function finishTemporaryRoom({ roomId, reason }) {
     if (!activeRoom?.temporaryRoom || activeRoom.roomId !== roomId || signal.aborted) return;
     const pending = hasPendingRoomOperations();
+    try {
+      const source = currentExportSource();
+      endedScene = {
+        document: createSceneExport(source), suggestedName: source.suggestedName,
+        pending: source.pending, privateNames: source.privateNames,
+      };
+    } catch {
+      endedScene = null;
+    }
     returnToLocal();
     roomEndNotice.textContent = (reason === 'closed' ? 'O criador encerrou a sala.' : 'A sala temporária expirou.') +
       ' A última cena confirmada está disponível no modo individual.' +
       (pending ? ' Alterações sem confirmação não foram recuperadas.' : '');
-    roomEndNotice.hidden = false;
+    endedExportButton.hidden = !endedScene;
+    roomEndPanel.hidden = false;
   }
 
   function returnToLocal() {
@@ -913,7 +948,8 @@ try {
     }
 
     requestedMode = activeRoom ? requestedMode : choice.mode;
-    roomEndNotice.hidden = true;
+    roomEndPanel.hidden = true;
+    endedScene = null;
     roomRequested = true;
     connectionAttemptInProgress = true;
     modelControls.cancel('Carregamento cancelado ao conectar à sala.');

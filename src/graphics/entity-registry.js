@@ -1007,6 +1007,9 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     applyEntitySnapshot,
     removeRemoteEntity,
     getSharedEntities,
+    getPrivateModelNames: () => [
+      ...getEntities().filter((entity) => entity.privateModel), ...parkedModels.values(),
+    ].map((entity) => entity.name),
   };
 }
 
