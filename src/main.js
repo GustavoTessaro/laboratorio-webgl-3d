@@ -629,6 +629,13 @@ try {
       return Promise.resolve();
     }
     operation.epoch = roomEpoch;
+    if (roomRequested && operation.final !== false &&
+        new Set([...pendingOperations, ...scheduledOperations]).size >= 200) {
+      if (operation.kind === 'create') discardProvisionalView(operation.entity.id);
+      if (operation.kind === 'update') restoreServerEntity(operation.entity.id);
+      reportOperationResult({ message: 'A fila de alterações está cheia. Aguarde as confirmações antes de editar novamente.' });
+      return Promise.resolve();
+    }
     if (operation.kind === 'create') provisionalCreations.set(operation.entity.id, operation);
     if (operation.kind === 'delete' && !roomRequested) {
       const creation = provisionalCreations.get(operation.id);

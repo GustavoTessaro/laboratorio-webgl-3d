@@ -37,7 +37,8 @@ builder.Services.AddCors(options => options.AddPolicy("Frontend", policy =>
         .AllowCredentials();
 }));
 var capacity = builder.Configuration.GetSection("CollaborationCapacity").Get<CollaborationCapacity>() ?? new();
-if (capacity.Connections is < 1 or > 100 || capacity.Participants < 1 || capacity.Participants > capacity.Connections)
+if (capacity.Connections is < 1 or > 100 || capacity.Participants < 1 || capacity.Participants > capacity.Connections ||
+    capacity.PublicParticipantReserve is < 0 or > 30)
     throw new InvalidOperationException("Configure de 1 a 100 conexões e um limite de participantes compatível.");
 builder.Services.AddSingleton(capacity);
 var temporaryRooms = builder.Configuration.GetSection("TemporaryRooms").Get<TemporaryRoomOptions>() ?? new();
@@ -99,10 +100,20 @@ builder.Services.AddHostedService(serviceProvider =>
 builder.Services.AddHostedService<LockLeaseCleanupService>();
 
 var app = builder.Build();
-_ = app.Services.GetRequiredService<TemporaryRooms>();
+var temporaryService = app.Services.GetRequiredService<TemporaryRooms>();
+if (temporaryRooms.Enabled && !temporaryService.IsEnabled)
+    app.Logger.LogWarning("Salas temporárias indisponíveis. Configure uma chave aleatória de 32 bytes em Base64.");
 app.UseCors("Frontend");
 app.Use(async (context, next) =>
 {
+    // Browser WebSockets do not enforce CORS; apply the same allowlist before SignalR.
+    if (context.Request.Path.StartsWithSegments("/hubs/laboratory") &&
+        context.Request.Headers.TryGetValue("Origin", out var requestOrigin) &&
+        (requestOrigin.Count != 1 || !frontendOrigins.Contains(requestOrigin[0], StringComparer.Ordinal)))
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return;
+    }
     if (HttpMethods.IsPost(context.Request.Method) &&
         context.Request.Path.Equals("/hubs/laboratory/negotiate", StringComparison.OrdinalIgnoreCase))
     {
@@ -130,7 +141,8 @@ app.MapGet("/", () => Results.Ok(new
     protocolVersion = Laboratorio.Collaboration.Contracts.CollaborationProtocol.Version,
     revision = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion,
     room = "laboratorio-principal",
-    temporaryRoomsEnabled = temporaryRooms.Enabled,
+    temporaryRoomsEnabled = temporaryService.IsEnabled,
+    temporaryRoomCreationEnabled = temporaryService.AcceptsNewRooms,
     temporarySceneSeedVersion = 1,
     temporaryRoomParticipantCapacity = temporaryRooms.ParticipantsPerRoom,
 }));

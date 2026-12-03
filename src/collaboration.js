@@ -447,6 +447,7 @@ export async function fetchRoomAvailability(signal) {
   const status = await response.json();
   return {
     enabled: status.protocolVersion === COLLABORATION_PROTOCOL_VERSION && status.temporaryRoomsEnabled === true,
+    creationPaused: status.temporaryRoomCreationEnabled === false,
     capacity: status.temporaryRoomParticipantCapacity,
     seedVersion: status.temporarySceneSeedVersion,
   };

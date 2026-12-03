@@ -39,6 +39,9 @@ public sealed class RoomDirectory(
         {
             if (!_rooms.TryGetValue(roomId, out var room))
             {
+                if (roomId != CollaborationProtocol.RoomId &&
+                    _rooms.Values.Count(current => current.Id != CollaborationProtocol.RoomId) >= temporary.Rooms * 2)
+                    throw new HubException("[ROOM:capacity] Aguarde a liberação de salas temporárias em memória.");
                 var participants = roomId == CollaborationProtocol.RoomId
                     ? capacity.Participants : temporary.ParticipantsPerRoom;
                 var store = new RoomStateStore(clock, participants, roomId);
@@ -76,6 +79,10 @@ public sealed class RoomDirectory(
             }
             if (_admitted.Count >= capacity.Participants)
                 throw new HubException("[ROOM:capacity] A colaboração atingiu o limite de participantes.");
+            var reserve = Math.Clamp(capacity.PublicParticipantReserve, 0, capacity.Participants - 1);
+            if (room.Id != CollaborationProtocol.RoomId &&
+                _admitted.Values.Count(current => current.Id != CollaborationProtocol.RoomId) >= capacity.Participants - reserve)
+                throw new HubException("[ROOM:capacity] As vagas para salas temporárias estão ocupadas.");
             _admitted.Add(connectionId, room);
             return true;
         }

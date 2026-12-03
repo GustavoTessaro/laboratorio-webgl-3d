@@ -20,9 +20,205 @@ namespace Laboratorio.Collaboration.Tests;
 
 public sealed class RoomIsolationTests
 {
-    private const string OtherRoom = "temporaria-de-teste";
+    private static readonly string OtherRoom = new('A', 64);
+    private static readonly byte[] TestKey = Enumerable.Range(1, 32).Select(value => (byte)value).ToArray();
     private const string ExpiredRoom = "temporaria-vencida";
     private static string ManagementCredential => new('A', 64);
+    private static CreateTemporaryRoomRequest NewRequest(TestClock clock, string name) =>
+        new(name, "Ana", Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), clock.Now.ToUnixTimeSeconds());
+    private static EntityDto NewEntity(string name) => new(Guid.NewGuid().ToString(), name, "box", "#ff0000",
+        "solid", new(0, 1, 0), new(0, 0, 0), new(1, 1, 1), new(false, "y", 1));
+
+    [Fact]
+    public async Task InvalidKeysLeavePublicRoomAvailableAndDrainingPreservesExistingInvites()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"lab-key-{Guid.NewGuid():N}.db");
+        var clock = new TestClock();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        var token = timeout.Token;
+        try
+        {
+            foreach (var invalid in new[] { "", "invalid", Convert.ToBase64String(new byte[32]) })
+            {
+                await using var app = await StartHostAsync(path, clock, new(), token, key: invalid);
+                await using var client = await Client.ConnectAsync(Endpoint(app), "", token);
+                Assert.False(app.Services.GetRequiredService<TemporaryRooms>().IsEnabled);
+                Assert.Contains("[ROOM:validation]", (await client.Invoke("CreateTemporaryRoom", 13, NewRequest(clock, "Sala"))).Error);
+                Assert.Null((await client.Join("Pública")).Error);
+            }
+            var intent = NewRequest(clock, "Em uso");
+            string code;
+            string roomId;
+            await using (var app = await StartHostAsync(path, clock, new(), token))
+            {
+                await using var client = await Client.ConnectAsync(Endpoint(app), "", token);
+                var created = await client.Invoke("CreateTemporaryRoom", 13, intent);
+                Assert.Null(created.Error);
+                code = created.Result.GetProperty("code").GetString()!;
+                roomId = created.Result.GetProperty("roomId").GetString()!;
+            }
+            await using (var draining = await StartHostAsync(path, clock, new(), token, allowNewRooms: false))
+            {
+                await using var client = await Client.ConnectAsync(Endpoint(draining), "", token);
+                Assert.Contains("suspensa", (await client.Invoke("CreateTemporaryRoom", 13, NewRequest(clock, "Nova"))).Error);
+                var replay = await client.Invoke("CreateTemporaryRoom", 13, intent);
+                Assert.Null(replay.Error);
+                Assert.True(roomId == replay.Result.GetProperty("roomId").GetString());
+                Assert.Null((await client.Invoke("JoinTemporaryRoom", 13,
+                    new { code, displayName = "Ana", expectedRoomId = roomId })).Error);
+            }
+            clock.Now = clock.Now.AddHours(25);
+            var replacement = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+            await using (var rotated = await StartHostAsync(path, clock, new(), token, key: replacement))
+            {
+                var factory = rotated.Services.GetRequiredService<IDbContextFactory<RoomDbContext>>();
+                await using var db = await factory.CreateDbContextAsync(token);
+                Assert.True(await TemporaryRoomCleanup.DeleteExpiredAsync(db, roomId, clock.Now.UtcDateTime, token));
+                await using var client = await Client.ConnectAsync(Endpoint(rotated), "", token);
+                Assert.Contains("[ROOM:expired]", (await client.Invoke("JoinTemporaryRoom", 13,
+                    new { code, displayName = "Ana", expectedRoomId = roomId })).Error);
+                Assert.Contains("[ROOM:validation]", (await client.Invoke("CreateTemporaryRoom", 13, intent)).Error);
+                var fresh = await client.Invoke("CreateTemporaryRoom", 13,
+                    intent with { Name = "Nova", IssuedAtUnixSeconds = clock.Now.ToUnixTimeSeconds() });
+                Assert.Null(fresh.Error);
+                Assert.True(roomId != fresh.Result.GetProperty("roomId").GetString());
+                Assert.Null((await client.Join("Pública")).Error);
+            }
+        }
+        finally
+        {
+            foreach (var file in new[] { path, path + "-shm", path + "-wal" }) File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public async Task TemporaryParticipantsCannotConsumeReservedPublicPlaces()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"lab-reserve-{Guid.NewGuid():N}.db");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        var token = timeout.Token;
+        try
+        {
+            var clock = new TestClock();
+            await using var app = await StartHostAsync(path, clock, new(), token, participantCapacity: 2, publicReserve: 1);
+            await using var a = await Client.ConnectAsync(Endpoint(app), "", token);
+            await using var b = await Client.ConnectAsync(Endpoint(app), "", token);
+            var created = await a.Invoke("CreateTemporaryRoom", 13, NewRequest(clock, "Reserva"));
+            Assert.Null(created.Error);
+            var invitation = new { code = created.Result.GetProperty("code").GetString(), displayName = "Aluno" };
+            var joins = await Task.WhenAll(a.Invoke("JoinTemporaryRoom", 13, invitation), b.Invoke("JoinTemporaryRoom", 13, invitation));
+            Assert.Single(joins, join => join.Error is null);
+            Assert.Contains("[ROOM:capacity]", Assert.Single(joins, join => join.Error is not null).Error);
+            Assert.Null((await (joins[0].Error is null ? b : a).Join("Pública")).Error);
+        }
+        finally
+        {
+            foreach (var file in new[] { path, path + "-shm", path + "-wal" }) File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public async Task ReceiptCeilingsPreserveReplayAndCleanupReleasesTemporaryStorage()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"lab-receipts-{Guid.NewGuid():N}.db");
+        var clock = new TestClock();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        var token = timeout.Token;
+        try
+        {
+            await using var app = await StartHostAsync(path, clock, new(), token);
+            await using var client = await Client.ConnectAsync(Endpoint(app), "", token);
+            await using var publicClient = await Client.ConnectAsync(Endpoint(app), "", token);
+            Assert.Null((await publicClient.Join("Pública")).Error);
+            var created = (await client.Invoke("CreateTemporaryRoom", 13, NewRequest(clock, "Recibos"))).Result;
+            var roomId = created.GetProperty("roomId").GetString()!;
+            var code = created.GetProperty("code").GetString();
+            Assert.Null((await client.Invoke("JoinTemporaryRoom", 13, new { code, displayName = "Ana" })).Error);
+            var entity = new EntityCreationDto(Guid.NewGuid(), NewEntity("Confirmado"));
+            var environment = new EnvironmentCommandDto("geometry-lab", "add", Guid.NewGuid(), 1);
+            Assert.Null((await client.Invoke("CreateEntity", entity)).Error);
+            Assert.Null((await client.Invoke("ApplyEnvironment", environment)).Error);
+            await using var db = await app.Services.GetRequiredService<IDbContextFactory<RoomDbContext>>()
+                .CreateDbContextAsync(token);
+            db.EntityCreationReceipts.AddRange(Enumerable.Range(0, 499).Select(_ => new EntityCreationReceipt
+            {
+                RoomId = roomId, OperationId = Guid.NewGuid(), EntityId = Guid.NewGuid().ToString(), PayloadHash = new string('A', 64)
+            }));
+            db.EnvironmentReceipts.AddRange(Enumerable.Range(0, 99).Select(_ => new EnvironmentReceipt
+            {
+                RoomId = roomId, OperationId = Guid.NewGuid(), EnvironmentId = environment.EnvironmentId,
+                Mode = environment.Mode, CatalogVersion = environment.CatalogVersion
+            }));
+            await db.SaveChangesAsync(token);
+            Assert.Contains("[ROOM:capacity]", (await client.Invoke("CreateEntity",
+                new EntityCreationDto(Guid.NewGuid(), NewEntity("Excedente")))).Error);
+            Assert.Contains("[ROOM:capacity]", (await client.Invoke("ApplyEnvironment",
+                environment with { OperationId = Guid.NewGuid() })).Error);
+            Assert.Null((await client.Invoke("CreateEntity", entity)).Error);
+            Assert.Empty((await client.Invoke("ApplyEnvironment", environment)).Result.EnumerateArray());
+            Assert.Equal(500, await db.EntityCreationReceipts.CountAsync(x => x.RoomId == roomId, token));
+            Assert.Equal(100, await db.EnvironmentReceipts.CountAsync(x => x.RoomId == roomId, token));
+            Assert.False(await TemporaryRoomCleanup.DeleteExpiredAsync(db, roomId, clock.Now.UtcDateTime, token));
+            clock.Now = clock.Now.AddHours(25);
+            Assert.True(await TemporaryRoomCleanup.DeleteExpiredAsync(db, roomId, clock.Now.UtcDateTime, token));
+            Assert.False(await db.EntityCreationReceipts.AnyAsync(x => x.RoomId == roomId, token));
+            Assert.False(await db.EnvironmentReceipts.AnyAsync(x => x.RoomId == roomId, token));
+            Assert.True(await db.Rooms.AnyAsync(x => x.RoomId == CollaborationProtocol.RoomId, token));
+        }
+        finally
+        {
+            foreach (var file in new[] { path, path + "-shm", path + "-wal" }) File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public async Task ClosingSeveralRoomsFreesContextsBeforeTheirReplayWindowEnds()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"lab-drain-{Guid.NewGuid():N}.db");
+        var clock = new TestClock();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        var token = timeout.Token;
+        try
+        {
+            await using var app = await StartHostAsync(path, clock, new(), token, roomCapacity: 2);
+            await using var a = await Client.ConnectAsync(Endpoint(app), "", token);
+            await using var b = await Client.ConnectAsync(Endpoint(app), "", token);
+            await using var publicClient = await Client.ConnectAsync(Endpoint(app), "", token);
+            Assert.Null((await publicClient.Join("Pública")).Error);
+            var invites = await Task.WhenAll(a.Invoke("CreateTemporaryRoom", 13, NewRequest(clock, "A")),
+                b.Invoke("CreateTemporaryRoom", 13, NewRequest(clock, "B")));
+            Assert.All(invites, invite => Assert.Null(invite.Error));
+            var idA = await JoinAndClose(a, invites[0].Result);
+            var idB = await JoinAndClose(b, invites[1].Result);
+            var rooms = app.Services.GetRequiredService<RoomDirectory>();
+            rooms.EvictIdle();
+            Assert.DoesNotContain(idA, rooms.RoomIds());
+            Assert.DoesNotContain(idB, rooms.RoomIds());
+            Assert.Contains(CollaborationProtocol.RoomId, rooms.RoomIds());
+            var cleanup = ActivatorUtilities.CreateInstance<RoomStorageCleanup>(app.Services);
+            await cleanup.CleanBatchAsync(token);
+            var fresh = NewRequest(clock, "Livre");
+            Assert.Contains("[ROOM:capacity]", (await a.Invoke("CreateTemporaryRoom", 13, fresh)).Error);
+            clock.Now = clock.Now.AddMinutes(12);
+            await cleanup.CleanBatchAsync(token);
+            Assert.Null((await a.Invoke("CreateTemporaryRoom", 13, NewRequest(clock, "Livre"))).Error);
+            Assert.Null((await publicClient.Join("Pública")).Error);
+
+            async Task<string> JoinAndClose(Client client, JsonElement invite)
+            {
+                var id = invite.GetProperty("roomId").GetString()!;
+                Assert.Null((await client.Invoke("JoinTemporaryRoom", 13,
+                    new { code = invite.GetProperty("code").GetString(), displayName = "Aluno" })).Error);
+                Assert.Null((await client.Invoke("CloseTemporaryRoom", id,
+                    invite.GetProperty("managementCredential").GetString()!)).Error);
+                return id;
+            }
+        }
+        finally
+        {
+            foreach (var file in new[] { path, path + "-shm", path + "-wal" }) File.Delete(file);
+        }
+    }
 
     [Fact]
     public async Task Protocol13CreatesAndAdmitsTemporaryRoomsWithScopedCredentials()
@@ -51,7 +247,7 @@ public sealed class RoomIsolationTests
             await using (var app = await StartHostAsync(path, clock, failure, token, participantCapacity: 11))
             {
                 const string alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-                byte[] Digest(string label) => HMACSHA256.HashData(new byte[32], Encoding.UTF8.GetBytes("webgl-v2.1:" + label));
+                byte[] Digest(string label) => HMACSHA256.HashData(TestKey, Encoding.UTF8.GetBytes("webgl-v2.1:" + label));
                 var collision = new string(Digest(FormattableString.Invariant(
                     $"code:{original.IssuedAtUnixSeconds}:{original.RequestSecret}:0")).Take(8)
                     .Select(value => alphabet[value & 31]).ToArray());
@@ -569,15 +765,16 @@ public sealed class RoomIsolationTests
     }
 
     private static async Task<WebApplication> StartHostAsync(string path, TestClock clock,
-        AmbiguousEnvironment failure, CancellationToken token, bool enabled = true, int participantCapacity = 30)
+        AmbiguousEnvironment failure, CancellationToken token, bool enabled = true, int participantCapacity = 30,
+        string? key = null, bool allowNewRooms = true, int publicReserve = 0, int roomCapacity = 10)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton<TimeProvider>(clock);
-        builder.Services.AddSingleton(new CollaborationCapacity { Participants = participantCapacity });
-        builder.Configuration["TemporaryRooms:Key"] = Convert.ToBase64String(new byte[32]);
-        builder.Services.AddSingleton(new TemporaryRoomOptions { Enabled = enabled });
+        builder.Services.AddSingleton(new CollaborationCapacity { Participants = participantCapacity, PublicParticipantReserve = publicReserve });
+        builder.Configuration["TemporaryRooms:Key"] = key ?? Convert.ToBase64String(TestKey);
+        builder.Services.AddSingleton(new TemporaryRoomOptions { Enabled = enabled, AllowNewRooms = allowNewRooms, Rooms = roomCapacity });
         builder.Services.AddSingleton<TemporaryRooms>();
         builder.Services.AddDbContextFactory<RoomDbContext>(options =>
             options.UseSqlite($"Data Source={path};Pooling=False")

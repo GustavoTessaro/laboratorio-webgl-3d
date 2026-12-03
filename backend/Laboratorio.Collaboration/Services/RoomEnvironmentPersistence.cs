@@ -30,6 +30,10 @@ public sealed partial class RoomPersistenceService
                 ValidateReceipt(receipt, command);
                 return null;
             }
+            if (await context.EnvironmentReceipts.Where(item => item.RoomId == RoomId)
+                .OrderBy(item => item.OperationId).Skip((IsPublic ? 1_000 : 100) - 1).AnyAsync())
+                throw RoomOperationFailure.Domain("capacity",
+                    "O limite de recibos de ambientes desta sala foi atingido. Exporte a cena para preservar o trabalho.");
             var change = store.PrepareEnvironment(connectionId, command, preset);
             try
             {

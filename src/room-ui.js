@@ -101,7 +101,8 @@ export function bindRoomDialog(dialog, invitation, signal) {
         available = status.enabled;
         seedSupported = status.seedVersion === 1;
         if (status.capacity) dialog.querySelector('[data-room-create-capacity]').textContent = status.capacity;
-        message.textContent = available ? '' : 'Salas temporárias indisponíveis. Você pode usar o modo individual ou a sala pública.';
+        message.textContent = !available ? 'Salas temporárias indisponíveis. Você pode usar o modo individual ou a sala pública.' :
+          status.creationPaused ? 'Novas salas temporárias estão suspensas. Convites existentes continuam válidos até o vencimento.' : '';
       } catch {
         if (id !== checkId || signal.aborted) return;
         available = false;

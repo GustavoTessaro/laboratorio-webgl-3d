@@ -49,6 +49,10 @@ public sealed partial class RoomPersistenceService
             }
             if (alreadyUsed)
                 throw RoomOperationFailure.Domain("conflict", "O ID do objeto já pertence a outra criação.");
+            if (await context.EntityCreationReceipts.Where(item => item.RoomId == RoomId)
+                .OrderBy(item => item.OperationId).Skip((IsPublic ? 5_000 : 500) - 1).AnyAsync())
+                throw RoomOperationFailure.Domain("capacity",
+                    "O limite de recibos de criação desta sala foi atingido. Exporte a cena para preservar o trabalho.");
 
             var created = store.CreateEntity(connectionId, entity);
             try

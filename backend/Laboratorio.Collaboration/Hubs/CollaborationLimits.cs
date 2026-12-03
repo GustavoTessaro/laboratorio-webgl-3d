@@ -8,12 +8,12 @@ public sealed class CollaborationCapacity
 {
     public int Connections { get; set; } = 40;
     public int Participants { get; set; } = 30;
+    public int PublicParticipantReserve { get; set; } = 5;
 }
 
 public sealed class CollaborationLimits(CollaborationCapacity capacity, TimeProvider clock)
 {
     private const int OriginLimit = 256;
-    private static readonly TimeSpan OriginLifetime = TimeSpan.FromMinutes(5);
     public const string ConnectionsFull = "[ROOM:capacity] O laboratório está com todas as conexões ocupadas. Tente novamente em instantes.";
     private static readonly Rule Admission = new(80, 4);
     private static readonly Rule Origin = new(120, 4);
@@ -23,9 +23,9 @@ public sealed class CollaborationLimits(CollaborationCapacity capacity, TimeProv
 
     private readonly object _sync = new();
     private readonly Dictionary<string, Connection> _connections = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Bucket> _origins = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Category, string Address), Bucket> _origins = new();
     private readonly Dictionary<string, Bucket> _room = new(StringComparer.Ordinal);
-    private readonly Bucket _overflow = new();
+    private readonly Dictionary<string, Bucket> _overflow = new(StringComparer.Ordinal);
 
     public bool IsFull { get { lock (_sync) return _connections.Count >= capacity.Connections; } }
 
@@ -94,7 +94,7 @@ public sealed class CollaborationLimits(CollaborationCapacity capacity, TimeProv
             ];
             if (key == "join") checks = [.. checks, (GetOrigin(connection.Origin, now), Origin)];
             if (key is "temporary-join" or "temporary-create")
-                checks = [.. checks, (GetOrigin(key + ":" + connection.Origin, now),
+                checks = [.. checks, (GetOrigin(connection.Origin, now, key),
                     key == "temporary-join" ? new Rule(30, .5) : new Rule(8, 5d / 600))];
             if (key is "create" or "delete" or "edit" or "settings" or "environment")
                 checks = [.. checks, (Get(_room, "durable"), Durable)];
@@ -106,15 +106,21 @@ public sealed class CollaborationLimits(CollaborationCapacity capacity, TimeProv
     private static HubException Throttled(int milliseconds) =>
         new($"[ROOM:rate:{milliseconds}] Limite de frequência atingido. Aguarde antes de tentar novamente.");
 
-    private Bucket GetOrigin(string key, DateTimeOffset now)
+    private Bucket GetOrigin(string origin, DateTimeOffset now, string category = "connection")
     {
-        if (_origins.TryGetValue(key, out var existing) && now - existing.LastUsed < OriginLifetime)
+        var key = (category, origin);
+        if (_origins.TryGetValue(key, out var existing) && !OriginExpired(category, existing, now))
             return existing;
 
-        foreach (var expired in _origins.Where(item => now - item.Value.LastUsed >= OriginLifetime).Select(item => item.Key).ToArray())
+        foreach (var expired in _origins.Where(item => OriginExpired(item.Key.Category, item.Value, now))
+            .Select(item => item.Key).ToArray())
             _origins.Remove(expired);
-        return _origins.Count < OriginLimit ? Get(_origins, key) : _overflow;
+        if (_origins.Count >= OriginLimit) return Get(_overflow, category);
+        return _origins[key] = new Bucket();
     }
+
+    private static bool OriginExpired(string category, Bucket bucket, DateTimeOffset now) =>
+        now - bucket.LastUsed >= TimeSpan.FromMinutes(category == "temporary-create" ? 20 : 5);
 
     private static Bucket Get(Dictionary<string, Bucket> buckets, string key)
     {

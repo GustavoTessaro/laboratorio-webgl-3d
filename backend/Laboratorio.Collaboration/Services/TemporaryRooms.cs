@@ -12,6 +12,7 @@ namespace Laboratorio.Collaboration.Services;
 public sealed class TemporaryRoomOptions
 {
     public bool Enabled { get; set; }
+    public bool AllowNewRooms { get; set; } = true;
     public int Rooms { get; set; } = 10;
     public int ParticipantsPerRoom { get; set; } = 10;
 }
@@ -33,10 +34,13 @@ public sealed class TemporaryRooms(
     private const int CodeAttempts = 32;
     private readonly SemaphoreSlim _creation = new(1);
     private readonly byte[]? _key = options.Enabled ? ReadKey(configuration["TemporaryRooms:Key"]) : null;
+    internal bool IsEnabled => options.Enabled && _key is not null;
+    internal bool AcceptsNewRooms => IsEnabled && options.AllowNewRooms;
 
     internal void EnsureEnabled()
     {
         if (!options.Enabled) throw Reject("As salas temporárias estão desativadas.");
+        if (!IsEnabled) throw Reject("As salas temporárias estão indisponíveis.");
         if (!provider.IsReady) throw new HubException("[ROOM:transient] A persistência ainda está indisponível.");
     }
 
@@ -100,6 +104,8 @@ public sealed class TemporaryRooms(
                 }
                 if (issued < clock.GetUtcNow().ToUnixTimeSeconds() - 600)
                     throw Reject("O pedido de criação expirou.");
+                if (!options.AllowNewRooms)
+                    throw Reject("A criação de salas temporárias está suspensa. Convites existentes ainda podem ser usados.");
                 if (await context.Rooms.CountAsync(room => room.Kind == RoomKind.Temporary, ct) >= options.Rooms)
                     throw new HubException("[ROOM:capacity] O limite de salas temporárias foi atingido.");
                 for (var attempt = 0; attempt < CodeAttempts; attempt++)
@@ -170,7 +176,7 @@ public sealed class TemporaryRooms(
         bool allowClosed = false)
     {
         EnsureEnabled();
-        if (!IsHex(credential, 64))
+        if (!IsHex(roomId, 64) || !IsHex(credential, 64))
             throw Reject("Credencial de gerenciamento inválida.");
         try
         {
@@ -211,14 +217,14 @@ public sealed class TemporaryRooms(
     private static HubException Reject(string message) => new("[ROOM:validation] " + message);
     private static HubException Ended(string reason, string message) => new($"[ROOM:{reason}] {message}");
 
-    private static byte[] ReadKey(string? encoded)
+    private static byte[]? ReadKey(string? encoded)
     {
         try
         {
             var key = Convert.FromBase64String(encoded ?? "");
-            if (key.Length == 32) return key;
+            if (key.Length == 32 && key.Any(value => value != key[0])) return key;
         }
         catch (FormatException) { }
-        throw new InvalidOperationException("TemporaryRooms:Key deve conter 32 bytes codificados em Base64.");
+        return null;
     }
 }

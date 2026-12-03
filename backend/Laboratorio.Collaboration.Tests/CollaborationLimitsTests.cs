@@ -15,6 +15,48 @@ public sealed class CollaborationLimitsTests
     }
 
     [Fact]
+    public void ReconnectingFromTheSameOriginDoesNotResetTemporaryJoinBudget()
+    {
+        var clock = new Clock();
+        var limits = new CollaborationLimits(new(), clock);
+        for (var index = 0; index < 30; index++)
+        {
+            var id = $"aluno-{index}";
+            limits.Connect(id, "campus");
+            limits.CheckCall(id, "JoinTemporaryRoom");
+            limits.Disconnect(id);
+        }
+        limits.Connect("novo", "campus");
+        Assert.StartsWith("[ROOM:rate:", Assert.Throws<HubException>(() =>
+            limits.CheckCall("novo", "JoinTemporaryRoom")).Message);
+        limits.CheckCall("novo", "JoinRoom");
+        clock.Advance(2);
+        limits.CheckCall("novo", "JoinTemporaryRoom");
+    }
+
+    [Fact]
+    public void CreationOriginIsKeptUntilTheSlowBudgetHasRefilled()
+    {
+        var clock = new Clock();
+        var limits = new CollaborationLimits(new(), clock);
+        limits.Connect("one", "campus");
+        limits.Connect("two", "campus");
+        for (var index = 0; index < 4; index++)
+        {
+            limits.CheckCall("one", "CreateTemporaryRoom");
+            limits.CheckCall("two", "CreateTemporaryRoom");
+        }
+        limits.Disconnect("one");
+        limits.Disconnect("two");
+        clock.Advance(301);
+        limits.Connect("reconnected", "campus");
+        limits.CheckCall("reconnected", "CreateTemporaryRoom");
+        limits.CheckCall("reconnected", "CreateTemporaryRoom");
+        Assert.StartsWith("[ROOM:rate:", Assert.Throws<HubException>(() =>
+            limits.CheckCall("reconnected", "CreateTemporaryRoom")).Message);
+    }
+
+    [Fact]
     public async Task ConcurrentPublicJoinsStopAtCapacityAndAReplacementUsesTheReleasedSlot()
     {
         var store = new RoomStateStore(new Clock(), 3);
