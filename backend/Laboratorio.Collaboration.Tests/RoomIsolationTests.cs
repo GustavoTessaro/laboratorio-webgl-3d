@@ -117,8 +117,10 @@ public sealed class RoomIsolationTests
         }
     }
 
-    [Fact]
-    public async Task ReceiptCeilingsPreserveReplayAndCleanupReleasesTemporaryStorage()
+    [Theory]
+    [InlineData(false, 500, 100)]
+    [InlineData(true, 5_000, 1_000)]
+    public async Task ReceiptCeilingsPreserveReplayAndScopeCleanup(bool permanent, int creationLimit, int environmentLimit)
     {
         var path = Path.Combine(Path.GetTempPath(), $"lab-receipts-{Guid.NewGuid():N}.db");
         var clock = new TestClock();
@@ -130,21 +132,27 @@ public sealed class RoomIsolationTests
             await using var client = await Client.ConnectAsync(Endpoint(app), "", token);
             await using var publicClient = await Client.ConnectAsync(Endpoint(app), "", token);
             Assert.Null((await publicClient.Join("Pública")).Error);
-            var created = (await client.Invoke("CreateTemporaryRoom", 13, NewRequest(clock, "Recibos"))).Result;
-            var roomId = created.GetProperty("roomId").GetString()!;
-            var code = created.GetProperty("code").GetString();
-            Assert.Null((await client.Invoke("JoinTemporaryRoom", 13, new { code, displayName = "Ana" })).Error);
+            var roomId = CollaborationProtocol.RoomId;
+            if (permanent)
+                Assert.Null((await client.Join("Ana")).Error);
+            else
+            {
+                var created = (await client.Invoke("CreateTemporaryRoom", 13, NewRequest(clock, "Recibos"))).Result;
+                roomId = created.GetProperty("roomId").GetString()!;
+                var code = created.GetProperty("code").GetString();
+                Assert.Null((await client.Invoke("JoinTemporaryRoom", 13, new { code, displayName = "Ana" })).Error);
+            }
             var entity = new EntityCreationDto(Guid.NewGuid(), NewEntity("Confirmado"));
             var environment = new EnvironmentCommandDto("geometry-lab", "add", Guid.NewGuid(), 1);
             Assert.Null((await client.Invoke("CreateEntity", entity)).Error);
             Assert.Null((await client.Invoke("ApplyEnvironment", environment)).Error);
             await using var db = await app.Services.GetRequiredService<IDbContextFactory<RoomDbContext>>()
                 .CreateDbContextAsync(token);
-            db.EntityCreationReceipts.AddRange(Enumerable.Range(0, 499).Select(_ => new EntityCreationReceipt
+            db.EntityCreationReceipts.AddRange(Enumerable.Range(0, creationLimit - 1).Select(_ => new EntityCreationReceipt
             {
                 RoomId = roomId, OperationId = Guid.NewGuid(), EntityId = Guid.NewGuid().ToString(), PayloadHash = new string('A', 64)
             }));
-            db.EnvironmentReceipts.AddRange(Enumerable.Range(0, 99).Select(_ => new EnvironmentReceipt
+            db.EnvironmentReceipts.AddRange(Enumerable.Range(0, environmentLimit - 1).Select(_ => new EnvironmentReceipt
             {
                 RoomId = roomId, OperationId = Guid.NewGuid(), EnvironmentId = environment.EnvironmentId,
                 Mode = environment.Mode, CatalogVersion = environment.CatalogVersion
@@ -156,8 +164,23 @@ public sealed class RoomIsolationTests
                 environment with { OperationId = Guid.NewGuid() })).Error);
             Assert.Null((await client.Invoke("CreateEntity", entity)).Error);
             Assert.Empty((await client.Invoke("ApplyEnvironment", environment)).Result.EnumerateArray());
-            Assert.Equal(500, await db.EntityCreationReceipts.CountAsync(x => x.RoomId == roomId, token));
-            Assert.Equal(100, await db.EnvironmentReceipts.CountAsync(x => x.RoomId == roomId, token));
+            Assert.Equal(creationLimit, await db.EntityCreationReceipts.CountAsync(x => x.RoomId == roomId, token));
+            Assert.Equal(environmentLimit, await db.EnvironmentReceipts.CountAsync(x => x.RoomId == roomId, token));
+            if (permanent)
+            {
+                var id = entity.Entity.Id;
+                Assert.True((await client.Invoke("AcquireEditLock", id)).Result.GetProperty("granted").GetBoolean());
+                Assert.Null((await client.Invoke("UpdateEntity",
+                    new EntityEditDto(entity.Entity, entity.Entity with { Color = "#12ab34" }, true))).Error);
+                Assert.Null((await client.Invoke("DeleteEntity", id)).Error);
+                Assert.Equal("alreadyDeleted", (await client.Invoke("CreateEntity", entity)).Result.GetProperty("status").GetString());
+                Assert.Null((await publicClient.Join("Pública")).Error);
+                clock.Now = clock.Now.AddHours(25);
+                Assert.False(await TemporaryRoomCleanup.DeleteExpiredAsync(db, roomId, clock.Now.UtcDateTime, token));
+                Assert.Equal(creationLimit, await db.EntityCreationReceipts.CountAsync(x => x.RoomId == roomId, token));
+                Assert.Equal(environmentLimit, await db.EnvironmentReceipts.CountAsync(x => x.RoomId == roomId, token));
+                return;
+            }
             Assert.False(await TemporaryRoomCleanup.DeleteExpiredAsync(db, roomId, clock.Now.UtcDateTime, token));
             clock.Now = clock.Now.AddHours(25);
             Assert.True(await TemporaryRoomCleanup.DeleteExpiredAsync(db, roomId, clock.Now.UtcDateTime, token));

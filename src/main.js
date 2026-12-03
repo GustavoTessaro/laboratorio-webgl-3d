@@ -215,6 +215,7 @@ try {
       await prepareCatalogModels(snapshot.entities, modelLibrary, isCatalogModel, importSignal);
       if (roomRequested) throw new Error('Volte ao modo individual antes de importar.');
       await sceneControls.importScene(snapshot, importSignal);
+      resetEntityOperations();
       lightingSession.replaceLocal(snapshot.lighting);
       particleSession.replaceLocal(snapshot.particles);
       roomEndPanel.hidden = true;
@@ -689,6 +690,9 @@ try {
     if (snapshot.protocolVersion !== COLLABORATION_PROTOCOL_VERSION) {
       throw new Error('A sala usa uma versão de protocolo incompatível.');
     }
+    // A temporary room gets its initial content from CreateTemporaryRoom, not
+    // from the local edit journal. A reconnect keeps the room's own queue.
+    if (joining && !activeRoom && snapshot.temporaryRoom) resetEntityOperations();
     modelControls.cancel('Carregamento cancelado pela sincronização da cena.');
     cancelLocalInputs();
     serverEntities.clear();
@@ -884,6 +888,17 @@ try {
       Boolean(unresolvedEnvironment || creationClient);
   }
 
+  function resetEntityOperations() {
+    roomEpoch += 1;
+    operationQueue = Promise.resolve();
+    pendingOperations.length = 0;
+    scheduledOperations.clear();
+    for (const timer of retryTimers.values()) clearTimeout(timer);
+    retryTimers.clear();
+    editJournal.clear();
+    provisionalCreations.clear();
+  }
+
   function finishTemporaryRoom({ roomId, reason }) {
     if (!activeRoom?.temporaryRoom || activeRoom.roomId !== roomId || signal.aborted) return;
     const pending = hasPendingRoomOperations();
@@ -920,16 +935,7 @@ try {
     roomPanel.setRoom(null);
     roomDialog.setLocked(false);
     if (creationAttempt?.result) creationAttempt = null;
-    if (roomRequested) {
-      roomEpoch += 1;
-      operationQueue = Promise.resolve();
-      pendingOperations.length = 0;
-      scheduledOperations.clear();
-      for (const timer of retryTimers.values()) clearTimeout(timer);
-      retryTimers.clear();
-      editJournal.clear();
-      provisionalCreations.clear();
-    }
+    if (roomRequested) resetEntityOperations();
     roomRequested = false;
     unresolvedEnvironment = null;
     environmentRetryAt = 0;
