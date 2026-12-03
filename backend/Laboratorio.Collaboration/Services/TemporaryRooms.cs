@@ -2,6 +2,7 @@ using System.Data;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Laboratorio.Collaboration.Data;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
@@ -15,7 +16,8 @@ public sealed class TemporaryRoomOptions
     public int ParticipantsPerRoom { get; set; } = 10;
 }
 
-public sealed record CreateTemporaryRoomRequest(string Name, string DisplayName, string RequestSecret, long IssuedAtUnixSeconds);
+public sealed record CreateTemporaryRoomRequest(string Name, string DisplayName, string RequestSecret, long IssuedAtUnixSeconds,
+    JsonElement? Scene = null);
 public sealed record TemporaryRoomCreated(string RoomId, string Code, string ManagementCredential, DateTime ExpiresAtUtc);
 public sealed record JoinTemporaryRoomRequest(string Code, string DisplayName, string? ExpectedRoomId = null);
 
@@ -58,6 +60,12 @@ public sealed class TemporaryRooms(
         var now = clock.GetUtcNow().ToUnixTimeSeconds();
         if (issued < now - 600 || issued > now + 30)
             throw Reject("O pedido de criação expirou ou o relógio está incorreto.");
+        SceneSeed? seed;
+        try { seed = SceneSeed.Parse(request.Scene); }
+        catch (Exception error) when (error is JsonException or InvalidOperationException or FormatException or KeyNotFoundException)
+        {
+            throw Reject("Cena inicial inválida. " + (error is InvalidOperationException ? error.Message : "Confira a estrutura do JSON."));
+        }
         var intent = issued.ToString(CultureInfo.InvariantCulture) + ":" + request.RequestSecret.ToUpperInvariant();
         var roomId = Convert.ToHexString(Derive("room", intent));
         var management = Convert.ToHexString(Derive("management", intent));
@@ -78,7 +86,8 @@ public sealed class TemporaryRooms(
                 {
                     if (existing.ClosedAtUtc is not null)
                         throw Ended("closed", "A sala criada por este pedido foi encerrada.");
-                    if (!Available(existing) || existing.Name != name || !Matches(existing.ManagementCredentialDigest, verifier))
+                    if (!Available(existing) || existing.Name != name || existing.CreationSceneHash != seed?.Hash ||
+                        !Matches(existing.ManagementCredentialDigest, verifier))
                         throw Reject("O pedido de criação não pode ser reaproveitado.");
                     for (var attempt = 0; attempt < CodeAttempts; attempt++)
                     {
@@ -104,8 +113,13 @@ public sealed class TemporaryRooms(
                     {
                         RoomId = roomId, Kind = RoomKind.Temporary, Name = name, CreatedAtUtc = created,
                         UpdatedAtUtc = created, ExpiresAtUtc = expires, EmptySinceUtc = created,
-                        AccessCodeDigest = digest, ManagementCredentialDigest = verifier
+                        AccessCodeDigest = digest, ManagementCredentialDigest = verifier,
+                        CreationSceneHash = seed?.Hash,
+                        LightingJson = seed is null ? null : JsonSerializer.Serialize(seed.Lighting),
+                        ParticlesJson = seed is null ? null : JsonSerializer.Serialize(seed.Particles)
                     });
+                    if (seed is not null)
+                        context.RoomEntities.AddRange(seed.Entities.Select(entity => RoomPersistenceService.ToRecord(roomId, entity)));
                     await context.SaveChangesAsync(ct);
                     await transaction.CommitAsync(ct);
                     return new TemporaryRoomCreated(roomId, code, management, expires);

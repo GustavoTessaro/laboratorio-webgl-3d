@@ -375,7 +375,8 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     if (asset) entity.materialSettings = null;
     else {
       entity.materialController = createMaterialController(mesh, texturePool, failedShaders);
-      applyAppearance(entity, entity.color, entity.materialMode, position?.materialSettings);
+      try { applyAppearance(entity, entity.color, entity.materialMode, position?.materialSettings); }
+      catch (error) { releaseMesh(entity); throw error; }
     }
 
     entities.set(id, entity);
@@ -850,6 +851,48 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     return entity;
   }
 
+  function replaceEntitiesAtomically(snapshots) {
+    const staging = createEntityRegistry(new THREE.Scene(), texturePool, failedShaders, models);
+    try {
+      staging.replaceEntities(snapshots);
+      const prepared = staging.takePreparedEntities();
+      clearEntities();
+      for (const entity of parkedModels.values()) releaseMesh(entity);
+      parkedModels.clear();
+      for (const [entity, transform] of prepared) {
+        entities.set(entity.id, entity);
+        validTransforms.set(entity.id, transform);
+        scene.add(entity.mesh);
+      }
+      selectedEntityId = entities.keys().next().value ?? null;
+      onSelectionChange(getSelectedEntity());
+    } finally {
+      staging.dispose();
+    }
+  }
+
+  async function importEntities(snapshots, signal) {
+    const releases = [];
+    const ids = new Set(snapshots.map(({ materialSettings }) => materialSettings?.textureId).filter(Boolean));
+    let abort;
+    try {
+      signal.throwIfAborted();
+      const cancelled = new Promise((_, reject) => {
+        abort = () => reject(signal.reason);
+        signal.addEventListener('abort', abort, { once: true });
+      });
+      await Promise.race([cancelled, Promise.all([...ids].map((id) => new Promise((resolve, reject) => {
+        releases.push(texturePool.acquire(id, (texture) => texture ? resolve() :
+          reject(new Error('Não foi possível carregar uma textura da cena.'))));
+      })))]);
+      signal.throwIfAborted();
+      replaceEntitiesAtomically(snapshots);
+    } finally {
+      if (abort) signal.removeEventListener('abort', abort);
+      for (const release of releases) release();
+    }
+  }
+
   function removeRemoteEntity(id) {
     const entity = entities.get(id);
     if (!entity) return false;
@@ -994,6 +1037,14 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
       return entity ? serializeEntity(entity, pose) : null;
     },
     replaceEntities,
+    replaceEntitiesAtomically,
+    importEntities,
+    takePreparedEntities() {
+      const prepared = [...entities.values()].map((entity) => [entity, validTransforms.get(entity.id)]);
+      entities.clear();
+      validTransforms.clear();
+      return prepared;
+    },
     dispose() {
       setMutationHandlers();
       onSelectionChange = () => {};

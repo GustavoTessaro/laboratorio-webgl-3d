@@ -160,6 +160,33 @@ export function createParticleSystem(scene, pointSizeLimit = 64, pixelRatio = 1)
       emitter.elapsed = 0;
       writePositions(emitter);
     },
+    prepareReplacement(effects) {
+      const staged = createParticleSystem(new THREE.Group(), pointSizeLimit, pixelRatio);
+      try {
+        staged.apply(effects);
+      } catch (error) {
+        staged.dispose();
+        throw error;
+      }
+      return {
+        commit() {
+          apply({});
+          staged.releaseResources((stagedEmitters, texture) => {
+            map = texture;
+            for (const [id, emitter] of stagedEmitters) {
+              scene.add(emitter.points);
+              emitters.set(id, emitter);
+            }
+          });
+        },
+        dispose: staged.dispose,
+      };
+    },
+    releaseResources(transfer) {
+      transfer(emitters, map);
+      map = null;
+      emitters.clear();
+    },
     dispose() { apply({}); },
   };
 }

@@ -144,6 +144,9 @@ namespace Laboratorio.Collaboration.Data.Migrations
 
                     b.Property<DateTime?>("CreatedAtUtc");
 
+                    b.Property<string>("CreationSceneHash")
+                        .HasMaxLength(64);
+
                     b.Property<DateTime?>("EmptySinceUtc");
 
                     b.Property<DateTime?>("ExpiresAtUtc");

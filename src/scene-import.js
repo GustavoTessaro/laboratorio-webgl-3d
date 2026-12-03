@@ -1,0 +1,142 @@
+import * as THREE from 'three';
+import { describeGeometry } from './graphics/geometries.js';
+import { DEFAULT_LIGHTING, changeLighting, lightingCatalog } from './graphics/lighting-settings.js';
+import { isCatalogModel, modelCatalog, validateModelBudget } from './graphics/model-settings.js';
+import { MATERIAL_DEFAULTS, normalizeMaterialSettings, sameMaterialSettings } from './graphics/object-materials.js';
+import { EMPTY_PARTICLES, changeParticles } from './graphics/particle-settings.js';
+import { WORKSPACE_LIMIT, WORKSPACE_HEIGHT, BOUNDS_EPSILON } from './graphics/scene-assets.js';
+import { materialHalfSize, shaderDisplacement } from './graphics/shader-settings.js';
+import { normalizeTrajectory, trajectoryFits } from './graphics/trajectory-settings.js';
+import { MAX_ENTITIES } from './graphics/entity-capacity.js';
+import { SCENE_FORMAT, SCENE_SCHEMA_VERSION } from './scene-export.js';
+
+export const LOCAL_SCENE_BYTES = 1024 * 1024;
+export const SHARED_SCENE_BYTES = 192 * 1024;
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const axes = ['x', 'y', 'z'];
+const trajectoryFields = ['enabled', 'type', 'duration', 'reverse', 'mode', 'plane', 'radius', 'radiusB',
+  'height', 'turns', 'orient', 'points'];
+const objectFields = ['id', 'name', 'type', 'color', 'materialMode', 'geometryParameters', 'materialSettings',
+  'position', 'rotation', 'scale', 'animation', 'trajectory'];
+
+function object(value, allowed, label, required = []) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+      Object.keys(value).some((key) => !allowed.includes(key)) ||
+      required.some((key) => !Object.hasOwn(value, key))) {
+    throw new Error(`Estrutura inválida em ${label}.`);
+  }
+  return value;
+}
+
+function vector(value) {
+  object(value, axes, 'transformação ou ponto', axes);
+  if (!axes.every((key) => Number.isFinite(value[key]))) throw new Error('Use somente coordenadas finitas.');
+  return value;
+}
+
+function verifyBounds(entity, half, catalogModel) {
+  const scaled = half.multiply(new THREE.Vector3(...axes.map((axis) => entity.scale[axis])));
+  const rotation = new THREE.Euler(...axes.map((axis) => entity.rotation[axis]));
+  const matrix = new THREE.Matrix4().makeRotationFromEuler(rotation).elements;
+  const extents = new THREE.Vector3(...axes.map((_, index) =>
+    Math.abs(matrix[index]) * scaled.x + Math.abs(matrix[index + 4]) * scaled.y +
+    Math.abs(matrix[index + 8]) * scaled.z));
+  const radius = scaled.length();
+  const wave = shaderDisplacement(entity.materialSettings) > 0;
+  const authored = entity.animation.enabled && (catalogModel || wave)
+    ? new THREE.Vector3(radius, radius, radius) : extents;
+  for (const axis of axes) {
+    const minimum = axis === 'y' ? 0 : -WORKSPACE_LIMIT;
+    const maximum = axis === 'y' ? WORKSPACE_HEIGHT : WORKSPACE_LIMIT;
+    const center = entity.position[axis];
+    if (center - authored[axis] < minimum - BOUNDS_EPSILON || center + authored[axis] > maximum + BOUNDS_EPSILON)
+      throw new Error('A transformação ultrapassa os limites do cenário.');
+  }
+  if (!trajectoryFits(entity.trajectory, entity.position, extents,
+    entity.animation.enabled || entity.trajectory?.orient ? radius : null))
+    throw new Error('A trajetória ultrapassa os limites do cenário.');
+}
+
+function validateEntity(input) {
+  object(input, objectFields, 'objeto', objectFields);
+  const { id, name, type, color, materialMode, animation, position, rotation, scale } = input;
+  if (typeof id !== 'string' || !uuid.test(id) || typeof name !== 'string' || !name.trim() || name.length > 64 ||
+      typeof type !== 'string' || typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color) ||
+      !['solid', 'wireframe'].includes(materialMode)) throw new Error('Objeto com identificação ou aparência inválida.');
+  vector(position); vector(rotation); vector(scale);
+  if (axes.some((axis) => scale[axis] < .2 || scale[axis] > 3)) throw new Error('A escala deve ficar entre 0,2 e 3.');
+  object(animation, ['enabled', 'axis', 'speed'], 'animação', ['enabled', 'axis', 'speed']);
+  if (typeof animation.enabled !== 'boolean' || !axes.includes(animation.axis) ||
+      !Number.isFinite(animation.speed) || animation.speed < 0 || animation.speed > 360)
+    throw new Error('Animação inválida.');
+  if (input.trajectory !== null) {
+    object(input.trajectory, trajectoryFields, 'trajetória');
+    if (input.trajectory.points != null) {
+      if (!Array.isArray(input.trajectory.points) || input.trajectory.points.length > 8)
+        throw new Error('Pontos da trajetória inválidos.');
+      input.trajectory.points.forEach(vector);
+    }
+  }
+  const trajectory = normalizeTrajectory(input.trajectory);
+  if (input.materialSettings !== null) object(input.materialSettings, Object.keys(MATERIAL_DEFAULTS), 'material');
+  const material = normalizeMaterialSettings(input.materialSettings);
+  const catalogModel = isCatalogModel(type);
+  if (catalogModel && (input.geometryParameters !== null || materialMode !== 'solid' || !sameMaterialSettings(material, null)))
+    throw new Error('Modelos de catálogo preservam a aparência original.');
+  const spec = catalogModel ? null : describeGeometry(type, input.geometryParameters);
+  const half = catalogModel ? new THREE.Vector3(...modelCatalog[type].halfSize) :
+    materialHalfSize(spec.halfSize, material, new THREE.Vector3());
+  const entity = {
+    id: id.toLowerCase(), name, type, color: color.toLowerCase(), materialMode, position, rotation, scale, animation,
+    trajectory, geometryParameters: spec?.overrides ?? null,
+    materialSettings: sameMaterialSettings(material, null) ? null : material,
+  };
+  verifyBounds(entity, half.clone(), catalogModel);
+  return entity;
+}
+
+export function parseSceneDocument(raw) {
+  object(raw, ['format', 'schemaVersion', 'scene'], 'arquivo', ['format', 'schemaVersion', 'scene']);
+  if (raw.format !== SCENE_FORMAT || raw.schemaVersion !== SCENE_SCHEMA_VERSION)
+    throw new Error('Formato ou versão de cena incompatível.');
+  const { objects, lighting, particles } = object(raw.scene, ['objects', 'lighting', 'particles'], 'cena',
+    ['objects', 'lighting', 'particles']);
+  if (!Array.isArray(objects) || objects.length > MAX_ENTITIES) throw new Error(`A cena aceita até ${MAX_ENTITIES} objetos.`);
+  if (!Array.isArray(particles) || particles.length > 4) throw new Error('A cena aceita até quatro efeitos de partículas.');
+  const entities = objects.map(validateEntity);
+  if (new Set(entities.map(({ id }) => id)).size !== entities.length) throw new Error('Há objetos com IDs duplicados.');
+  validateModelBudget(entities.filter(({ type }) => isCatalogModel(type)).map(({ type }) => modelCatalog[type]));
+  object(lighting, Object.keys(lightingCatalog), 'iluminação');
+  let lights = DEFAULT_LIGHTING;
+  for (const [group, patch] of Object.entries(lighting)) {
+    object(patch, Object.keys(lightingCatalog[group]), group);
+    lights = changeLighting(lights, group, patch);
+  }
+  let effects = EMPTY_PARTICLES;
+  for (const effect of particles) {
+    if (!effect || typeof effect !== 'object' || Array.isArray(effect) || typeof effect.id !== 'string' ||
+        !uuid.test(effect.id)) throw new Error('ID de partículas inválido.');
+    const { id, ...patch } = effect;
+    const key = id.toLowerCase();
+    if (Object.hasOwn(effects, key)) throw new Error('Há efeitos com IDs duplicados.');
+    effects = changeParticles(effects, { operation: 'add', id: key, patch });
+  }
+  return { entities, lighting: lights, particles: effects };
+}
+
+export async function readSceneFile(file) {
+  if (!file || file.size > LOCAL_SCENE_BYTES) throw new Error('O arquivo JSON deve ter até 1 MiB.');
+  let raw;
+  try { raw = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())); }
+  catch { throw new Error('Arquivo JSON inválido ou corrompido.'); }
+  return { raw, snapshot: parseSceneDocument(raw) };
+}
+
+export function checkSharedSceneSize(document) {
+  if (new TextEncoder().encode(JSON.stringify(document)).length > SHARED_SCENE_BYTES)
+    throw new Error('A cena excede 192 KiB para criação compartilhada. Ela ainda pode ser importada no modo individual.');
+}
+
+export function sceneSummary({ entities, particles }) {
+  return `${entities.length} objetos · ${Object.keys(particles).length} efeitos de partículas`;
+}

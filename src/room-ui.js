@@ -1,4 +1,5 @@
 import { normalizeRoomCode, temporaryInviteUrl } from './temporary-room-access.js';
+import { readSceneFile, checkSharedSceneSize, sceneSummary } from './scene-import.js';
 
 export function roomClock(info, now = performance.now()) {
   const remaining = Math.max(0, Date.parse(info.expiresAtUtc) - Date.parse(info.serverUtc));
@@ -23,6 +24,12 @@ export function bindRoomDialog(dialog, invitation, signal) {
   const name = dialog.querySelector('#temporary-room-name');
   const code = dialog.querySelector('#temporary-room-code');
   const displayName = dialog.querySelector('#collaboration-name');
+  const seedType = dialog.querySelector('#temporary-scene-source');
+  const seedFile = dialog.querySelector('#temporary-scene-file');
+  const seedStatus = dialog.querySelector('[data-room-seed-status]');
+  let seed;
+  let seedSupported = false;
+  let fileGeneration = 0;
   const message = dialog.querySelector('[data-room-availability]');
   let available = false;
   let busy = false;
@@ -37,18 +44,41 @@ export function bindRoomDialog(dialog, invitation, signal) {
   function sync() {
     const create = mode.value === 'create';
     const join = mode.value === 'join';
+    const fromFile = create && seedType.value === 'file';
+    dialog.querySelector('[data-room-seed-file]').hidden = !fromFile;
     dialog.querySelector('[data-room-create]').hidden = !create;
     dialog.querySelector('[data-room-join]').hidden = !join;
     name.required = create;
     code.required = join;
     mode.disabled = displayName.disabled = name.disabled = code.disabled = busy || locked;
-    submit.disabled = busy || (!locked && (create || join) && !available);
+    seedType.disabled = seedFile.disabled = busy || locked;
+    for (const option of seedType.options) option.disabled = option.value !== 'empty' && !seedSupported;
+    submit.disabled = busy || (!locked && (((create || join) && !available) ||
+      (create && seedType.value !== 'empty' && !seedSupported) || (fromFile && !seed)));
     submit.dataset.loading = String(busy);
     submit.textContent = busy ? 'Aguarde…' : locked ? 'Reconectar à sala' :
       create ? 'Criar sala' : join ? 'Entrar com código' : 'Entrar na sala pública';
   }
 
   mode.addEventListener('change', sync, { signal });
+  seedType.addEventListener('change', sync, { signal });
+  seedFile.addEventListener('change', async () => {
+    const current = ++fileGeneration;
+    seed = null;
+    sync();
+    seedStatus.textContent = '';
+    if (!seedFile.files[0]) return;
+    seedStatus.textContent = 'Validando arquivo…';
+    try {
+      const { raw, snapshot } = await readSceneFile(seedFile.files[0]);
+      checkSharedSceneSize(raw);
+      if (fileGeneration !== current) return;
+      seed = raw;
+      seedStatus.textContent = sceneSummary(snapshot) + '. A cena individual será preservada se a criação falhar.';
+    } catch (error) {
+      if (fileGeneration === current) seedStatus.textContent = error.message;
+    } finally { if (fileGeneration === current) sync(); }
+  }, { signal });
   code.addEventListener('change', () => { code.value = normalizeRoomCode(code.value); }, { signal });
   sync();
 
@@ -69,6 +99,7 @@ export function bindRoomDialog(dialog, invitation, signal) {
         const status = await loader(signal);
         if (id !== checkId || signal.aborted) return;
         available = status.enabled;
+        seedSupported = status.seedVersion === 1;
         if (status.capacity) dialog.querySelector('[data-room-create-capacity]').textContent = status.capacity;
         message.textContent = available ? '' : 'Salas temporárias indisponíveis. Você pode usar o modo individual ou a sala pública.';
       } catch {
@@ -86,6 +117,7 @@ export function bindRoomDialog(dialog, invitation, signal) {
       const normalized = normalizeRoomCode(code.value);
       return {
         mode: mode.value, displayName: displayName.value.trim(), name: name.value.trim(),
+        seedType: seedType.value, seed,
         code: normalized,
         expectedRoomId: normalized === normalizeRoomCode(invitation?.code) ? invitation?.roomId : null,
       };

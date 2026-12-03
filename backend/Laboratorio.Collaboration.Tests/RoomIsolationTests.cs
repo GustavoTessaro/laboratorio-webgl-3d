@@ -186,6 +186,87 @@ public sealed class RoomIsolationTests
     private static string Id(JsonElement room) => room.GetProperty("roomId").GetString()!;
 
     [Fact]
+    public async Task SceneSeedIsValidatedAtomicAndBoundToTheOriginalCreation()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"lab-seed-{Guid.NewGuid():N}.db");
+        var clock = new TestClock();
+        var failure = new AmbiguousEnvironment();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var token = timeout.Token;
+        var objectId = Guid.NewGuid();
+        var particleId = Guid.NewGuid();
+        JsonElement Seed(string color = "#123456", string type = "box") => JsonSerializer.SerializeToElement(new
+        {
+            format = "laboratorio-webgl-3d-scene", schemaVersion = 1,
+            scene = new
+            {
+                objects = new[] { new
+                {
+                    id = objectId, name = "Objeto importado", type, color, materialMode = "solid",
+                    geometryParameters = new { width = 1.2 },
+                    materialSettings = new { kind = "standard", textureId = "wood" },
+                    position = new { x = 0, y = 4, z = 0 }, rotation = new { x = 0, y = 0, z = 0 },
+                    scale = new { x = 1, y = 1, z = 1 }, animation = new { enabled = false, axis = "y", speed = 1 },
+                    trajectory = (object?)null
+                } },
+                lighting = new { environment = new { gridVisible = false } },
+                particles = new[] { new { id = particleId, type = "fountain", count = 50, seed = 11 } }
+            }
+        });
+        var request = new CreateTemporaryRoomRequest("Importada", "Ana",
+            Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), clock.Now.ToUnixTimeSeconds(), Seed());
+        JsonElement created;
+        try
+        {
+            await using (var app = await StartHostAsync(path, clock, failure, token))
+            {
+                await using var client = await Client.ConnectAsync(Endpoint(app), "", token);
+                await using var db = await app.Services.GetRequiredService<IDbContextFactory<RoomDbContext>>()
+                    .CreateDbContextAsync(token);
+                Assert.Contains("[ROOM:validation]", (await client.Invoke("CreateTemporaryRoom", 13,
+                    request with { Scene = Seed(type: "local-model") })).Error);
+                Assert.Contains("[ROOM:validation]", (await client.Invoke("CreateTemporaryRoom", 13,
+                    request with { Scene = Seed(color: "https://invalid.test") })).Error);
+                Assert.Empty(await db.Rooms.ToArrayAsync(token));
+                failure.Armed = true;
+                Assert.Contains("[ROOM:ambiguous]", (await client.Invoke("CreateTemporaryRoom", 13, request)).Error);
+                Assert.Empty(await db.Rooms.ToArrayAsync(token));
+                Assert.Empty(await db.RoomEntities.ToArrayAsync(token));
+                failure.CreationCommit.Armed = true;
+                Assert.Contains("[ROOM:ambiguous]", (await client.Invoke("CreateTemporaryRoom", 13, request)).Error);
+                var retry = await client.Invoke("CreateTemporaryRoom", 13, request);
+                Assert.Null(retry.Error);
+                created = retry.Result;
+                Assert.Single(await db.Rooms.ToArrayAsync(token));
+                Assert.Single(await db.RoomEntities.ToArrayAsync(token));
+                Assert.Contains("[ROOM:validation]", (await client.Invoke("CreateTemporaryRoom", 13,
+                    request with { Scene = Seed("#ffffff") })).Error);
+                await client.CloseAsync();
+                await app.StopAsync(token);
+            }
+            await using var restarted = await StartHostAsync(path, clock, new(), token);
+            await using var resumed = await Client.ConnectAsync(Endpoint(restarted), "", token);
+            await using var publicClient = await Client.ConnectAsync(Endpoint(restarted), "", token);
+            var recovered = await resumed.Invoke("JoinTemporaryRoom", 13, new
+            {
+                code = created.GetProperty("code").GetString(), displayName = "Ana", expectedRoomId = Id(created)
+            });
+            Assert.Null(recovered.Error);
+            var snapshot = recovered.Result;
+            Assert.Equal(objectId, snapshot.GetProperty("entities")[0].GetProperty("id").GetGuid());
+            Assert.False(snapshot.GetProperty("lighting").GetProperty("settings").GetProperty("environment")
+                .GetProperty("gridVisible").GetBoolean());
+            Assert.Equal(11, snapshot.GetProperty("particles").GetProperty("effects")
+                .GetProperty(particleId.ToString()).GetProperty("seed").GetInt32());
+            Assert.Empty((await publicClient.Join("Pública")).Result.GetProperty("entities").EnumerateArray());
+        }
+        finally
+        {
+            foreach (var file in new[] { path, path + "-shm", path + "-wal" }) File.Delete(file);
+        }
+    }
+
+    [Fact]
     public async Task LifeCycleRetainsCreationReplayAndPersistsVacancyAcrossRestarts()
     {
         var path = Path.Combine(Path.GetTempPath(), $"lab-lifecycle-{Guid.NewGuid():N}.db");

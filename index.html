@@ -49,7 +49,18 @@
           <div data-room-create hidden>
             <label for="temporary-room-name">Nome da sala</label>
             <input id="temporary-room-name" maxlength="64" />
-            <p>A sala começa vazia. Dura até 24 horas e expira após duas horas sem participantes. Capacidade de até <span data-room-create-capacity>10</span> participantes.</p>
+            <label for="temporary-scene-source">Cena inicial</label>
+            <select id="temporary-scene-source" class="geometry-select">
+              <option value="empty">Cena vazia</option>
+              <option value="current">Usar minha cena individual atual</option>
+              <option value="file">Importar arquivo JSON</option>
+            </select>
+            <div data-room-seed-file hidden>
+              <label for="temporary-scene-file">Arquivo de cena</label>
+              <input type="file" id="temporary-scene-file" accept=".json,application/json" />
+              <p data-room-seed-status role="status"></p>
+            </div>
+            <p>A sala dura até 24 horas e expira após duas horas sem participantes. Capacidade de até <span data-room-create-capacity>10</span> participantes.</p>
           </div>
           <div data-room-join hidden>
             <label for="temporary-room-code">Código de oito caracteres</label>
@@ -94,6 +105,19 @@
             <button class="collaboration-submit" type="submit">Baixar JSON</button>
           </div>
         </form>
+      </dialog>
+
+      <dialog id="scene-import-dialog" class="collaboration-dialog" aria-labelledby="scene-import-title">
+        <h2 id="scene-import-title">Importar cena</h2>
+        <p>A importação substituirá a cena individual atual, incluindo os modelos particulares abertos.</p>
+        <label for="scene-import-file">Arquivo de cena JSON</label>
+        <input id="scene-import-file" type="file" accept=".json,application/json" />
+        <p data-import-details role="status"></p>
+        <div class="collaboration-dialog-actions">
+          <button class="object-action" type="button" data-import-export-backup>Exportar cena atual</button>
+          <button class="object-action" type="button" data-import-cancel>Cancelar</button>
+          <button class="collaboration-submit" type="button" data-import-apply disabled>Substituir cena</button>
+        </div>
       </dialog>
 
       <main class="workspace">
@@ -141,6 +165,7 @@
           </div>
           <div class="scene-file-actions">
             <button class="object-action" type="button" data-export-current-scene>Exportar cena</button>
+            <button class="object-action" type="button" data-import-scene>Importar cena</button>
           </div>
           <p class="object-action-message" data-export-status role="status"></p>
 

@@ -131,6 +131,7 @@ app.MapGet("/", () => Results.Ok(new
     revision = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion,
     room = "laboratorio-principal",
     temporaryRoomsEnabled = temporaryRooms.Enabled,
+    temporarySceneSeedVersion = 1,
     temporaryRoomParticipantCapacity = temporaryRooms.ParticipantsPerRoom,
 }));
 app.MapGet("/health/live", () => Results.Ok(new { status = "alive" }));

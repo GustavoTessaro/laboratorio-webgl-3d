@@ -736,23 +736,25 @@ public sealed partial class RoomPersistenceService(
         }
         else
         {
-            CopyToRecord(entity, storedEntity);
+            CopyToRecord(RoomId, entity, storedEntity);
         }
 
         room.UpdatedAtUtc = DateTime.UtcNow;
         await context.SaveChangesAsync();
     }
 
-    private RoomEntityRecord ToRecord(EntityDto entity)
+    private RoomEntityRecord ToRecord(EntityDto entity) => ToRecord(RoomId, entity);
+
+    internal static RoomEntityRecord ToRecord(string roomId, EntityDto entity)
     {
         var record = new RoomEntityRecord();
-        CopyToRecord(entity, record);
+        CopyToRecord(roomId, entity, record);
         return record;
     }
 
-    private void CopyToRecord(EntityDto entity, RoomEntityRecord record)
+    private static void CopyToRecord(string roomId, EntityDto entity, RoomEntityRecord record)
     {
-        record.RoomId = RoomId;
+        record.RoomId = roomId;
         record.Id = entity.Id;
         record.Name = entity.Name;
         record.Type = entity.Type;

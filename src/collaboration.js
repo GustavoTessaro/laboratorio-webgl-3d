@@ -448,5 +448,6 @@ export async function fetchRoomAvailability(signal) {
   return {
     enabled: status.protocolVersion === COLLABORATION_PROTOCOL_VERSION && status.temporaryRoomsEnabled === true,
     capacity: status.temporaryRoomParticipantCapacity,
+    seedVersion: status.temporarySceneSeedVersion,
   };
 }

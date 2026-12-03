@@ -1,6 +1,8 @@
 import { bindRoomDialog, bindRoomPanel } from './room-ui.js';
 import { bindSceneExportDialog } from './scene-export-dialog.js';
 import { createSceneExport } from './scene-export.js';
+import { bindImportDialog } from './scene-import-dialog.js';
+import { checkSharedSceneSize, parseSceneDocument } from './scene-import.js';
 import { createTemporaryRoomRequest, isRoomCode, readTemporaryInvite } from './temporary-room-access.js';
 import { bindLocalModeExit } from './local-mode-exit.js';
 import { bindDeleteConfirmation } from './delete-confirmation.js';
@@ -206,6 +208,21 @@ try {
   endedExportButton.addEventListener('click', () => {
     if (endedScene) exportDialog.open(endedScene, endedExportButton);
   }, { signal });
+  const importDialog = bindImportDialog(document.querySelector('#scene-import-dialog'), {
+    canImport: () => !roomRequested,
+    backup: (trigger) => exportDialog.open(currentExportSource(), trigger),
+    async apply(snapshot, importSignal) {
+      await prepareCatalogModels(snapshot.entities, modelLibrary, isCatalogModel, importSignal);
+      if (roomRequested) throw new Error('Volte ao modo individual antes de importar.');
+      await sceneControls.importScene(snapshot, importSignal);
+      lightingSession.replaceLocal(snapshot.lighting);
+      particleSession.replaceLocal(snapshot.particles);
+      roomEndPanel.hidden = true;
+      endedScene = null;
+      renderEntityList();
+      syncSelectedEntity();
+    },
+  }, signal);
 
   function currentExportSource() {
     return {
@@ -334,6 +351,7 @@ try {
       `${mode} · ${state === 'disconnected' ? 'desconectado da sala' : text}`;
     if (previousMessage !== label) collaborationStatus.textContent = label;
     localModeExit.setRoomRequested(roomRequested);
+    importDialog.sync();
     collaborationOpenButton.hidden = state === 'connected';
     collaborationConnected = state === 'connected';
     const buttonText = {
@@ -946,6 +964,26 @@ try {
         choice.mode === 'create' ? 'Informe o nome da sala.' : 'Informe um código válido de oito caracteres.');
       return;
     }
+    let seedDocument;
+    if (!activeRoom && choice.mode === 'create') {
+      try {
+        if (choice.seedType === 'file') {
+          if (!choice.seed) throw new Error('Selecione um arquivo de cena válido.');
+          seedDocument = choice.seed;
+        } else if (choice.seedType === 'current') {
+          const source = currentExportSource();
+          if (source.privateNames.length && !window.confirm(
+            `Os modelos particulares ficarão fora da nova sala: ${source.privateNames.join(', ')}. Continuar?`,
+          )) return;
+          seedDocument = createSceneExport(source);
+          parseSceneDocument(seedDocument);
+        }
+        if (seedDocument) checkSharedSceneSize(seedDocument);
+      } catch (error) {
+        showCollaborationMessage(error.message);
+        return;
+      }
+    }
 
     requestedMode = activeRoom ? requestedMode : choice.mode;
     roomEndPanel.hidden = true;
@@ -970,9 +1008,12 @@ try {
         if (!current()) return;
         if (choice.mode === 'join') target = { code: choice.code, roomId: choice.expectedRoomId };
         if (choice.mode === 'create') {
+          const seedKey = seedDocument ? JSON.stringify(seedDocument) : '';
           if (!creationAttempt || creationAttempt.request.name !== choice.name ||
-              creationAttempt.request.displayName !== displayName) {
-            creationAttempt = { request: createTemporaryRoomRequest(choice.name, displayName) };
+              creationAttempt.request.displayName !== displayName || creationAttempt.seedKey !== seedKey) {
+            const request = createTemporaryRoomRequest(choice.name, displayName);
+            if (seedDocument) request.scene = seedDocument;
+            creationAttempt = { request, seedKey };
           }
           const draft = creationAttempt;
           if (!draft.result) {
@@ -1000,6 +1041,10 @@ try {
       }
     } catch (error) {
       if (!current() || error.name === 'AbortError') return;
+      if (!activeRoom && choice.mode === 'create') {
+        modelControls.setParked(sceneControls.setPrivateModelsVisible(true));
+        renderEntityList();
+      }
       if (!['unavailable', 'error'].includes(collaborationStatus.dataset.state)) {
         setCollaborationStatus('error', 'Não foi possível entrar na sala.');
       }

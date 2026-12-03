@@ -547,6 +547,15 @@ export function createScene(container, {
     getSharedEntities: entityRegistry.getSharedEntities,
     getPrivateModelNames: entityRegistry.getPrivateModelNames,
     applySharedSnapshot,
+    async importScene(snapshot, signal) {
+      const prepared = particles.prepareReplacement(snapshot.particles);
+      try {
+        await entityRegistry.importEntities(snapshot.entities, signal);
+        prepared.commit();
+      } finally {
+        prepared.dispose();
+      }
+    },
     applyEnvironmentEntities,
     applySharedEntity,
     removeSharedEntity,

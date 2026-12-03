@@ -41,6 +41,7 @@ public sealed class RoomDbContext(DbContextOptions<RoomDbContext> options) : DbC
             entity.Property(room => room.Name).HasMaxLength(64).HasDefaultValue("Laboratório principal");
             entity.Property(room => room.AccessCodeDigest).HasMaxLength(32).IsFixedLength();
             entity.Property(room => room.ManagementCredentialDigest).HasMaxLength(32).IsFixedLength();
+            entity.Property(room => room.CreationSceneHash).HasMaxLength(64);
             entity.HasIndex(room => room.AccessCodeDigest).IsUnique()
                 .HasFilter("[AccessCodeDigest] IS NOT NULL");
             entity.HasIndex(room => new { room.Kind, room.ExpiresAtUtc });
@@ -90,6 +91,7 @@ public sealed class RoomRecord
     public DateTime? CreatedAtUtc { get; init; }
     public DateTime? ExpiresAtUtc { get; init; }
     public DateTime? ClosedAtUtc { get; set; }
+    public string? CreationSceneHash { get; init; }
     public DateTime? EmptySinceUtc { get; set; }
     public byte[]? AccessCodeDigest { get; init; }
     public byte[]? ManagementCredentialDigest { get; init; }

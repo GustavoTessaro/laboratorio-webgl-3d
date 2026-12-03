@@ -182,7 +182,7 @@ public sealed partial class RoomPersistenceService
         };
     }
 
-    private static void WriteCanonicalProperties(Utf8JsonWriter writer, JsonElement element)
+    internal static void WriteCanonicalProperties(Utf8JsonWriter writer, JsonElement element)
     {
         switch (element.ValueKind)
         {

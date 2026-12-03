@@ -240,7 +240,7 @@ a {
   color: #f1c75b !important;
 }
 
-#collaboration-mode {
+:is(#collaboration-mode, #temporary-scene-source) {
   width: 100%;
 }
 
