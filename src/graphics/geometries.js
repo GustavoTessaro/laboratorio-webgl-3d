@@ -6,20 +6,25 @@ export const GEOMETRY_BUDGET = { vertices: 8192, triangles: 8192 };
 export { catalog as geometries };
 
 const factories = {
-  box: (p) => new THREE.BoxGeometry(p.width, p.height, p.depth, p.widthSegments, p.heightSegments, p.depthSegments),
-  sphere: (p) => new THREE.SphereGeometry(p.radius, p.widthSegments, p.heightSegments),
-  pyramid: (p) => new THREE.ConeGeometry(p.radius, p.height, 4),
-  torus: (p) => new THREE.TorusGeometry(p.radius, p.tube, p.radialSegments, p.tubularSegments),
-  cylinder: (p) => new THREE.CylinderGeometry(p.radiusTop, p.radiusBottom, p.height, p.radialSegments, p.heightSegments),
-  cone: (p) => new THREE.ConeGeometry(p.radius, p.height, p.radialSegments, p.heightSegments),
-  plane: (p) => new THREE.PlaneGeometry(p.width, p.height, p.widthSegments, p.heightSegments),
-  capsule: (p) => new THREE.CapsuleGeometry(p.radius, p.length, p.capSegments, p.radialSegments, p.heightSegments),
-  tetrahedron: (p) => new THREE.TetrahedronGeometry(p.radius, p.detail),
-  octahedron: (p) => new THREE.OctahedronGeometry(p.radius, p.detail),
-  dodecahedron: (p) => new THREE.DodecahedronGeometry(p.radius, p.detail),
-  icosahedron: (p) => new THREE.IcosahedronGeometry(p.radius, p.detail),
-  torusKnot: (p) => new THREE.TorusKnotGeometry(p.radius, p.tube, p.tubularSegments, p.radialSegments, p.p, p.q),
+  box: [THREE.BoxGeometry, 'BoxGeometry', 'width', 'height', 'depth', 'widthSegments', 'heightSegments', 'depthSegments'],
+  sphere: [THREE.SphereGeometry, 'SphereGeometry', 'radius', 'widthSegments', 'heightSegments'],
+  pyramid: [THREE.ConeGeometry, 'ConeGeometry', 'radius', 'height', 4],
+  torus: [THREE.TorusGeometry, 'TorusGeometry', 'radius', 'tube', 'radialSegments', 'tubularSegments'],
+  cylinder: [THREE.CylinderGeometry, 'CylinderGeometry', 'radiusTop', 'radiusBottom', 'height', 'radialSegments', 'heightSegments'],
+  cone: [THREE.ConeGeometry, 'ConeGeometry', 'radius', 'height', 'radialSegments', 'heightSegments'],
+  plane: [THREE.PlaneGeometry, 'PlaneGeometry', 'width', 'height', 'widthSegments', 'heightSegments'],
+  capsule: [THREE.CapsuleGeometry, 'CapsuleGeometry', 'radius', 'length', 'capSegments', 'radialSegments', 'heightSegments'],
+  tetrahedron: [THREE.TetrahedronGeometry, 'TetrahedronGeometry', 'radius', 'detail'],
+  octahedron: [THREE.OctahedronGeometry, 'OctahedronGeometry', 'radius', 'detail'],
+  dodecahedron: [THREE.DodecahedronGeometry, 'DodecahedronGeometry', 'radius', 'detail'],
+  icosahedron: [THREE.IcosahedronGeometry, 'IcosahedronGeometry', 'radius', 'detail'],
+  torusKnot: [THREE.TorusKnotGeometry, 'TorusKnotGeometry', 'radius', 'tube', 'tubularSegments', 'radialSegments', 'p', 'q'],
 };
+
+export function geometryConstructor({ type, parameters }) {
+  const [Geometry, name, ...fields] = factories[type];
+  return { Geometry, name, args: fields.map((key) => typeof key === 'number' ? key : parameters[key]) };
+}
 
 export function describeGeometry(type, overrides = null) {
   if (!Object.hasOwn(catalog, type)) throw new Error(`Forma geométrica desconhecida: ${type}`);
@@ -65,7 +70,12 @@ function geometryHalfSize(type, p) {
 }
 
 export function createGeometry(spec) {
-  const geometry = spec.model ? createModelingGeometry(spec) : factories[spec.type](spec.parameters);
+  let geometry;
+  if (spec.model) geometry = createModelingGeometry(spec);
+  else {
+    const { Geometry, args } = geometryConstructor(spec);
+    geometry = new Geometry(...args);
+  }
   const vertices = geometry.getAttribute('position').count;
   const triangles = (geometry.index?.count ?? vertices) / 3;
   if (vertices > GEOMETRY_BUDGET.vertices || triangles > GEOMETRY_BUDGET.triangles) {

@@ -5,7 +5,7 @@ const projectionHints = {
 
 const number = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
 
-export function bindCameraControls(root, scene, signal) {
+export function bindCameraControls(root, scene, signal, onChange = () => {}) {
   const projection = root.querySelector('#camera-projection');
   const hint = root.querySelector('#camera-projection-hint');
   const fov = root.querySelector('#camera-fov');
@@ -34,6 +34,7 @@ export function bindCameraControls(root, scene, signal) {
     targets.forEach((input, index) => {
       if (root.ownerDocument.activeElement !== input) input.value = state.target[index].toFixed(2);
     });
+    onChange('camera');
   }
 
   function syncSpace() {
@@ -42,6 +43,7 @@ export function bindCameraControls(root, scene, signal) {
     spaceStatus.textContent = scaling
       ? 'Em uso: locais. A escala segue os eixos do objeto no Three.js.'
       : `Em uso: ${effective === 'world' ? 'globais' : 'locais'}.`;
+    onChange('transforms');
   }
 
   function run(action, unavailable = 'Conclua o arraste do gizmo antes de alterar a câmera.') {

@@ -108,6 +108,7 @@ try {
     isLocked: isLockedByAnother,
     canDragPoints: () => !roomRequested || collaborationConnected,
     beginPointEdit,
+    getConfirmedEntity: (id) => roomRequested ? serverEntities.get(id) ?? null : undefined,
     onDelete(id) {
       if (!roomRequested) {
         sceneControls.removeEntity(id);
@@ -683,6 +684,7 @@ try {
   function publishEntity(entity, { continuous, before }) {
     if (!entity) return Promise.resolve();
     if (continuous) return previews.push(entity);
+    panel.refreshEducation('transforms');
     return enqueueOperation({ kind: 'update', entity, before, final: true });
   }
 
@@ -921,6 +923,7 @@ try {
         if (!beginContinuousEdit(entityId, sceneControls.cancelTransformEdit)) return false;
       } else {
         endContinuousEdit(entityId, activeEdits.get(entityId), finalEntity);
+        panel.refreshEducation('transforms');
       }
     },
   });

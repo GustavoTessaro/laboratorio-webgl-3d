@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createEducationCatalog, educationCatalog } from '../src/education/catalog.js';
+import { bindEducationHelp, exampleTokens } from '../src/education/help-panel.js';
+import { createGeometry, describeGeometry, geometries } from '../src/graphics/geometries.js';
+import { encodeModelingPoints } from '../src/graphics/modeling-geometries.js';
+import { createViewCamera } from '../src/graphics/view-camera.js';
+
+test('the initial catalog resolves unique topics and covers all fifteen procedural generators', () => {
+  const topic = educationCatalog.resolve('geometry');
+  assert.equal(educationCatalog.resolve('__proto__'), null);
+  assert.throws(() => createEducationCatalog([topic, topic]), /duplicado/);
+  assert.equal(Object.keys(geometries).length, 15);
+  for (const type of Object.keys(geometries)) {
+    const spec = describeGeometry(type);
+    const data = topic.read({ entity: { geometrySpec: spec } });
+    const lesson = topic.present(data);
+    const mesh = createGeometry(spec);
+    assert.ok(lesson.code.includes(`new THREE.${mesh.type}(`), type);
+    assert.deepEqual(topic.present(data), lesson);
+    assert.ok(lesson.values.every(({ label }) => label), type);
+    assert.ok(lesson.links.every(({ url }) => url.startsWith('https://threejs.org/docs/')));
+    mesh.dispose();
+  }
+});
+
+test('geometry examples follow selection, current segments and the draft or confirmed source', () => {
+  const topic = educationCatalog.resolve('geometry');
+  const base = describeGeometry('sphere', { radius: 0.7, widthSegments: 22 });
+  const changed = describeGeometry('sphere', { radius: 1.2, widthSegments: 26 });
+  const entity = { geometrySpec: base };
+  const confirmed = { type: 'sphere', geometryParameters: base.overrides };
+  const old = topic.read({ entity, confirmed });
+  assert.match(topic.present(old).code, /SphereGeometry\(0\.7, 22,/);
+  assert.match(old.source, /confirmados/);
+  entity.geometryPreview = { spec: changed };
+  const preview = topic.read({ entity, confirmed });
+  assert.match(topic.present(preview).code, /SphereGeometry\(1\.2, 26,/);
+  assert.match(preview.source, /Prévia/);
+  assert.notEqual(old.key, preview.key);
+  assert.match(topic.present(topic.read({ entity: { geometrySpec: describeGeometry('torus') } })).code, /TorusGeometry/);
+  assert.match(topic.read({ entity: { geometrySpec: changed }, confirmed }).source, /aguardando/);
+});
+
+test('modeling examples show authored points, angles in radians and the current extrusion options', () => {
+  const topic = educationCatalog.resolve('geometry');
+  const make = (type, points, parameters) => topic.present(topic.read({
+    entity: { geometrySpec: describeGeometry(type, { ...encodeModelingPoints(points), ...parameters }) },
+  }));
+  const lathe = make('lathe', [[0.15, -1], [0.8, 1]], { startAngle: 90, sweepAngle: 180 });
+  assert.match(lathe.code, /\[0\.15, -1\], \[0\.8, 1\]/);
+  assert.match(lathe.code, /degToRad\(90\), THREE.MathUtils.degToRad\(180\)/);
+  const extrude = make('extrude', [[-0.8, -0.6], [1, -0.6], [1, 1], [-0.8, 1]], {
+    rounded: 1, bevelEnabled: 1, bevelSize: 0.005, depth: 1.2, depthSegments: 3,
+  });
+  assert.match(extrude.code, /\[-0\.8, -0\.6\]/);
+  assert.match(extrude.code, /const contorno = \[/);
+  assert.match(extrude.code, /depth: 1\.2, steps: 3/);
+  assert.match(extrude.code, /bevelEnabled: true/);
+});
+
+test('transform and camera examples preserve units and ignore irrelevant state', () => {
+  const transforms = educationCatalog.resolve('transforms');
+  const state = { entity: { mesh: { position: { x: 999 } } }, base: { rotation: { x: Math.PI / 2 } } };
+  const lesson = transforms.present(transforms.read(state));
+  assert.match(lesson.code, /graus = \[90, 0, 0\]/);
+  assert.doesNotMatch(lesson.code, /999/);
+  assert.match(lesson.code, /Matrix4\(\).compose/);
+  const cameras = educationCatalog.resolve('camera');
+  const stateCamera = createViewCamera();
+  stateCamera.resize(900, 450);
+  const camera = stateCamera.state();
+  const perspective = cameras.read({ camera });
+  assert.match(cameras.present(perspective).code, /PerspectiveCamera\(50, 2, 0\.1, 600\)/);
+  assert.equal(cameras.read({ camera: { ...camera, zoom: 4 } }).key, perspective.key);
+  const orthographic = cameras.present(cameras.read({ camera: { ...camera, projection: 'orthographic', zoom: 2 } }));
+  assert.match(orthographic.code, /new THREE.OrthographicCamera/);
+  assert.match(orthographic.code, /camera.zoom = 2/);
+});
+
+class Element extends EventTarget {
+  dataset = {};
+  attributes = new Map();
+  children = [];
+  text = '';
+  open = false;
+  renders = 0;
+  get textContent() { return this.text + this.children.map((node) => node.textContent).join(''); }
+  set textContent(value) { this.text = String(value); this.children = []; }
+  replaceChildren(...children) { this.text = ''; this.children = children; this.renders++; }
+  setAttribute(name, value) { this.attributes.set(name, value); }
+  focus() { this.ownerDocument.activeElement = this; }
+  show() { this.open = true; }
+  close() { this.open = false; }
+}
+
+test('one help panel renders text safely, deduplicates refreshes, copies and restores focus', async () => {
+  const elements = new Map();
+  const document = { createElement: () => Object.assign(new Element(), { ownerDocument: document }) };
+  document.createTextNode = (textContent) => ({ textContent });
+  const dialog = document.createElement('dialog');
+  dialog.querySelector = (query) => {
+    if (!elements.has(query)) elements.set(query, document.createElement('span'));
+    return elements.get(query);
+  };
+  const trigger = document.createElement('button');
+  trigger.dataset.educationTopic = 'demo';
+  let n = 1;
+  let readCount = 0;
+  const copy = [];
+  const source = '<img src=x onerror=alert(1)>\nconst x = 42;';
+  assert.equal(exampleTokens(source).map(({ text }) => text).join(''), source);
+  const catalog = createEducationCatalog([{
+    id: 'demo',
+    read: () => { readCount++; return { key: n, n }; },
+    present: ({ n }) => ({
+      title: 'Demonstração', source: 'Prévia', details: [source], values: [],
+      notes: 'Texto', code: source + n, links: [{ label: 'Inseguro', url: 'javascript:alert(1)' }],
+    }),
+  }]);
+  const lifetime = new AbortController();
+  const panel = bindEducationHelp(dialog, [trigger], {
+    readContext: () => ({}), signal: lifetime.signal, catalog, copyText: async (code) => { copy.push(code); },
+  });
+  panel.refresh();
+  assert.equal(readCount, 0);
+  trigger.dispatchEvent(new Event('click'));
+  assert.equal(dialog.open, true);
+  assert.equal(document.activeElement, dialog.querySelector('[data-education-title]'));
+  const code = dialog.querySelector('code');
+  assert.equal(code.textContent, source + '1');
+  assert.equal(dialog.querySelector('[data-education-links]').children.length, 0);
+  panel.refresh('camera');
+  assert.equal(readCount, 1);
+  panel.refresh();
+  assert.equal(code.renders, 1);
+  n = 2;
+  panel.refresh();
+  assert.equal(code.renders, 2);
+  dialog.querySelector('[data-education-copy]').dispatchEvent(new Event('click'));
+  await Promise.resolve();
+  assert.deepEqual(copy, [source + '2']);
+  assert.equal(dialog.querySelector('[data-education-feedback]').textContent, 'Código copiado.');
+  dialog.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key: 'Escape' }));
+  assert.equal(dialog.open, false);
+  assert.equal(document.activeElement, trigger);
+  assert.equal(trigger.attributes.get('aria-expanded'), 'false');
+  lifetime.abort();
+});

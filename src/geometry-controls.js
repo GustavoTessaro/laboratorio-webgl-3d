@@ -1,19 +1,7 @@
 import { bindLocalInput } from './edit-gestures.js';
 import { geometries } from './graphics/geometries.js';
 import { createModelingControls } from './modeling-controls.js';
-
-const labels = {
-  width: 'Largura', height: 'Altura', depth: 'Profundidade', radius: 'Raio',
-  widthSegments: 'Segmentos horizontais', heightSegments: 'Segmentos verticais',
-  depthSegments: 'Segmentos na profundidade', radiusTop: 'Raio superior', radiusBottom: 'Raio inferior',
-  radialSegments: 'Segmentos radiais', tubularSegments: 'Segmentos ao longo do tubo',
-  tube: 'Espessura (raio do tubo)', length: 'Comprimento sem as pontas',
-  capSegments: 'Segmentos de cada ponta', detail: 'Detalhamento das faces', p: 'Voltas P', q: 'Voltas Q',
-  startAngle: 'Ângulo inicial (°)', sweepAngle: 'Ângulo total (°)',
-  curveSegments: 'Segmentos por curva', rounded: 'Arredondar cantos',
-  bevelEnabled: 'Ativar chanfro', bevelThickness: 'Espessura do chanfro',
-  bevelSize: 'Tamanho do chanfro', bevelSegments: 'Segmentos do chanfro',
-};
+import { geometryLabels as labels } from './graphics/geometry-labels.js';
 
 function geometryHint(type) {
   switch (type) {
@@ -29,7 +17,9 @@ function geometryHint(type) {
 
 const numberFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
 
-export function bindGeometryControls(root, scene, signal, canDragPoints = () => true, beginPointEdit = () => null) {
+export function bindGeometryControls(root, scene, signal, {
+  canDragPoints = () => true, beginPointEdit = () => null, onChange = () => {},
+} = {}) {
   const document = root.ownerDocument;
   const add = root.querySelector('#add-object-shape');
   const panel = root.querySelector('[data-geometry-panel]');
@@ -128,7 +118,14 @@ export function bindGeometryControls(root, scene, signal, canDragPoints = () => 
       if (!fromDrag) scene.cancelGeometryPreview(target);
       report(error.message);
       return false;
+    } finally {
+      onChange();
     }
+  }
+
+  function cancelPreview(entity) {
+    scene.cancelGeometryPreview(entity);
+    onChange();
   }
 
   function renderFields(entity) {
@@ -138,7 +135,7 @@ export function bindGeometryControls(root, scene, signal, canDragPoints = () => 
     fields.append(hint);
     const { parameters, modeling } = geometries[entity.type];
     if (modeling) modelingControls = createModelingControls(fields, entity, modeling, {
-      edit, cancelPreview: scene.cancelGeometryPreview, getEntity: scene.getSelectedEntity, signal: fieldLifetime.signal,
+      edit, cancelPreview, getEntity: scene.getSelectedEntity, signal: fieldLifetime.signal,
       canDragPoints, clearMessage: report,
       beginPointEdit,
       serialize: () => scene.serializeEntity(entity.id),
@@ -187,7 +184,7 @@ export function bindGeometryControls(root, scene, signal, canDragPoints = () => 
         },
         restore(target, willCommit) {
           if (!willCommit) {
-            scene.cancelGeometryPreview(target);
+            cancelPreview(target);
             input.value = String(target.geometrySpec.parameters[key]);
             output.value = numberFormat.format(Number(input.value));
             report();
@@ -196,7 +193,7 @@ export function bindGeometryControls(root, scene, signal, canDragPoints = () => 
         },
         commit(value, target) {
           apply(target, value, false);
-          scene.cancelGeometryPreview(target);
+          cancelPreview(target);
           input.value = String(target.geometrySpec.parameters[key]);
           output.value = numberFormat.format(Number(input.value));
         },

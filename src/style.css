@@ -773,6 +773,129 @@ h1 {
   outline-offset: -2px;
 }
 
+.education-anchor {
+  position: relative;
+  margin-top: 12px;
+}
+
+.education-anchor > .control-category {
+  margin-top: 0;
+}
+
+.education-anchor > .control-category > summary {
+  padding-inline-end: 3.5rem;
+}
+
+.education-trigger {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
+  min-width: 2.5rem;
+  min-height: 2.1rem;
+  font-family: ui-monospace, monospace;
+}
+
+.education-trigger[aria-expanded='true'] {
+  border-color: var(--accent);
+  color: #dbe5ff;
+}
+
+.education-help {
+  position: fixed;
+  z-index: 20;
+  inset: auto auto 1rem 1rem;
+  width: min(32rem, calc(100vw - 2rem));
+  max-height: min(34rem, 52dvh);
+  margin: 0;
+  padding: 1rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: #e3e9ff;
+  background: #1a2231;
+  border: 1px solid #43516d;
+  border-radius: 0.75rem;
+  box-shadow: 0 10px 34px #0008;
+}
+
+.education-header,
+.education-code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+}
+
+.education-header h2,
+.education-code-header h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.education-header {
+  position: sticky;
+  inset-block-start: 0;
+  background: #1a2231;
+}
+
+.education-code-header h3 {
+  font-size: 0.82rem;
+}
+
+.education-help p,
+.education-values,
+.education-links {
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.education-source {
+  color: #bdd0ff;
+}
+
+.education-values {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 0.3rem 0.7rem;
+}
+
+.education-values dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.education-help pre {
+  overflow: auto;
+  max-height: 14rem;
+  padding: 0.65rem;
+  background: #101722;
+  border-radius: 0.4rem;
+  font: 0.78rem/1.55 ui-monospace, monospace;
+}
+
+.education-token-comment { color: #a0b3cc; }
+.education-token-string { color: #a7e4ba; }
+.education-token-number { color: #ffcb8d; }
+.education-token-keyword { color: #c8b9ff; }
+
+.education-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+
+.education-links a { color: #b9ceff; }
+
+@media (max-width: 640px) {
+  .education-help {
+    inset: auto 0.5rem 0.5rem;
+    width: auto;
+    max-width: none;
+    max-height: 40dvh;
+    padding: 0.75rem;
+  }
+}
+
 .geometry-select {
   width: 100%;
   min-width: 0;

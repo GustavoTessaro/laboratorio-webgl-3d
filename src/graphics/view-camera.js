@@ -74,6 +74,10 @@ export function createViewCamera() {
       projection: active.isPerspectiveCamera ? 'perspective' : 'orthographic',
       fov: perspective.fov,
       zoom: orthographic.zoom,
+      aspect,
+      near: active.near,
+      far: active.far,
+      frustum: [orthographic.left, orthographic.right, orthographic.top, orthographic.bottom],
       position: active.position.toArray(),
       target: controls?.target.toArray() ?? DEFAULT_TARGET.toArray(),
     };
@@ -106,6 +110,7 @@ export function createViewCamera() {
       perspective.aspect = aspect;
       perspective.updateProjectionMatrix();
       updateFrustum();
+      onChange(state());
     },
     setProjection(projection) {
       if (projection !== 'perspective' && projection !== 'orthographic') return;

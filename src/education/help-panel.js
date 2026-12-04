@@ -1,0 +1,135 @@
+import { educationCatalog } from './catalog.js';
+import { threeVersion } from './example-values.js';
+
+export function exampleTokens(source) {
+  const pattern = /\/\/[^\n]*|'[^'\n]*'|\b(?:import|as|from|const|new|if|else|function|return|true|false)\b|\b\d+(?:\.\d+)?(?:e[+-]?\d+)?\b/g;
+  const tokens = [];
+  let cursor = 0;
+  for (const match of source.matchAll(pattern)) {
+    const [text] = match;
+    if (match.index > cursor) tokens.push({ text: source.slice(cursor, match.index) });
+    const kind = text.startsWith('//') ? 'comment' : text.startsWith("'") ? 'string' : /^\d/.test(text) ? 'number' : 'keyword';
+    tokens.push({ text, kind });
+    cursor = match.index + text.length;
+  }
+  if (cursor < source.length) tokens.push({ text: source.slice(cursor) });
+  return tokens;
+}
+
+export function bindEducationHelp(dialog, triggers, {
+  readContext, signal, catalog = educationCatalog,
+  copyText = (text) => dialog.ownerDocument.defaultView.navigator.clipboard.writeText(text),
+}) {
+  const document = dialog.ownerDocument;
+  const title = dialog.querySelector('[data-education-title]');
+  const source = dialog.querySelector('[data-education-source]');
+  const details = dialog.querySelector('[data-education-details]');
+  const values = dialog.querySelector('[data-education-values]');
+  const version = dialog.querySelector('[data-education-version]');
+  const code = dialog.querySelector('code');
+  const notes = dialog.querySelector('[data-education-notes]');
+  const links = dialog.querySelector('[data-education-links]');
+  const feedback = dialog.querySelector('[data-education-feedback]');
+  let trigger;
+  let topic;
+  let previousKey;
+  let copyAttempt = 0;
+  version.textContent = `Exemplo didático · ${threeVersion}`;
+
+  function item(tag, text) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    return node;
+  }
+
+  function refresh(id) {
+    if (!topic || (id && topic.id !== id)) return;
+    const state = topic.read(readContext(topic.id));
+    if (!state || state.key === previousKey) return;
+    previousKey = state.key;
+    const lesson = topic.present(state);
+    title.textContent = lesson.title;
+    source.textContent = lesson.source;
+    details.replaceChildren(...lesson.details.map((text) => item('p', text)));
+    values.replaceChildren(...lesson.values.flatMap(({ label, value, unit }) => [
+      item('dt', label), item('dd', unit ? `${value} · ${unit}` : value),
+    ]));
+    notes.textContent = lesson.notes;
+    const references = lesson.links.filter(({ url }) => /^https:\/\/threejs\.org\/docs\//.test(url)).map(({ label, url }) => {
+      const link = item('a', label);
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      return link;
+    });
+    links.replaceChildren(...references);
+    if (code.textContent !== lesson.code) {
+      copyAttempt++;
+      feedback.textContent = '';
+      code.replaceChildren(...exampleTokens(lesson.code).map(({ text, kind }) => {
+        if (!kind) return document.createTextNode(text);
+        const span = item('span', text);
+        span.className = `education-token-${kind}`;
+        return span;
+      }));
+    }
+  }
+
+  function reset() {
+    copyAttempt++;
+    const previousTrigger = trigger;
+    trigger = topic = previousKey = undefined;
+    previousTrigger?.setAttribute('aria-expanded', 'false');
+    previousTrigger?.focus({ preventScroll: true });
+  }
+
+  function close() {
+    if (!dialog.open) return;
+    dialog.close();
+    reset();
+  }
+
+  for (const button of triggers) {
+    button.addEventListener('click', () => {
+      if (button === trigger) return close();
+      const next = catalog.resolve(button.dataset.educationTopic);
+      if (!next) return;
+      trigger?.setAttribute('aria-expanded', 'false');
+      trigger = button;
+      topic = next;
+      previousKey = undefined;
+      feedback.textContent = '';
+      refresh();
+      if (!dialog.open) dialog.show();
+      dialog.scrollTop = 0;
+      trigger.setAttribute('aria-expanded', 'true');
+      title.focus({ preventScroll: true });
+    }, { signal });
+  }
+  dialog.querySelector('[data-education-close]').addEventListener('click', close, { signal });
+  dialog.addEventListener('close', () => { if (!dialog.open && topic) reset(); }, { signal });
+  dialog.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    close();
+  }, { signal });
+  dialog.querySelector('[data-education-copy]').addEventListener('click', async () => {
+    const attempt = ++copyAttempt;
+    try {
+      await copyText(code.textContent);
+      if (attempt === copyAttempt) feedback.textContent = 'Código copiado.';
+    } catch {
+      if (attempt !== copyAttempt) return;
+      const selection = document.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      feedback.textContent = 'Código selecionado. Use o comando de copiar do dispositivo.';
+    }
+  }, { signal });
+  signal.addEventListener('abort', close, { once: true });
+
+  return { refresh };
+}

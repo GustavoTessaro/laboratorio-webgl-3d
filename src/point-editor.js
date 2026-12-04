@@ -154,7 +154,7 @@ export function createPointEditor(svg, {
       index = i;
       closest = distance;
     }
-    handles[index].node.focus();
+    handles[index].node.focus({ preventScroll: true });
     onSelect(index);
     if (!canDrag()) return;
     const origin = points[index];

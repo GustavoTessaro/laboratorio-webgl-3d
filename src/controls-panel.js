@@ -5,13 +5,32 @@ import { bindGeometryControls } from './geometry-controls.js';
 import { bindMaterialControls } from './material-controls.js';
 import { bindCameraControls } from './camera-controls.js';
 import { bindTrajectoryControls } from './trajectory-controls.js';
+import { bindEducationHelp } from './education/help-panel.js';
 
-export function createControlsPanel(root, sceneControls, { getLock, isLocked, onDelete, canDragPoints, beginPointEdit }) {
+export function createControlsPanel(root, sceneControls, {
+  getLock, isLocked, onDelete, canDragPoints, beginPointEdit, getConfirmedEntity,
+}) {
   const lifetime = new AbortController();
   const { signal } = lifetime;
-  const geometryControls = bindGeometryControls(root, sceneControls, signal, canDragPoints, beginPointEdit);
+  const dialog = root.ownerDocument.querySelector?.('#education-help');
+  const help = dialog && bindEducationHelp(dialog, root.querySelectorAll('[data-education-topic]'), {
+    signal,
+    readContext(id) {
+      if (id === 'camera') return { camera: sceneControls.getCameraState() };
+      const entity = sceneControls.getSelectedEntity();
+      if (id === 'geometry') return { entity, confirmed: getConfirmedEntity?.(entity?.id) };
+      return {
+        entity, base: entity ? sceneControls.serializeEntity(entity.id) : null,
+        space: sceneControls.getTransformSpace(),
+      };
+    },
+  });
+  const refreshEducation = (id) => help?.refresh(id);
+  const geometryControls = bindGeometryControls(root, sceneControls, signal, {
+    canDragPoints, beginPointEdit, onChange: () => refreshEducation('geometry'),
+  });
   const materialControls = bindMaterialControls(root, sceneControls, signal, syncSelectedEntity);
-  const cameraControls = bindCameraControls(root, sceneControls, signal);
+  const cameraControls = bindCameraControls(root, sceneControls, signal, refreshEducation);
   const trajectoryControls = bindTrajectoryControls(root.querySelector('[data-trajectory-controls]'), sceneControls,
     signal, { canDragPoints, beginPointEdit });
   const objects = bindSceneObjectList(root.querySelector('#scene-object-list'), {
@@ -65,10 +84,12 @@ export function createControlsPanel(root, sceneControls, { getLock, isLocked, on
   function syncPointEditors(entity = sceneControls.getSelectedEntity(), locked = Boolean(entity && isLocked(entity.id))) {
     geometryControls.sync(entity, locked);
     trajectoryControls.sync(entity, locked);
+    refreshEducation('geometry');
   }
 
   function syncSelectedEntity() {
     const entity = sceneControls.getSelectedEntity();
+    refreshEducation('transforms');
     const hasSelection = Boolean(entity);
     cameraControls.syncSelection(hasSelection);
     const lockedByAnotherParticipant = Boolean(entity && isLocked(entity.id));
@@ -315,6 +336,7 @@ export function createControlsPanel(root, sceneControls, { getLock, isLocked, on
     focusAfterDelete,
     syncSelectedEntity,
     syncPointEditors,
+    refreshEducation,
     renderEntityList,
     cancelLocalInputs,
     dispose() {
