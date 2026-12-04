@@ -191,3 +191,19 @@ Manter as temporárias desativadas por padrão até concluir as regressões inte
 - A V2-15G continua adiada. Inspeção visual humana, uso em dispositivos físicos, GPU real, comportamento de transportes atrás do proxy, capacidade real do App Service F1, pausa e retomada do Azure SQL e publicação real permanecem pendentes. O ambiente local não estima disponibilidade ou custo da Azure.
 
 **Parecer.** Nenhum P0 ou P1 técnico ficou aberto nos cenários executados. É possível avançar à preparação da V2.1-11 mediante aprovação. A publicação e a habilitação pública ainda dependem das condições acima.
+
+## Ajustes finais e preparação para publicação
+
+- **Modelagem.** O seletor em Objetos da cena separa as 13 geometrias convencionais de Revolução e Extrusão, agrupadas em Modelagem avançada. A criação seleciona o novo objeto pelo fluxo existente e abre Geometria do objeto para os dois tipos avançados. Os editores de perfil, contorno e parâmetros continuam no mesmo painel.
+- **Convites.** O P2 registrado na V2.1-10 foi corrigido. Alterar o fragmento no modo individual atualiza o convite e abre o diálogo quando não há outro diálogo ativo. O ingresso continua exigindo confirmação. Durante a colaboração ou uma tentativa de conexão, a mudança deixa a sessão atual intacta. O novo link pode ser usado ao sair voluntariamente e abrir Colaboração. Se outro diálogo estiver aberto no modo individual, o convite será lido ao abrir Colaboração.
+- **Versão e validação.** `package.json` e `package-lock.json` agora registram 2.1.0. O manifesto de publicação identifica o artefato pelo SHA e pelo protocolo 13. O schema do JSON permanece 1. Passaram 123 testes JavaScript, 85 testes .NET, os builds Vite e Release e `git diff --check`. O Vite manteve os avisos conhecidos. Chrome headless com SwiftShader verificou os grupos 13+2, a seleção, a abertura do painel e os dois editores em 390 px. Com SignalR e SQLite descartável, verificou a troca do código por fragmento, a confirmação explícita, a preservação da sala ativa e o uso do novo convite após sair.
+
+| Evidência da auditoria publicada | Condição para publicação |
+|---|---|
+| Produção ainda na V2.0 com protocolo 12 e sem manifesto. O último deploy observado aponta para `a21d320a24a6e9975e6467bd522cc948512dbef4`. | Publicar manualmente frontend e backend do mesmo SHA aprovado. A CI de push não executa publicação. |
+| A `main` remota auditada estava em `3bfe8eae328bd2f07b95b1cfca4280d770ccaef5`, V2.1 com protocolo 13. | Usar o SHA completo que incluir também estes ajustes e passar na CI. |
+| `FrontendOrigins__0` aponta para outro site e a V2.1 verifica a origem no próprio hub. | Na janela autorizada, alinhar a origem à URL HTTPS `https://purple-water-0ebaab710.3.azurestaticapps.net`, sem barra final, e conferir a variável `VITE_COLLABORATION_URL`. |
+| Liveness respondeu 200 e readiness respondeu 503. O histórico do banco de produção permanece sem confirmação. | Na janela autorizada, preparar recuperação, conferir o histórico e aplicar as migrations pendentes com o script consolidado. Confirmar o marco `20261203031148_AddTemporaryRoomCreationSceneHash`. Não liberar o frontend enquanto o backend não estiver pronto. |
+| Salas temporárias desativadas. A chave e a opção de ativação estavam ausentes na auditoria. | Verificar primeiro a publicação e a sala pública. Preparar chave protegida e avaliar ativação separada em piloto, conforme as condições da V2.1-09. |
+
+Na publicação autorizada, despachar **Publicação coordenada** na `main` com `release_sha`, `migration_id` e confirmação verificada de migrations. O workflow valida o backend antes de publicar o frontend. Ao final, conferir o mesmo SHA e protocolo na raiz do backend e em `/release.json`. Permanecem pendentes a execução na Azure, a capacidade do F1 e a retomada real do SQL serverless.

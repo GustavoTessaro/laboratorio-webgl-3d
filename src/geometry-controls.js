@@ -32,6 +32,7 @@ const numberFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }
 export function bindGeometryControls(root, scene, signal) {
   const document = root.ownerDocument;
   const add = root.querySelector('#add-object-shape');
+  const panel = root.querySelector('[data-geometry-panel]');
   const shape = root.querySelector('#object-shape');
   const fields = root.querySelector('[data-geometry-fields]');
   const reset = root.querySelector('[data-reset-geometry]');
@@ -42,14 +43,22 @@ export function bindGeometryControls(root, scene, signal) {
   let controls = [];
   let modelingControls;
 
-  for (const select of [add, shape]) {
-    select.replaceChildren(...Object.entries(geometries).map(([type, { name }]) => {
-      const option = document.createElement('option');
-      option.value = type;
-      option.textContent = name;
-      return option;
-    }));
+  const conventional = document.createElement('optgroup');
+  conventional.label = 'Geometrias convencionais';
+  const advanced = document.createElement('optgroup');
+  advanced.label = 'Modelagem avançada';
+  function makeOption(type, name) {
+    const option = document.createElement('option');
+    option.value = type;
+    option.textContent = name;
+    return option;
   }
+  shape.replaceChildren();
+  for (const [type, { name, modeling }] of Object.entries(geometries)) {
+    shape.append(makeOption(type, name));
+    (modeling ? advanced : conventional).append(makeOption(type, name));
+  }
+  add.replaceChildren(conventional, advanced);
 
   function report(text = '') {
     message.textContent = text;
@@ -190,7 +199,10 @@ export function bindGeometryControls(root, scene, signal) {
   }
 
   root.querySelector('[data-add-object]').addEventListener('click', () => {
-    try { scene.createEntity(add.value); }
+    try {
+      const entity = scene.createEntity(add.value);
+      if (entity.geometrySpec.model) panel.open = true;
+    }
     catch (error) {
       const status = root.querySelector('#object-action-message');
       status.textContent = error.message;

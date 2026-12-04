@@ -84,8 +84,8 @@ try {
     const before = activeEdits.get(entity.id)?.before;
     if (before) enqueueOperation({ kind: 'update', entity, before, final: false, isCurrent });
   });
-  const invitation = readTemporaryInvite(location.hash);
-  const roomDialog = bindRoomDialog(collaborationDialog, invitation, signal);
+  const roomDialog = bindRoomDialog(collaborationDialog, signal);
+  let displayedInviteHash;
   let requestedMode = 'public';
   let activeRoom = null;
   let endedScene = null;
@@ -861,6 +861,10 @@ try {
   });
 
   function openCollaboration() {
+    if (!roomRequested && displayedInviteHash !== location.hash) {
+      displayedInviteHash = location.hash;
+      roomDialog.setInvitation(readTemporaryInvite(displayedInviteHash));
+    }
     roomDialog.open();
     void roomDialog.refreshAvailability(async (requestSignal) => {
       const { fetchRoomAvailability } = await import('./collaboration.js');
@@ -869,6 +873,15 @@ try {
   }
 
   collaborationOpenButton.addEventListener('click', openCollaboration, { signal });
+  window.addEventListener('hashchange', () => {
+    if (roomRequested) return;
+    if (!readTemporaryInvite(location.hash)) {
+      displayedInviteHash = location.hash;
+      roomDialog.setInvitation(null);
+    } else if (!document.querySelector('dialog[open]:not(#collaboration-dialog)')) {
+      openCollaboration();
+    }
+  }, { signal });
   collaborationDialog.addEventListener('cancel', (event) => {
     event.preventDefault();
     useLocalButton.click();
@@ -1079,7 +1092,7 @@ try {
     if (!event.persisted) disposePage();
   }, { signal });
 
-  if (invitation) openCollaboration();
+  if (readTemporaryInvite(location.hash)) openCollaboration();
 
 } catch (error) {
   pageLifetime.abort();

@@ -18,7 +18,7 @@ export function expirationWarning(remainingMs, previous = Infinity) {
   return minutes < previous ? minutes : null;
 }
 
-export function bindRoomDialog(dialog, invitation, signal) {
+export function bindRoomDialog(dialog, signal) {
   const mode = dialog.querySelector('#collaboration-mode');
   const submit = dialog.querySelector('[type="submit"]');
   const name = dialog.querySelector('#temporary-room-name');
@@ -36,10 +36,7 @@ export function bindRoomDialog(dialog, invitation, signal) {
   let locked = false;
   let checking = false;
   let checkId = 0;
-  if (invitation) {
-    mode.value = 'join';
-    code.value = normalizeRoomCode(invitation.code);
-  }
+  let invitation;
 
   function sync() {
     const create = mode.value === 'create';
@@ -83,6 +80,13 @@ export function bindRoomDialog(dialog, invitation, signal) {
   sync();
 
   return {
+    setInvitation(next) {
+      invitation = next;
+      if (!next) return;
+      mode.value = 'join';
+      code.value = normalizeRoomCode(next.code);
+      sync();
+    },
     open() {
       if (!dialog.open) dialog.showModal();
       if (locked) submit.focus();
