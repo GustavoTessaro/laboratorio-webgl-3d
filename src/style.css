@@ -826,23 +826,77 @@ h1 {
   border-radius: 0.5rem;
 }
 
-.modeling-editor svg path,
-.modeling-editor svg line {
+.modeling-editor-expanded svg {
+  height: clamp(16rem, 50vh, 30rem);
+}
+
+.point-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.point-editor-actions button {
+  min-height: 2.5rem;
+}
+
+.modeling-editor svg path {
   fill: none;
-  stroke: #8ea7ff;
-  stroke-width: 2px;
   vector-effect: non-scaling-stroke;
 }
 
-.modeling-editor svg line {
-  stroke: #9ca9bf;
-  stroke-dasharray: 4 4;
+.modeling-editor .point-grid {
+  stroke: #334156;
 }
 
-.modeling-editor svg path:last-child {
-  stroke: #ffd479;
+.modeling-editor .point-axes {
+  stroke: #91a0b7;
+  stroke-dasharray: 4 3;
+}
+
+.modeling-editor .point-outline {
+  stroke: #8ea7ff;
+  stroke-width: 2px;
+}
+
+.modeling-editor .point-editor-draggable {
+  touch-action: none;
+}
+
+.point-handle {
+  cursor: pointer;
+}
+
+.point-editor-draggable .point-handle {
+  cursor: grab;
+}
+
+.modeling-editor .point-hit {
+  stroke: transparent;
   stroke-linecap: round;
-  stroke-width: 6px;
+  stroke-width: 30px;
+}
+
+.modeling-editor .point-dot {
+  stroke: #e5edff;
+  stroke-linecap: round;
+  stroke-width: 7px;
+  pointer-events: none;
+}
+
+.point-handle[aria-pressed='true'] .point-dot,
+.point-handle:focus-visible .point-dot {
+  stroke: #ffd479;
+  stroke-width: 11px;
+}
+
+.point-handle.point-invalid .point-dot {
+  stroke: #ff8181;
+}
+
+.point-number {
+  fill: #e5edff;
+  pointer-events: none;
 }
 
 .modeling-editor fieldset {
@@ -858,6 +912,10 @@ h1 {
 .modeling-editor fieldset button {
   grid-column: 1 / -1;
   justify-self: start;
+}
+
+.modeling-editor .point-row-selected {
+  border-color: #ffd479;
 }
 
 .environment-preview {

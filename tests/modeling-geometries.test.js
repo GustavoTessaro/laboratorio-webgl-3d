@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { createEntityRegistry } from '../src/scene.js';
 import { createGeometry, describeGeometry, geometries } from '../src/graphics/geometries.js';
 import { encodeModelingPoints } from '../src/graphics/modeling-geometries.js';
+import { createSceneExport } from '../src/scene-export.js';
+import { parseSceneDocument } from '../src/scene-import.js';
 
 const withPoints = (type, points, options) => describeGeometry(type, { ...encodeModelingPoints(points), ...options });
 
@@ -113,6 +115,9 @@ test('custom shape preview commits once, keeps authored properties and hydrates 
   const edit = { ...encodeModelingPoints(points), sweepAngle: 180 };
   registry.setGeometry(entity, 'lathe', edit, true);
   const preview = entity.mesh.geometry;
+  assert.deepEqual(registry.serializeEntity(entity.id), before);
+  assert.throws(() => registry.setGeometry(entity, 'lathe', encodeModelingPoints([[-1, 0], [1, 1]]), true));
+  assert.equal(entity.mesh.geometry, preview);
   registry.updateAnimations(0.05);
   assert.equal(confirmed.length, 0);
   assert.equal(disposed, 0);
@@ -122,6 +127,10 @@ test('custom shape preview commits once, keeps authored properties and hydrates 
   registry.setGeometry(entity, 'lathe', edit);
   assert.equal(confirmed.length, 1);
   assert.deepEqual(confirmed[0], { ...before, geometryParameters: edit });
+  const scene = createSceneExport({ entities: confirmed, particles: {} });
+  const restored = parseSceneDocument(JSON.parse(JSON.stringify(scene))).entities[0];
+  assert.equal(Object.hasOwn(restored, 'lastEditor'), false);
+  assert.deepEqual({ ...restored, lastEditor: null }, confirmed[0]);
   assert.throws(() => registry.setGeometry(entity, 'lathe', encodeModelingPoints([[4, -4], [4, 4]])), /limites/);
   const duplicate = registry.duplicateEntity(entity.id);
   assert.deepEqual(duplicate.geometrySpec.model.points, points);

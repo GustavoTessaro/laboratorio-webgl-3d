@@ -106,6 +106,7 @@ try {
   const panel = createControlsPanel(document.querySelector('.controls-panel'), sceneControls, {
     getLock: (id) => editLocks.get(id),
     isLocked: isLockedByAnother,
+    canDragPoints: () => !roomRequested,
     onDelete(id) {
       if (!roomRequested) {
         sceneControls.removeEntity(id);
@@ -1015,6 +1016,7 @@ try {
     roomEndPanel.hidden = true;
     endedScene = null;
     roomRequested = true;
+    syncSelectedEntity();
     connectionAttemptInProgress = true;
     modelControls.cancel('Carregamento cancelado ao conectar à sala.');
     modelControls.setParked(sceneControls.setPrivateModelsVisible(false));

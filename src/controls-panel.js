@@ -6,10 +6,10 @@ import { bindMaterialControls } from './material-controls.js';
 import { bindCameraControls } from './camera-controls.js';
 import { bindTrajectoryControls } from './trajectory-controls.js';
 
-export function createControlsPanel(root, sceneControls, { getLock, isLocked, onDelete }) {
+export function createControlsPanel(root, sceneControls, { getLock, isLocked, onDelete, canDragPoints }) {
   const lifetime = new AbortController();
   const { signal } = lifetime;
-  const geometryControls = bindGeometryControls(root, sceneControls, signal);
+  const geometryControls = bindGeometryControls(root, sceneControls, signal, canDragPoints);
   const materialControls = bindMaterialControls(root, sceneControls, signal, syncSelectedEntity);
   const cameraControls = bindCameraControls(root, sceneControls, signal);
   const trajectoryControls = bindTrajectoryControls(root.querySelector('[data-trajectory-controls]'), sceneControls, signal);
