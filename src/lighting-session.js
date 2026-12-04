@@ -9,9 +9,8 @@ export function createLightingSession(handlers) {
     equal: sameLighting,
     stateValue: (snapshot) => snapshot.settings,
   });
-  return {
-    ...session,
-    preview: (group, patch) => session.preview({ group, patch }),
-    commit: (group, patch) => session.commit({ group, patch }),
-  };
+  const { preview, commit } = session;
+  session.preview = (group, patch) => preview({ group, patch });
+  session.commit = (group, patch) => commit({ group, patch });
+  return session;
 }

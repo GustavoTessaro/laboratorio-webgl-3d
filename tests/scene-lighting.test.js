@@ -5,6 +5,8 @@ import { createSceneLighting } from '../src/graphics/scene-lighting.js';
 import { changeLighting, DEFAULT_LIGHTING, sameLighting } from '../src/graphics/lighting-settings.js';
 import { createLightingSession } from '../src/lighting-session.js';
 import { bindLocalInput } from '../src/edit-gestures.js';
+import { createSceneExport } from '../src/scene-export.js';
+import { parseSceneDocument } from '../src/scene-import.js';
 
 test('five sources preserve defaults and respond independently with a configurable receiver', () => {
   const scene = new THREE.Scene();
@@ -186,4 +188,46 @@ test('continuous edits produce one command and preserve a concurrent field acros
   assert.equal(requests.length, 1);
   assert.equal(view.environment.gridVisible, false);
   assert.equal(view.directional.intensity, 5);
+});
+
+test('creator and guest export confirmed lighting, including after reconnect, and import it locally', async () => {
+  let resolve;
+  const creator = createLightingSession({
+    render() {}, send: () => new Promise((ready) => { resolve = ready; }), onError: assert.fail,
+  });
+  const guest = createLightingSession({ render() {}, send: assert.fail, onError: assert.fail });
+  const exportScene = (session) => createSceneExport({ lighting: session.confirmed, entities: [], particles: {} });
+  for (const session of [creator, guest]) session.resume({ revision: 0, settings: DEFAULT_LIGHTING });
+
+  creator.commit('ambient', { intensity: 1.25 });
+  creator.preview('ambient', { intensity: 2 });
+  assert.equal(creator.pending, true);
+  assert.equal(exportScene(creator).scene.lighting.ambient.intensity, 0.7);
+  const first = changeLighting(DEFAULT_LIGHTING, 'ambient', { intensity: 1.25 });
+  resolve({ revision: 1, settings: first });
+  guest.accept({ revision: 1, settings: first });
+  await new Promise((ready) => setImmediate(ready));
+  for (const session of [creator, guest]) {
+    assert.equal(exportScene(session).scene.lighting.ambient.intensity, 1.25);
+    assert.equal(session.shared, true);
+    assert.equal(session.pending, false);
+  }
+
+  creator.commit('ambient', { intensity: 1.5 });
+  const second = changeLighting(first, 'ambient', { intensity: 1.5 });
+  for (const session of [creator, guest]) session.accept({ revision: 2, settings: second });
+  resolve({ revision: 1, settings: first });
+  await new Promise((ready) => setImmediate(ready));
+  assert.equal(exportScene(creator).scene.lighting.ambient.intensity, 1.5);
+
+  guest.pause();
+  assert.equal(exportScene(guest).scene.lighting.ambient.intensity, 1.5);
+  const recovered = changeLighting(second, 'environment', { floorVisible: true, gridVisible: false });
+  guest.resume({ revision: 3, settings: recovered });
+  const imported = parseSceneDocument(JSON.parse(JSON.stringify(exportScene(guest))));
+  assert.deepEqual(imported.lighting, recovered);
+  guest.leave();
+  guest.replaceLocal(imported.lighting);
+  guest.commit('ambient', { intensity: 1.75 });
+  assert.equal(exportScene(guest).scene.lighting.ambient.intensity, 1.75);
 });
