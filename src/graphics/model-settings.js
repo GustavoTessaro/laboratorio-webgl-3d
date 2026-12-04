@@ -4,6 +4,7 @@ export const modelLimits = catalog.limits;
 export const modelCatalog = catalog.models;
 export const PRIVATE_MODEL = 'local-model';
 export const isCatalogModel = (type) => Object.hasOwn(modelCatalog, type);
+export const modelUrl = (type) => `${import.meta.env?.BASE_URL ?? '/'}models/${modelCatalog[type].file}`;
 
 export function validateModelBudget(models) {
   if (models.length > modelLimits.sceneModels) throw new Error('Limite de seis modelos 3D por cena.');

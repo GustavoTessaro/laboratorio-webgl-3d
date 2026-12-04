@@ -1,6 +1,6 @@
 import { Box3, Group, LoadingManager, Sphere, Vector3 } from 'three';
 import { validateGltf } from './gltf-validation.js';
-import { modelCatalog, modelLimits } from './model-settings.js';
+import { modelCatalog, modelLimits, modelUrl } from './model-settings.js';
 
 function resourceTracker() {
   const geometries = new Set();
@@ -180,7 +180,7 @@ export function createModelLibrary() {
       const entry = modelCatalog[type];
       if (!Object.hasOwn(modelCatalog, type)) throw new Error('Modelo de catálogo desconhecido.');
       const task = (async () => {
-        const response = await fetch(`${import.meta.env?.BASE_URL ?? '/'}models/${entry.file}`, { signal: lifetime.signal, redirect: 'error' });
+        const response = await fetch(modelUrl(type), { signal: lifetime.signal, redirect: 'error' });
         if (!response.ok) throw new Error('Não foi possível carregar o exemplo local.');
         const asset = await loadModelAsset(await response.arrayBuffer(), entry.name, lifetime.signal);
         if (['bytes', 'vertices', 'triangles', 'meshes', 'materials', 'textures', 'pixels'].some((k) => asset.info[k] !== entry[k]) ||

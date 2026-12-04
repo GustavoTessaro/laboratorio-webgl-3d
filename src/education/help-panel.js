@@ -2,13 +2,13 @@ import { educationCatalog } from './catalog.js';
 import { threeVersion } from './example-values.js';
 
 export function exampleTokens(source) {
-  const pattern = /\/\/[^\n]*|'[^'\n]*'|\b(?:import|as|from|const|new|if|else|function|return|true|false)\b|\b\d+(?:\.\d+)?(?:e[+-]?\d+)?\b/g;
+  const pattern = /\/\/[^\n]*|'[^'\n]*'|"(?:\\.|[^"\\\n])*"|\b(?:import|as|from|const|let|new|if|else|for|function|return|true|false|async|await|class|extends|uniform|varying|attribute|float|vec[234]|void)\b|\b\d+(?:\.\d+)?(?:e[+-]?\d+)?\b/g;
   const tokens = [];
   let cursor = 0;
   for (const match of source.matchAll(pattern)) {
     const [text] = match;
     if (match.index > cursor) tokens.push({ text: source.slice(cursor, match.index) });
-    const kind = text.startsWith('//') ? 'comment' : text.startsWith("'") ? 'string' : /^\d/.test(text) ? 'number' : 'keyword';
+    const kind = text.startsWith('//') ? 'comment' : /^['"]/.test(text) ? 'string' : /^\d/.test(text) ? 'number' : 'keyword';
     tokens.push({ text, kind });
     cursor = match.index + text.length;
   }

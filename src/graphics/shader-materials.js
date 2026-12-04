@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { shaderSources } from './shader-sources.js';
 import { shaderParameters } from './shader-settings.js';
 
-const uniformName = (key) => `u${key[0].toUpperCase()}${key.slice(1)}`;
+export const uniformName = (key) => `u${key[0].toUpperCase()}${key.slice(1)}`;
 
 export function createPresetMaterial(id) {
   const material = new THREE.ShaderMaterial({

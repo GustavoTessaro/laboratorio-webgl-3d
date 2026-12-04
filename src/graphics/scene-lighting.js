@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { WORKSPACE_SIZE } from './scene-assets.js';
 import { DEFAULT_LIGHTING } from './lighting-settings.js';
 
-const sizes = {
+export const SHADOW_MAP_SIZES = {
   low: { directional: 512, spot: 512, point: 128 },
   medium: { directional: 1024, spot: 1024, point: 256 },
   high: { directional: 2048, spot: 1024, point: 256 },
@@ -62,7 +62,7 @@ export function createSceneLighting(scene, maxTextureSize = 4096) {
   }
 
   function apply(settings) {
-    const quality = sizes[settings.environment.shadowQuality];
+    const quality = SHADOW_MAP_SIZES[settings.environment.shadowQuality];
     for (const [group, light] of Object.entries(lights)) {
       const config = settings[group];
       light.visible = config.enabled;
