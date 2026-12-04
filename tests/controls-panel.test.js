@@ -21,6 +21,7 @@ test('the panel cancels a local color preview on a foreign lock and removes list
   };
   querySelector('#scene-object-list').querySelectorAll = () => [];
   const ownerDocument = Object.assign(new EventTarget(), { createElement: () => new Control() });
+  ownerDocument.createElementNS = () => Object.assign(new Control(), { ownerDocument });
   Object.assign(querySelector('[data-trajectory-controls]'), { querySelector, ownerDocument });
   let visualColor = '#6c8cff';
   const entity = {

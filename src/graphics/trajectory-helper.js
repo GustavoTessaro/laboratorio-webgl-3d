@@ -23,8 +23,9 @@ export function createTrajectoryHelper(scene, readBaseTransform) {
   return {
     setVisible(value) { enabled = value; if (!value) group.visible = false; },
     update(entity) {
-      const next = entity?.trajectoryPreview === undefined ? entity?.trajectoryMotion : entity.trajectoryPreview;
-      group.visible = Boolean(enabled && next);
+      const next = entity?.trajectoryPointMotion ??
+        (entity?.trajectoryPreview === undefined ? entity?.trajectoryMotion : entity.trajectoryPreview);
+      group.visible = Boolean((enabled || entity?.pointTrajectoryEdit) && next);
       if (motion && motion !== next && !group.visible) {
         motion = null;
         for (const child of group.children) replacePoints(child, []);

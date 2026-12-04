@@ -6,8 +6,15 @@ internal static class EntityEditIntent
 {
     public static EntityDto Merge(EntityDto before, EntityDto after, EntityDto confirmed, bool final)
     {
+        var modelingPreview = before.Type == after.Type && after.Type == confirmed.Type &&
+            after.Type is "lathe" or "extrude" && before.Name == after.Name;
+        var trajectoryPreview = before.Trajectory is { Type: "bezier" or "catmull" } prior &&
+            after.Trajectory is { } next && confirmed.Trajectory is { } current &&
+            (prior with { Points = null }) == (next with { Points = null }) &&
+            (current with { Points = null }) == (next with { Points = null });
         var geometry = MergeGroup("geometria", (before.Type, before.Name, before.GeometryParameters),
-            (after.Type, after.Name, after.GeometryParameters), (confirmed.Type, confirmed.Name, confirmed.GeometryParameters));
+            (after.Type, after.Name, after.GeometryParameters), (confirmed.Type, confirmed.Name, confirmed.GeometryParameters),
+            modelingPreview);
         return confirmed with
         {
             Type = geometry.Type,
@@ -20,15 +27,15 @@ internal static class EntityEditIntent
             MaterialMode = MergeGroup("modo de exibição", before.MaterialMode, after.MaterialMode, confirmed.MaterialMode),
             MaterialSettings = MergeGroup("material, textura ou shader", before.MaterialSettings, after.MaterialSettings, confirmed.MaterialSettings),
             Animation = MergeGroup("rotação automática", before.Animation, after.Animation, confirmed.Animation),
-            Trajectory = MergeGroup("trajetória", before.Trajectory, after.Trajectory, confirmed.Trajectory)
+            Trajectory = MergeGroup("trajetória", before.Trajectory, after.Trajectory, confirmed.Trajectory, trajectoryPreview)
         };
 
-        T MergeGroup<T>(string label, T baseline, T requested, T current, bool transform = false)
+        T MergeGroup<T>(string label, T baseline, T requested, T current, bool allowPreview = false)
         {
             var equal = EqualityComparer<T>.Default;
             if (equal.Equals(baseline, requested)) return current;
-            if (!final && !transform)
-                throw new InvalidOperationException("Somente transformações podem ser enviadas como prévia.");
+            if (!final && !allowPreview)
+                throw new InvalidOperationException($"O grupo {label} não aceita esta prévia.");
             if (equal.Equals(current, baseline) || equal.Equals(current, requested)) return requested;
             throw RoomOperationFailure.Domain("conflict", $"Conflito em {label}. A alteração confirmada por outro participante foi preservada.");
         }

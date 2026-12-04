@@ -378,7 +378,7 @@ public sealed class RoomStateStore
                 throw new InvalidOperationException("O modelo de uma entidade existente não pode ser trocado.");
             if (!final)
             {
-                if (entity.Trajectory != committed.Trajectory)
+                if (before is null && entity.Trajectory != committed.Trajectory)
                     throw new InvalidOperationException("Alterações de trajetória precisam de confirmação final.");
                 _locks[entity.Id] = _locks[entity.Id] with { HasPreview = true };
                 return entity with { LastEditor = committed.LastEditor };

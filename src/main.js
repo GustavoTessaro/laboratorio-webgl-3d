@@ -82,7 +82,7 @@ try {
   const retryTimers = new Map();
   const previews = createTransformPreviews((entity, isCurrent) => {
     const before = activeEdits.get(entity.id)?.before;
-    if (before) enqueueOperation({ kind: 'update', entity, before, final: false, isCurrent });
+    if (before) return enqueueOperation({ kind: 'update', entity, before, final: false, isCurrent });
   });
   const roomDialog = bindRoomDialog(collaborationDialog, signal);
   let displayedInviteHash;
@@ -106,7 +106,8 @@ try {
   const panel = createControlsPanel(document.querySelector('.controls-panel'), sceneControls, {
     getLock: (id) => editLocks.get(id),
     isLocked: isLockedByAnother,
-    canDragPoints: () => !roomRequested,
+    canDragPoints: () => !roomRequested || collaborationConnected,
+    beginPointEdit,
     onDelete(id) {
       if (!roomRequested) {
         sceneControls.removeEntity(id);
@@ -241,6 +242,7 @@ try {
     const replace = change.mode === 'replace';
     if (replace) {
       modelControls.cancel('Carregamento cancelado pela troca de cena.');
+      for (const id of activeEdits.keys()) cancelContinuousEdit(id);
       cancelLocalInputs();
       lightingControls.cancel();
       particleControls.cancel();
@@ -378,9 +380,7 @@ try {
       lightingSession.pause();
       particleControls.cancel();
       particleSession.pause();
-      for (const id of activeEdits.keys()) previews.end(id);
-      activeEdits.clear();
-      sceneControls.cancelTransformEdit();
+      for (const id of activeEdits.keys()) cancelContinuousEdit(id);
       cancelLocalInputs();
       participants.clear();
       editLocks.clear();
@@ -444,8 +444,7 @@ try {
   }
 
   function discardProvisionalView(id) {
-    previews.end(id);
-    activeEdits.delete(id);
+    cancelContinuousEdit(id);
     cancelLocalInputs(id);
     sceneControls.removeSharedEntity(id);
     renderEntityList();
@@ -456,13 +455,12 @@ try {
     if (signal.aborted) return;
     const authoritative = serverEntities.get(entityId);
     if (!authoritative || activeEdits.has(entityId)) return;
-    sceneControls.clearRemoteTransformPreview(entityId);
     const visible = editJournal.project(authoritative);
     makeRoomForConfirmedEntities([authoritative]);
     if (!sameEntityState(sceneControls.serializeEntity(entityId), visible)) {
       cancelLocalInputs(entityId);
       sceneControls.applySharedEntity(visible);
-    }
+    } else sceneControls.clearRemoteTransformPreview(entityId);
     const local = sceneControls.getEntity(entityId);
     if (local) local.lastEditor = authoritative.lastEditor ?? null;
     updatePresence(entityId);
@@ -495,13 +493,26 @@ try {
     }
     const connectionId = client?.connection.connectionId;
     const sameConnection = () => client?.connected && client.connection.connectionId === connectionId;
+    const pointEdit = Boolean(operation.pointLease);
+    const previewEdit = !final ? activeEdits.get(entity.id) : null;
     try {
+      if (pointEdit && !operation.sent && !operation.pointLease()) {
+        finishEdit(operation);
+        return;
+      }
       const result = await deliverEntityEdit(client, {
         ...operation,
         isCurrent: () => current() && (!operation.isCurrent || operation.isCurrent()),
+        canSend: () => (!pointEdit || operation.sent || operation.pointLease()) &&
+          (!previewEdit?.point || (previewEdit.current() && client?.heldLocks.has(entity.id))),
+        onSending: () => { if (pointEdit) operation.sent = true; },
       }, (id) => serverEntities.has(id));
       if (!current() || !final) return;
       if (result.status === 'offline' || (result.status === 'locked' && result.lock.ownerName)) {
+        if (pointEdit && !operation.sent) {
+          finishEdit(operation);
+          return;
+        }
         deferOperation(operation);
         if (result.lock) showCollaborationMessage(`Edição aguardando o bloqueio de ${result.lock.ownerName}.`);
         return;
@@ -513,16 +524,23 @@ try {
       }
       finishEdit(operation);
     } catch (error) {
-      if (!final || !current()) return;
+      if (!current()) return;
       const result = classifyRoomFailure(error, sameConnection());
-      if (result.terminal) {
+      if (!final) {
+        if (result.terminal && previewEdit?.point && previewEdit.current()) {
+          cancelContinuousEdit(entity.id);
+          reportOperationResult(result);
+        }
+        return;
+      }
+      if (result.terminal || (pointEdit && !operation.sent)) {
         finishEdit(operation);
         reportOperationResult(result);
       } else {
         retryOperation(operation, result);
       }
     } finally {
-      if (current() && sameConnection() && !activeEdits.has(entity.id) && client.heldLocks.has(entity.id)) {
+      if (final && current() && sameConnection() && !activeEdits.has(entity.id) && client.heldLocks.has(entity.id)) {
         try { await client.releaseEditLock(entity.id); }
         catch (error) { showCollaborationMessage(`Falha ao liberar o bloqueio: ${error.message}`); }
       }
@@ -652,7 +670,8 @@ try {
       editJournal.track(operation);
     }
     if (!collaborationConnected) {
-      if (operation.final !== false) deferOperation(operation);
+      if (operation.pointLease) finishEdit(operation);
+      else if (operation.final !== false) deferOperation(operation);
       return Promise.resolve();
     }
     scheduledOperations.add(operation);
@@ -695,6 +714,7 @@ try {
     // from the local edit journal. A reconnect keeps the room's own queue.
     if (joining && !activeRoom && snapshot.temporaryRoom) resetEntityOperations();
     modelControls.cancel('Carregamento cancelado pela sincronização da cena.');
+    for (const id of activeEdits.keys()) cancelContinuousEdit(id);
     cancelLocalInputs();
     serverEntities.clear();
     for (const entity of snapshot.entities) {
@@ -755,11 +775,15 @@ try {
         restoreServerEntity(entity.id);
       },
       onEntityPreviewed: (entity) => {
-        if (serverEntities.has(entity.id) && !activeEdits.has(entity.id)) sceneControls.applyRemoteTransformPreview(entity);
+        if (serverEntities.has(entity.id) && !activeEdits.has(entity.id)) {
+          const pointPreviewChanged = sceneControls.applyRemoteTransformPreview(entity);
+          if (pointPreviewChanged && sceneControls.getSelectedEntity()?.id === entity.id) panel.syncPointEditors();
+        }
       },
       onEntityDeleted: (entityId) => {
-        cancelLocalInputs(entityId);
         serverEntities.delete(entityId);
+        cancelContinuousEdit(entityId);
+        cancelLocalInputs(entityId);
         editLocks.delete(entityId);
         sceneControls.removeSharedEntity(entityId);
         renderEntityList();
@@ -772,9 +796,12 @@ try {
         } else {
           editLocks.set(lock.entityId, lock);
         }
-        if (ownLock && lock.participantId !== collaborationClient.connection.connectionId &&
-            activeEdits.has(lock.entityId)) {
-          sceneControls.cancelTransformEdit();
+        if (ownLock && lock.participantId !== collaborationClient.connection.connectionId) {
+          const edit = activeEdits.get(lock.entityId);
+          if (!edit || edit.leaseReady) {
+            collaborationClient.heldLocks.delete(lock.entityId);
+            cancelContinuousEdit(lock.entityId);
+          }
         }
         updatePresence(lock.entityId);
         renderEntityList();
@@ -786,7 +813,7 @@ try {
         }
       },
       onLockLost: (entityId) => {
-        if (activeEdits.has(entityId)) sceneControls.cancelTransformEdit();
+        cancelContinuousEdit(entityId);
         restoreServerEntity(entityId);
         if (sceneControls.getSelectedEntity()?.id === entityId) syncSelectedEntity();
         showCollaborationMessage('O bloqueio expirou; a última versão compartilhada foi restaurada.');
@@ -804,6 +831,78 @@ try {
     return client;
   }
 
+  function beginContinuousEdit(id, cancel) {
+    if (activeEdits.has(id)) return null;
+    const client = collaborationClient;
+    const connectionId = client?.connection.connectionId;
+    const epoch = roomEpoch;
+    const edit = {
+      before: sceneControls.serializeEntity(id), cancel,
+      current: () => epoch === roomEpoch && activeEdits.get(id) === edit && !signal.aborted,
+      connected: () => client === collaborationClient && client?.connected &&
+        client.connection.connectionId === connectionId,
+    };
+    activeEdits.set(id, edit);
+    if (edit.connected()) {
+      previews.start(id);
+      edit.acquisition = operationQueue.then(async () => {
+        if (!edit.current() || !edit.connected()) return false;
+        const lock = await client.acquireEditLock(id);
+        if (!lock.granted) throw new Error(lock.reason ?? `Objeto bloqueado por ${lock.ownerName}.`);
+        if (!edit.current() || !edit.connected()) return false;
+        edit.leaseReady = true;
+        return true;
+      }).catch((error) => {
+        if (edit.current()) {
+          cancelContinuousEdit(id);
+          showCollaborationMessage(error.message);
+        }
+        return false;
+      });
+      operationQueue = edit.acquisition;
+    }
+    return edit;
+  }
+
+  function cancelContinuousEdit(id) {
+    const edit = activeEdits.get(id);
+    if (!edit) return;
+    edit.cancel();
+    if (edit.current()) endContinuousEdit(id, edit);
+  }
+
+  function endContinuousEdit(id, edit, finalEntity, pointEdit = false) {
+    if (!edit?.current()) return;
+    previews.end(id);
+    activeEdits.delete(id);
+    const client = collaborationClient;
+    if (finalEntity) enqueueOperation({
+      kind: 'update', entity: finalEntity, before: edit.before, final: true,
+      pointLease: pointEdit ? () => edit.connected() && client.heldLocks.has(id) : null,
+    });
+    restoreServerEntity(id);
+    operationQueue = operationQueue.then(async () => {
+      if (edit.connected() && !activeEdits.has(id) && client.heldLocks.has(id)) await client.releaseEditLock(id);
+    }).catch((error) => showCollaborationMessage(`Falha ao finalizar a edição: ${error.message}`));
+  }
+
+  function beginPointEdit(entity, cancel) {
+    if (!roomRequested) return null;
+    if (!collaborationConnected || !serverEntities.has(entity.id) || isLockedByAnother(entity.id)) return false;
+    const id = entity.id;
+    const edit = beginContinuousEdit(id, cancel);
+    if (!edit) return false;
+    edit.point = true;
+    return {
+      preview(snapshot) { if (edit.current()) previews.push(snapshot); },
+      cancel() { endContinuousEdit(id, edit); },
+      commit(snapshot) {
+        previews.end(id);
+        void edit.acquisition.then((acquired) => endContinuousEdit(id, edit, acquired ? snapshot : null, true));
+      },
+    };
+  }
+
   sceneControls.setCollaborationHandlers({
     onEntityCreated: (entity) => {
       if (entity.id !== '00000000-0000-4000-8000-000000000001') {
@@ -819,44 +918,18 @@ try {
     onEditStateChange: (entityId, editing, finalEntity) => {
       if (sceneControls.getEntity(entityId)?.privateModel) return;
       if (editing) {
-        const edit = { before: sceneControls.serializeEntity(entityId) };
-        activeEdits.set(entityId, edit);
-        if (!collaborationConnected) return;
-        previews.start(entityId);
-        operationQueue = operationQueue.then(async () => {
-          if (activeEdits.get(entityId) !== edit || !collaborationClient?.connected) return;
-          const lock = await collaborationClient.acquireEditLock(entityId);
-          if (!lock.granted) throw new Error(lock.reason ?? `Objeto bloqueado por ${lock.ownerName}.`);
-        }).catch((error) => {
-          if (activeEdits.get(entityId) !== edit) return;
-          sceneControls.cancelTransformEdit();
-          restoreServerEntity(entityId);
-          syncSelectedEntity();
-          showCollaborationMessage(error.message);
-        });
-        return;
+        if (!beginContinuousEdit(entityId, sceneControls.cancelTransformEdit)) return false;
+      } else {
+        endContinuousEdit(entityId, activeEdits.get(entityId), finalEntity);
       }
-
-      previews.end(entityId);
-      const edit = activeEdits.get(entityId);
-      activeEdits.delete(entityId);
-      if (!edit) return;
-      if (finalEntity) {
-        enqueueOperation({ kind: 'update', entity: finalEntity, before: edit.before, final: true });
-      }
-      restoreServerEntity(entityId);
-      operationQueue = operationQueue.then(async () => {
-        if (!activeEdits.has(entityId) && collaborationClient?.connected &&
-            collaborationClient.heldLocks.has(entityId)) {
-          await collaborationClient.releaseEditLock(entityId);
-        }
-      }).catch((error) => {
-        showCollaborationMessage(`Falha ao finalizar a edição: ${error.message}`);
-      });
     },
   });
 
   sceneControls.setSelectionChangeHandler(() => {
+    const selectedId = sceneControls.getSelectedEntity()?.id;
+    for (const [id, edit] of activeEdits) {
+      if (edit.point && id !== selectedId) cancelContinuousEdit(id);
+    }
     renderEntityList();
     syncSelectedEntity();
   });
@@ -903,6 +976,7 @@ try {
   }
 
   function resetEntityOperations() {
+    for (const id of activeEdits.keys()) cancelContinuousEdit(id);
     roomEpoch += 1;
     operationQueue = Promise.resolve();
     pendingOperations.length = 0;

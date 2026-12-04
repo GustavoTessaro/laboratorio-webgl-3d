@@ -145,3 +145,29 @@ test('custom shape preview commits once, keeps authored properties and hydrates 
   assert.deepEqual(registry.getSharedEntities(), snapshots);
   registry.dispose();
 });
+
+test('remote model and trajectory previews are visual and release restores the confirmed resources', () => {
+  const registry = createEntityRegistry(new THREE.Scene());
+  const entity = registry.createEntity('lathe', { x: 0, y: 4, z: 0 });
+  registry.setTrajectory(entity, { type: 'bezier' });
+  const confirmed = registry.serializeEntity(entity.id);
+  const original = entity.mesh.geometry;
+  const moved = entity.geometrySpec.model.points.map(([x, y], i) => [i === 3 ? x + 0.15 : x, y]);
+  const trajectory = {
+    ...confirmed.trajectory,
+    points: confirmed.trajectory.points.map((point, i) => i === 0 ? { ...point, x: -1.25 } : point),
+  };
+  registry.applyRemoteTransformPreview({ ...confirmed, geometryParameters: encodeModelingPoints(moved), trajectory });
+  assert.notEqual(entity.mesh.geometry, original);
+  assert.equal(entity.trajectoryDraft.points[0].x, -1.25);
+  assert.equal(entity.trajectoryPreview, null);
+  assert.deepEqual(registry.serializeEntity(entity.id), confirmed);
+  let disposals = 0;
+  entity.mesh.geometry.addEventListener('dispose', () => { disposals++; });
+  registry.clearRemoteTransformPreview(entity.id);
+  assert.equal(entity.mesh.geometry, original);
+  assert.equal(disposals, 1);
+  assert.equal(entity.trajectoryDraft, undefined);
+  assert.deepEqual(registry.serializeEntity(entity.id), confirmed);
+  registry.dispose();
+});

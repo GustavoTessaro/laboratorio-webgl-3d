@@ -29,7 +29,7 @@ class ParametricTrajectory extends THREE.Curve {
   }
 }
 
-export function createTrajectoryCurve(settings) {
+export function createTrajectoryCurve(settings, measureLength = true) {
   let curve;
   if (settings.points) {
     const points = settings.points.map(({ x, y, z }) => new THREE.Vector3(x, y, z));
@@ -42,7 +42,7 @@ export function createTrajectoryCurve(settings) {
     curve = new ParametricTrajectory(settings);
   }
   curve.arcLengthDivisions = 512;
-  curve.getLengths();
+  if (measureLength) curve.getLengths();
   return curve;
 }
 

@@ -56,6 +56,7 @@ export function createEntityEditJournal(equal) {
 export async function deliverEntityEdit(client, operation, exists) {
   const { entity, before, final, isCurrent } = operation;
   if (isCurrent && !isCurrent()) return { status: 'obsolete' };
+  if (operation.canSend && !operation.canSend()) return { status: 'obsolete' };
   if (!client?.connected) return { status: 'offline' };
   if (!exists(entity.id)) return { status: 'removed' };
   const connectionId = client.connection.connectionId;
@@ -65,6 +66,8 @@ export async function deliverEntityEdit(client, operation, exists) {
   if (!lock.granted) return { status: 'locked', lock };
   if (isCurrent && !isCurrent()) return { status: 'obsolete', acquired: true };
   if (!exists(entity.id)) return { status: 'removed', acquired: true };
+  if (operation.canSend && !operation.canSend()) return { status: 'obsolete', acquired: true };
+  operation.onSending?.();
   await client.updateEntity({ before, after: entity, final });
   return { status: stillConnected() ? 'sent' : 'offline', acquired: true };
 }

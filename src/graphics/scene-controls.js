@@ -124,6 +124,10 @@ export function bindTransformEditing(controls, registry, { onStart, onPreview, o
     }
     const entity = registry.getEntity(controls.object?.userData.entityId);
     if (!entity) return;
+    if (!entity.remoteTransformPreview && (entity.geometryPreview?.pointEdit || entity.pointTrajectoryEdit)) {
+      controls.pointerUp(null);
+      return;
+    }
     if (entity.geometryPreview || entity.trajectoryPreview !== undefined || entity.previewMaterialSettings) {
       registry.cancelGeometryPreview(entity);
       registry.cancelTrajectoryPreview(entity);
@@ -136,7 +140,11 @@ export function bindTransformEditing(controls, registry, { onStart, onPreview, o
       initialPose: registry.serializeEntity(entity.id, entity.mesh),
     };
     entity.editingTransform = true;
-    onStart?.(entity.id);
+    if (onStart?.(entity.id) === false) {
+      edit = null;
+      entity.editingTransform = false;
+      controls.pointerUp(null);
+    }
   }
 
   function handleObjectChange() {

@@ -50,6 +50,25 @@ export function createTransformPreviews(send, timers = globalThis) {
     edits.delete(id);
   }
 
+  function schedule(id, edit) {
+    if (edit.timer !== null || edit.sending || !edit.latest) return;
+    edit.timer = timers.setTimeout(() => {
+      edit.timer = null;
+      const snapshot = edit.latest;
+      edit.latest = null;
+      const current = () => edits.get(id) === edit;
+      if (!current()) return;
+      const delivery = send(snapshot, current);
+      if (!delivery?.then) return;
+      edit.sending = true;
+      const settle = () => {
+        edit.sending = false;
+        if (current()) schedule(id, edit);
+      };
+      void delivery.then(settle, settle);
+    }, 100);
+  }
+
   return {
     start(id) {
       end(id);
@@ -59,11 +78,7 @@ export function createTransformPreviews(send, timers = globalThis) {
       const edit = edits.get(snapshot.id);
       if (!edit) return;
       edit.latest = snapshot;
-      if (edit.timer !== null) return;
-      edit.timer = timers.setTimeout(() => {
-        edit.timer = null;
-        send(edit.latest, () => edits.get(snapshot.id) === edit);
-      }, 100);
+      schedule(snapshot.id, edit);
     },
     end,
   };

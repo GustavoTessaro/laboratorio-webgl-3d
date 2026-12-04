@@ -5,7 +5,7 @@ import { createPointEditor } from './point-editor.js';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export function createModelingControls(fields, entity, info, {
-  edit, cancelPreview, getEntity, canDragPoints, clearMessage, signal,
+  edit, cancelPreview, getEntity, canDragPoints, beginPointEdit, serialize, clearMessage, signal,
 }) {
   const document = fields.ownerDocument;
   const type = entity.type;
@@ -59,18 +59,41 @@ export function createModelingControls(fields, entity, info, {
   let disabled = false;
   let selected = 0;
   let hasSelectedPoint = false;
+  let sharedGesture = null;
   const graphic = createPointEditor(diagram, {
     label: lathe ? 'Perfil em raio e altura, com eixo Y' : 'Contorno no plano XY',
     closed: !lathe,
     includeOriginX: lathe,
     canDrag,
     onSelect: select,
+    onStart() {
+      const gesture = beginPointEdit(entity, () => graphic.cancel());
+      if (gesture === false) return false;
+      sharedGesture = gesture;
+    },
     onEdit(index, candidate, preview) {
       const points = entity.geometrySpec.model.points.map((point, i) => i === index ? candidate : point);
-      return changePoints(points, preview, {}, true);
+      const result = changePoints(points, preview || Boolean(sharedGesture), {}, true);
+      if (!result || !sharedGesture) return result;
+      const snapshot = {
+        ...serialize(),
+        geometryParameters: entity.geometryPreview?.spec.overrides ?? entity.geometrySpec.overrides,
+      };
+      if (preview) sharedGesture.preview(snapshot);
+      else {
+        const gesture = sharedGesture;
+        sharedGesture = null;
+        cancelPreview(entity);
+        gesture.commit(snapshot);
+        sync();
+      }
+      return true;
     },
     onCancel(keepMessage) {
       cancelPreview(entity);
+      const gesture = sharedGesture;
+      sharedGesture = null;
+      gesture?.cancel();
       if (!keepMessage) clearMessage();
       sync();
     },
@@ -83,7 +106,7 @@ export function createModelingControls(fields, entity, info, {
   });
 
   function canDrag() {
-    return !disabled && getEntity() === entity && canDragPoints();
+    return !disabled && !entity.editingTransform && getEntity() === entity && canDragPoints();
   }
 
   function select(index) {
@@ -113,7 +136,7 @@ export function createModelingControls(fields, entity, info, {
     removeSelected.disabled = disabled || entity.geometrySpec.model.points.length <= (lathe ? 2 : 3);
     const instruction = canDrag()
       ? 'Arraste um ponto ou pressione Enter sobre ele para abrir suas coordenadas.'
-      : 'Selecione um ponto e use os campos numéricos. O arraste está disponível no modo individual.';
+      : 'Use os campos numéricos quando disponíveis. Aguarde a conexão ou a liberação do objeto para arrastar.';
     if (hint.textContent !== instruction) hint.textContent = instruction;
     graphic.update(model.points, model.outline, selected);
   }

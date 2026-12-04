@@ -161,3 +161,29 @@ test('a final confirmation invalidates both timer and queued previews from the g
   queued.shift()();
   assert.deepEqual(sent, [2, 'final']);
 });
+
+test('a slow transport retains only the latest preview while another is in flight', async () => {
+  const timers = [];
+  const sent = [];
+  let complete;
+  const previews = createTransformPreviews((snapshot) => {
+    sent.push(snapshot.x);
+    return new Promise((resolve) => { complete = resolve; });
+  }, {
+    setTimeout(callback) { timers.push(callback); return callback; },
+    clearTimeout() {},
+  });
+  previews.start('object');
+  previews.push({ id: 'object', x: 1 });
+  timers.shift()();
+  for (const x of [2, 3, 4]) previews.push({ id: 'object', x });
+  assert.equal(timers.length, 0);
+  complete();
+  await Promise.resolve();
+  timers.shift()();
+  assert.deepEqual(sent, [1, 4]);
+  previews.end('object');
+  complete();
+  await Promise.resolve();
+  assert.equal(timers.length, 0);
+});

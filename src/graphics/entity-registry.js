@@ -137,7 +137,7 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     }
   }
 
-  function setTrajectory(entity, input, preview = false) {
+  function setTrajectory(entity, input, preview = false, pointEdit = false) {
     if (entity.editingTransform) return false;
     const settings = normalizeTrajectory(input);
     const base = validTransforms.get(entity.id);
@@ -146,7 +146,17 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
       requireTrajectoryFit(settings, base, halfSizeFor(entity, entity.geometryPreview.spec), entity.animation);
     }
     if (preview) {
-      entity.trajectoryPreview = settings?.enabled ? createTrajectoryMotion(settings) : null;
+      if (sameTrajectory(entity.trajectoryDraft, settings) && entity.trajectoryPreview !== undefined) return true;
+      const previous = entity.trajectoryPreview ?? entity.trajectoryMotion;
+      entity.trajectoryDraft = settings;
+      const motion = settings?.enabled || (pointEdit && settings?.points) ? createTrajectoryMotion(settings) : null;
+      if (pointEdit && motion && previous) {
+        motion.elapsed = previous.elapsed;
+        motion.paused = previous.paused;
+      }
+      entity.trajectoryPreview = settings?.enabled ? motion : null;
+      entity.trajectoryPointMotion = pointEdit ? motion : null;
+      entity.pointTrajectoryEdit = pointEdit;
       applyVisualPose(entity);
       return true;
     }
@@ -155,7 +165,12 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     const before = serializeEntity(entity);
     if (entity.trajectory?.enabled && !settings?.enabled) entity.rotationPhase = 0;
     entity.trajectory = settings;
+    const previous = entity.trajectoryMotion;
     entity.trajectoryMotion = settings?.enabled ? createTrajectoryMotion(settings) : null;
+    if (pointEdit && previous && entity.trajectoryMotion) {
+      entity.trajectoryMotion.elapsed = previous.elapsed;
+      entity.trajectoryMotion.paused = previous.paused;
+    }
     applyVisualPose(entity);
     onEntityChanged(serializeEntity(entity), before);
     return true;
@@ -164,6 +179,9 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
   function cancelTrajectoryPreview(entity) {
     if (entity.trajectoryPreview === undefined) return;
     entity.trajectoryPreview = undefined;
+    entity.trajectoryDraft = undefined;
+    entity.pointTrajectoryEdit = false;
+    entity.trajectoryPointMotion = null;
     if (!entity.editingTransform) applyVisualPose(entity);
   }
 
@@ -581,7 +599,7 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     applyVisualPose(entity);
   }
 
-  function setGeometry(entity, type, parameters, previewOnly = false) {
+  function setGeometry(entity, type, parameters, previewOnly = false, pointEdit = false) {
     if (entity.model) return false;
     if (entity.editingTransform) throw new Error('Conclua a transformação antes de editar a geometria.');
     const spec = describeGeometry(type, parameters);
@@ -600,7 +618,7 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     }
     const wave = shaderDisplacement(effectiveSettings(entity));
     const activeTrajectory = entity.trajectory?.enabled || entity.trajectoryPreview?.settings.enabled || wave;
-    if (activeTrajectory && positionCorrection.lengthSq() > BOUNDS_EPSILON ** 2) {
+    if ((activeTrajectory || pointEdit) && positionCorrection.lengthSq() > BOUNDS_EPSILON ** 2) {
       throw new Error('A geometria ultrapassaria os limites da cena na posição base da trajetória.');
     }
     const correctedPosition = previewOnly || activeTrajectory ? base.position : base.position.clone().add(positionCorrection);
@@ -618,7 +636,7 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
       const original = preview?.original ?? entity.mesh.geometry;
       if (preview) entity.mesh.geometry.dispose();
       entity.mesh.geometry = geometry;
-      entity.geometryPreview = { original, spec };
+      entity.geometryPreview = { original, spec, pointEdit };
     }
     if (previewOnly) {
       applyVisualPose(entity);
@@ -812,15 +830,23 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     } else {
       entity.remoteTransformPreview = null;
       const base = validTransforms.get(entity.id);
+      const previousMotion = entity.trajectoryPreview ?? entity.trajectoryMotion;
+      const previousTrajectory = entity.trajectory;
       cancelTrajectoryPreview(entity);
       const trajectory = normalizeTrajectory(snapshot.trajectory);
       const trajectoryChanged = !sameTrajectory(entity.trajectory, trajectory);
       if (entity.trajectory?.enabled && !trajectory?.enabled) entity.rotationPhase = 0;
-      cancelGeometryPreview(entity);
       const typeChanged = entity.type !== snapshot.type;
       const spec = entity.model ? entity.geometrySpec : describeGeometry(snapshot.type, snapshot.geometryParameters);
       const geometryChanged = typeChanged ||
         !sameGeometryParameters(entity.geometrySpec.overrides, spec.overrides);
+      const preview = entity.geometryPreview;
+      const reuseGeometry = geometryChanged && preview?.spec.type === spec.type &&
+        sameGeometryParameters(preview.spec.overrides, spec.overrides);
+      if (reuseGeometry) {
+        preview.original.dispose();
+        entity.geometryPreview = null;
+      } else cancelGeometryPreview(entity);
       const transformChanged = ['position', 'rotation', 'scale'].some((key) =>
         ['x', 'y', 'z'].some((axis) => base[key][axis] !== snapshot[key][axis]),
       );
@@ -828,9 +854,11 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
         entity.animation.enabled !== snapshot.animation.enabled ||
         entity.animation.axis !== snapshot.animation.axis;
       if (geometryChanged) {
-        const geometry = createGeometry(spec);
-        entity.mesh.geometry.dispose();
-        entity.mesh.geometry = geometry;
+        if (!reuseGeometry) {
+          const geometry = createGeometry(spec);
+          entity.mesh.geometry.dispose();
+          entity.mesh.geometry = geometry;
+        }
         entity.geometrySpec = spec;
       }
       entity.type = snapshot.type;
@@ -838,7 +866,14 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
       if (!entity.model) applyAppearance(entity, snapshot.color, snapshot.materialMode, snapshot.materialSettings);
       entity.animation = { ...snapshot.animation };
       entity.trajectory = trajectory;
-      if (trajectoryChanged) entity.trajectoryMotion = trajectory?.enabled ? createTrajectoryMotion(trajectory) : null;
+      if (trajectoryChanged) {
+        entity.trajectoryMotion = trajectory?.enabled ? createTrajectoryMotion(trajectory) : null;
+        if (!restart && previousMotion && entity.trajectoryMotion && previousTrajectory?.points &&
+            trajectory.points && sameTrajectory({ ...previousTrajectory, points: null }, { ...trajectory, points: null })) {
+          entity.trajectoryMotion.elapsed = previousMotion.elapsed;
+          entity.trajectoryMotion.paused = previousMotion.paused;
+        }
+      }
       entity.lastEditor = snapshot.lastEditor ?? null;
       if (restart) {
         entity.mesh.position.set(snapshot.position.x, snapshot.position.y, snapshot.position.z);
@@ -1023,13 +1058,30 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     applyRemoteTransformPreview(snapshot) {
       const entity = getEntity(snapshot.id);
       if (!entity || entity.editingTransform) return;
+      const hadPointPreview = Boolean(entity.remoteTransformPreview &&
+        (entity.geometryPreview || entity.trajectoryPreview !== undefined));
+      const geometry = snapshot.type === entity.type &&
+        !sameGeometryParameters(snapshot.geometryParameters, entity.geometrySpec.overrides);
+      const trajectory = !sameTrajectory(snapshot.trajectory, entity.trajectory);
+      try {
+        if (geometry) setGeometry(entity, entity.type, snapshot.geometryParameters, true, true);
+        else if (entity.remoteTransformPreview) cancelGeometryPreview(entity);
+        if (trajectory) setTrajectory(entity, snapshot.trajectory, true, Boolean(snapshot.trajectory?.points));
+        else if (entity.remoteTransformPreview) cancelTrajectoryPreview(entity);
+      } catch {
+        cancelGeometryPreview(entity);
+        cancelTrajectoryPreview(entity);
+      }
       entity.remoteTransformPreview = snapshot;
       applyVisualPose(entity);
+      return geometry || trajectory || hadPointPreview;
     },
     clearRemoteTransformPreview(id) {
       const entity = getEntity(id);
       if (!entity?.remoteTransformPreview) return;
       entity.remoteTransformPreview = null;
+      cancelGeometryPreview(entity);
+      cancelTrajectoryPreview(entity);
       if (!entity.editingTransform) applyVisualPose(entity);
     },
     serializeEntity: (id, pose) => {

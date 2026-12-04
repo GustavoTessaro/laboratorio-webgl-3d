@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { movePlanarPoint } from '../src/trajectory-controls.js';
 import test from 'node:test';
 import * as THREE from 'three';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
@@ -178,4 +179,11 @@ test('local helper reuses buffers and disposes replacements and final resources'
   assert.equal(releases, 2);
   assert.equal(group.parent, null);
   registry.dispose();
+});
+test('the planar editor changes only the two projected coordinates', () => {
+  const point = { x: 1, y: 2, z: 3 };
+  assert.deepEqual(movePlanarPoint(point, 'xy', [4, 5]), { x: 4, y: 5, z: 3 });
+  assert.deepEqual(movePlanarPoint(point, 'xz', [4, 5]), { x: 4, y: 2, z: 5 });
+  assert.deepEqual(movePlanarPoint(point, 'yz', [4, 5]), { x: 1, y: 4, z: 5 });
+  assert.deepEqual(point, { x: 1, y: 2, z: 3 });
 });

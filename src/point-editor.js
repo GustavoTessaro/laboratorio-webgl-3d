@@ -17,7 +17,7 @@ export function pointFromScreen(inverse, x, y) {
 }
 
 export function createPointEditor(svg, {
-  label, closed, includeOriginX, canDrag, onSelect, onEdit, onCancel, onEditFields, signal,
+  label, closed, includeOriginX, canDrag, onSelect, onStart, onEdit, onCancel, onEditFields, signal,
 }) {
   const document = svg.ownerDocument;
   const window = document.defaultView;
@@ -29,10 +29,12 @@ export function createPointEditor(svg, {
   const grid = element('path', 'point-grid');
   const axes = element('path', 'point-axes');
   const line = element('path', 'point-outline');
+  const polygon = element('path', 'point-polygon');
   const markers = element('g', 'point-markers');
   const handles = [];
   let points = [];
   let outline = [];
+  let controlPolygon;
   let selected = 0;
   let view;
   let drawnView;
@@ -41,7 +43,7 @@ export function createPointEditor(svg, {
   let lastPreview = -Infinity;
   svg.setAttribute('role', 'group');
   svg.setAttribute('aria-label', label);
-  svg.append(grid, axes, line, markers);
+  svg.append(grid, axes, polygon, line, markers);
 
   function drawGrid() {
     if (view === drawnView) return;
@@ -61,6 +63,7 @@ export function createPointEditor(svg, {
     drawGrid();
     const [, , width, height] = view;
     line.setAttribute('d', `M${outline.map(([px, py]) => `${px},${-py}`).join('L')}${closed ? 'Z' : ''}`);
+    polygon.setAttribute('d', controlPolygon ? `M${points.map(([px, py]) => `${px},${-py}`).join('L')}` : '');
     handles.forEach(({ node, number }, index) => {
       const point = drag?.index === index && drag.invalid ? drag.candidate : points[index];
       node.style.display = point ? '' : 'none';
@@ -69,14 +72,20 @@ export function createPointEditor(svg, {
       node.setAttribute('aria-pressed', String(index === selected));
       node.classList.toggle('point-invalid', Boolean(drag?.index === index && drag.invalid));
       number.setAttribute('font-size', String(Math.max(width, height) / 22));
+      const overlapping = points.flatMap(([px, py], i) =>
+        i !== index && px === point[0] && py === point[1] ? [i + 1] : []);
+      node.setAttribute('aria-label', overlapping.length
+        ? `Ponto ${index + 1}, sobreposto a ${overlapping.join(', ')}` : `Ponto ${index + 1}`);
+      number.textContent = overlapping.length ? [index + 1, ...overlapping].sort((a, b) => a - b).join('/') : index + 1;
     });
   }
 
-  function update(nextPoints, nextOutline, nextSelected) {
+  function update(nextPoints, nextOutline, nextSelected, showPolygon = false) {
     points = nextPoints;
     outline = nextOutline;
     selected = nextSelected;
-    view ??= fitPointView(points, includeOriginX);
+    controlPolygon = showPolygon;
+    view ??= fitPointView([...points, ...outline], includeOriginX);
     while (handles.length < points.length) {
       const index = handles.length;
       const node = element('g', 'point-handle');
@@ -101,7 +110,7 @@ export function createPointEditor(svg, {
 
   function reframe() {
     if (drag || !points.length) return;
-    view = fitPointView(points, includeOriginX);
+    view = fitPointView([...points, ...outline], includeOriginX);
     draw();
   }
 
@@ -137,6 +146,7 @@ export function createPointEditor(svg, {
     const [x, y] = pointFromScreen(matrix.inverse(), event.clientX, event.clientY);
     // Dense outlines can have overlapping touch targets. Choose the closest point.
     let index = Number(handle.dataset.pointIndex);
+    if (points[selected]?.every((value, i) => value === points[index][i])) index = selected;
     let closest = Math.hypot(points[index][0] - x, points[index][1] - y);
     for (const [i, [px, py]] of points.entries()) {
       const distance = Math.hypot(px - x, py - y);
@@ -149,6 +159,10 @@ export function createPointEditor(svg, {
     if (!canDrag()) return;
     const origin = points[index];
     svg.setPointerCapture(event.pointerId);
+    if (onStart?.() === false) {
+      svg.releasePointerCapture(event.pointerId);
+      return;
+    }
     drag = { id: event.pointerId, index, matrix, origin, start: [x, y], offset: [origin[0] - x, origin[1] - y] };
     lastPreview = -Infinity;
     event.preventDefault();
@@ -158,6 +172,8 @@ export function createPointEditor(svg, {
     frame = undefined;
     if (!canDrag()) return cancel();
     if (time - lastPreview < 32) {
+      const [x, y] = drag.candidate;
+      handles[drag.index].node.setAttribute('transform', `translate(${x} ${-y})`);
       frame = window.requestAnimationFrame(renderPreview);
       return;
     }

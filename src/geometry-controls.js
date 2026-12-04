@@ -29,7 +29,7 @@ function geometryHint(type) {
 
 const numberFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
 
-export function bindGeometryControls(root, scene, signal, canDragPoints = () => true) {
+export function bindGeometryControls(root, scene, signal, canDragPoints = () => true, beginPointEdit = () => null) {
   const document = root.ownerDocument;
   const add = root.querySelector('#add-object-shape');
   const panel = root.querySelector('[data-geometry-panel]');
@@ -120,7 +120,8 @@ export function bindGeometryControls(root, scene, signal, canDragPoints = () => 
   function edit(target, parameters, preview, fromDrag = false) {
     if (!fromDrag) modelingControls?.cancelDrag();
     try {
-      scene.setGeometry(target, target.type, parameters, preview);
+      if (scene.setGeometry(target, target.type, parameters, preview, fromDrag) === false && target.editingTransform)
+        return false;
       report();
       return true;
     } catch (error) {
@@ -139,6 +140,8 @@ export function bindGeometryControls(root, scene, signal, canDragPoints = () => 
     if (modeling) modelingControls = createModelingControls(fields, entity, modeling, {
       edit, cancelPreview: scene.cancelGeometryPreview, getEntity: scene.getSelectedEntity, signal: fieldLifetime.signal,
       canDragPoints, clearMessage: report,
+      beginPointEdit,
+      serialize: () => scene.serializeEntity(entity.id),
     });
     for (const [key, [, min, max, step]] of Object.entries(parameters)) {
       const label = document.createElement('label');

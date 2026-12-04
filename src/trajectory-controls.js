@@ -1,7 +1,17 @@
 import { bindLocalInput } from './edit-gestures.js';
 import { DEFAULT_TRAJECTORY, MAX_CONTROL_POINTS, TRAJECTORY_TYPES } from './graphics/trajectory-settings.js';
+import { createTrajectoryCurve } from './graphics/trajectory-motion.js';
+import { createPointEditor } from './point-editor.js';
 
-export function bindTrajectoryControls(root, scene, signal) {
+const planes = { xy: 'XY', xz: 'XZ', yz: 'YZ' };
+
+export function movePlanarPoint(point, plane, [first, second]) {
+  return { ...point, [plane[0]]: first, [plane[1]]: second };
+}
+
+export function bindTrajectoryControls(root, scene, signal, {
+  canDragPoints = () => true, beginPointEdit = () => null,
+} = {}) {
   const document = root.ownerDocument;
   const fields = root.querySelector('[data-trajectory-fields]');
   const status = root.querySelector('[data-trajectory-status]');
@@ -12,12 +22,18 @@ export function bindTrajectoryControls(root, scene, signal) {
   let entity;
   let locked;
   let editing;
+  let selectedPoint = 0;
+  let sharedGesture;
+  let drawnConfig;
+  let drawnPlane;
+  let drawnCurve;
 
   function report(message) { status.textContent = message; }
   function settings() { return entity?.trajectory ?? DEFAULT_TRAJECTORY; }
 
   function edit(change, preview = false, target = entity) {
     if (!target || locked) return;
+    graphic.cancel();
     try {
       scene.setTrajectory(target, { ...settings(), ...change }, preview);
       report('');
@@ -25,7 +41,7 @@ export function bindTrajectoryControls(root, scene, signal) {
       scene.cancelTrajectoryPreview(target);
       report(error.message);
     }
-    if (!preview) sync(entity, locked);
+    sync(entity, locked);
   }
 
   function field(parent, label, options) {
@@ -106,6 +122,78 @@ export function bindTrajectoryControls(root, scene, signal) {
     return control;
   }
 
+  const editor = document.createElement('div');
+  editor.className = 'modeling-editor trajectory-point-editor';
+  const { input: projection } = field(editor, 'Plano do editor de pontos', { values: planes });
+  const diagram = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const hint = document.createElement('p');
+  hint.className = 'geometry-description';
+  editor.append(hint, diagram);
+  const actions = document.createElement('div');
+  actions.className = 'point-editor-actions';
+  editor.append(actions);
+  form.append(editor);
+  const graphic = createPointEditor(diagram, {
+    label: 'Projeção dos pontos de controle da trajetória',
+    canDrag: () => Boolean(entity && !locked && !entity.editingTransform && canDragPoints()),
+    onSelect(index) {
+      selectedPoint = index;
+      sync(entity, locked);
+    },
+    onEditFields(index) { points[index].inputs[0].focus(); },
+    onStart() {
+      const gesture = beginPointEdit(entity, () => graphic.cancel());
+      if (gesture === false) return false;
+      sharedGesture = gesture;
+    },
+    onEdit(index, coordinates, preview) {
+      const config = settings();
+      const next = { ...config, points: config.points.map((point, i) =>
+        i === index ? movePlanarPoint(point, projection.value, coordinates) : point) };
+      try {
+        if (!scene.setTrajectory(entity, next, preview || Boolean(sharedGesture), true)) return false;
+        if (sharedGesture) {
+          const snapshot = { ...scene.serializeEntity(entity.id), trajectory: entity.trajectoryDraft };
+          if (preview) sharedGesture.preview(snapshot);
+          else {
+            const gesture = sharedGesture;
+            sharedGesture = null;
+            scene.cancelTrajectoryPreview(entity);
+            gesture.commit(snapshot);
+          }
+        }
+        report('');
+        sync(entity, locked);
+        return true;
+      } catch (error) {
+        report(error.message);
+        return false;
+      }
+    },
+    onCancel(keepMessage) {
+      if (entity) scene.cancelTrajectoryPreview(entity);
+      const gesture = sharedGesture;
+      sharedGesture = null;
+      gesture?.cancel();
+      if (!keepMessage) report('');
+      sync(entity, locked);
+    },
+    signal,
+  });
+  projection.addEventListener('change', () => {
+    graphic.cancel();
+    sync(entity, locked);
+    graphic.reframe();
+  }, { signal });
+  button(actions, 'Reenquadrar', graphic.reframe);
+  const expand = button(actions, 'Ampliar editor', () => {
+    graphic.cancel();
+    const expanded = editor.classList.toggle('modeling-editor-expanded');
+    expand.setAttribute('aria-expanded', String(expanded));
+    expand.textContent = expanded ? 'Reduzir editor' : 'Ampliar editor';
+  });
+  expand.setAttribute('aria-expanded', 'false');
+
   for (let index = 0; index < MAX_CONTROL_POINTS; index += 1) {
     const row = document.createElement('fieldset');
     const legend = document.createElement('legend');
@@ -113,6 +201,10 @@ export function bindTrajectoryControls(root, scene, signal) {
     row.append(legend);
     const inputs = ['x', 'y', 'z'].map((axis) => {
       const { input } = field(row, axis.toUpperCase(), { range: [-8, 8, 0.1] });
+      input.addEventListener('focus', () => {
+        selectedPoint = index;
+        sync(entity, locked);
+      }, { signal });
       numberGesture(input, (value) => ({
         points: settings().points.map((point, i) => i === index ? { ...point, [axis]: value } : point),
       }));
@@ -132,6 +224,7 @@ export function bindTrajectoryControls(root, scene, signal) {
     edit({ points: [...points.slice(0, -1), midpoint, last] });
   });
   button(form, 'Restaurar trajetória padrão', () => {
+    graphic.cancel();
     try {
       scene.setTrajectory(entity, null);
       report('');
@@ -156,6 +249,7 @@ export function bindTrajectoryControls(root, scene, signal) {
   fields.append(local);
 
   function cancel(id) {
+    if (id === undefined || entity?.id === id) graphic.cancel();
     for (const gesture of gestures) {
       if (id === undefined || gesture.entity?.id === id) gesture.cancel();
     }
@@ -164,6 +258,8 @@ export function bindTrajectoryControls(root, scene, signal) {
   function sync(next, nextLocked) {
     if (entity !== next || (!locked && nextLocked)) {
       const old = entity;
+      graphic.cancel();
+      if (old !== next) drawnConfig = null;
       entity = next;
       locked = nextLocked;
       if (old) cancel(old.id);
@@ -171,9 +267,11 @@ export function bindTrajectoryControls(root, scene, signal) {
     }
     entity = next;
     locked = nextLocked;
+    if (!canDragPoints()) graphic.cancel();
     form.disabled = !entity || locked;
     local.disabled = !entity?.trajectory?.enabled;
     const config = settings();
+    const draft = entity?.trajectoryDraft ?? config;
     for (const { key, row, input, types } of entries) {
       row.hidden = Boolean(types && !types.includes(config.type));
       if (input === editing) continue;
@@ -181,7 +279,7 @@ export function bindTrajectoryControls(root, scene, signal) {
       else input.value = config[key];
     }
     for (const [index, { row, inputs, remove }] of points.entries()) {
-      const point = config.points?.[index];
+      const point = draft.points?.[index];
       row.hidden = !point;
       remove.hidden = config.type !== 'catmull';
       remove.disabled = (config.points?.length ?? 0) <= 2;
@@ -189,6 +287,26 @@ export function bindTrajectoryControls(root, scene, signal) {
     }
     add.hidden = config.type !== 'catmull';
     add.disabled = (config.points?.length ?? 0) >= MAX_CONTROL_POINTS;
+    editor.hidden = !draft.points;
+    if (!draft.points) {
+      drawnConfig = null;
+      return;
+    }
+    selectedPoint = Math.min(selectedPoint, draft.points.length - 1);
+    const plane = projection.value;
+    const project = (point) => [point[plane[0]], point[plane[1]]];
+    const fit = !drawnConfig || drawnConfig.type !== draft.type || drawnPlane !== plane;
+    if (draft !== drawnConfig || plane !== drawnPlane) {
+      const curve = entity.trajectoryPointMotion?.curve ?? createTrajectoryCurve(draft, false);
+      drawnCurve = curve.getPoints(64).map(project);
+      drawnConfig = draft;
+      drawnPlane = plane;
+    }
+    const third = ['x', 'y', 'z'].find((axis) => !plane.includes(axis)).toUpperCase();
+    const instruction = `Arraste um ponto para editar ${planes[plane]}. O eixo ${third} é preservado. Use Enter para abrir os campos. Números juntos indicam pontos sobrepostos.`;
+    if (hint.textContent !== instruction) hint.textContent = instruction;
+    graphic.update(draft.points.map(project), drawnCurve, selectedPoint, true);
+    if (fit) graphic.reframe();
   }
 
   return { sync, cancel, report };

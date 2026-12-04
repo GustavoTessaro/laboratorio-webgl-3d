@@ -160,10 +160,10 @@ export function createScene(container, {
       container.dispatchEvent(new Event('trajectory-out-of-bounds', { bubbles: true }));
     },
     onStart(id) {
+      if (collaborationHandlers.onEditStateChange?.(id, true) === false) return false;
       orbitWasEnabled = controls.enabled;
       controls.enabled = false;
       gizmoPointerActive = true;
-      collaborationHandlers.onEditStateChange?.(id, true);
     },
     onPreview(snapshot) {
       collaborationHandlers.onEntityChanged?.(snapshot, { continuous: true });

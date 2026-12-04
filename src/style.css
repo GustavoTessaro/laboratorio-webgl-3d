@@ -859,6 +859,11 @@ h1 {
   stroke-width: 2px;
 }
 
+.modeling-editor .point-polygon {
+  stroke: #9ca9bf;
+  stroke-dasharray: 4 4;
+}
+
 .modeling-editor .point-editor-draggable {
   touch-action: none;
 }

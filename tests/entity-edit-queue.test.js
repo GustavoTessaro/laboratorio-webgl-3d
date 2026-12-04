@@ -65,6 +65,20 @@ test('obsolete transform previews are dropped even after the lease was requested
   assert.deepEqual(invocations, []);
 });
 
+test('a revoked editing lease cannot dispatch a final point intention', async () => {
+  const { client, unlock, invocations } = fixture();
+  let eligible = true;
+  let sent = false;
+  const pending = deliverEntityEdit(client, {
+    ...edit, canSend: () => eligible, onSending: () => { sent = true; },
+  }, () => true);
+  eligible = false;
+  unlock({ granted: true });
+  assert.deepEqual(await pending, { status: 'obsolete', acquired: true });
+  assert.equal(sent, false);
+  assert.deepEqual(invocations, []);
+});
+
 test('a later gesture retains its own baseline across prior echoes and rejection', () => {
   const equal = (a, b) => a.id === b.id && a.x === b.x && a.color === b.color;
   const journal = createEntityEditJournal(equal);

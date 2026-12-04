@@ -6,13 +6,14 @@ import { bindMaterialControls } from './material-controls.js';
 import { bindCameraControls } from './camera-controls.js';
 import { bindTrajectoryControls } from './trajectory-controls.js';
 
-export function createControlsPanel(root, sceneControls, { getLock, isLocked, onDelete, canDragPoints }) {
+export function createControlsPanel(root, sceneControls, { getLock, isLocked, onDelete, canDragPoints, beginPointEdit }) {
   const lifetime = new AbortController();
   const { signal } = lifetime;
-  const geometryControls = bindGeometryControls(root, sceneControls, signal, canDragPoints);
+  const geometryControls = bindGeometryControls(root, sceneControls, signal, canDragPoints, beginPointEdit);
   const materialControls = bindMaterialControls(root, sceneControls, signal, syncSelectedEntity);
   const cameraControls = bindCameraControls(root, sceneControls, signal);
-  const trajectoryControls = bindTrajectoryControls(root.querySelector('[data-trajectory-controls]'), sceneControls, signal);
+  const trajectoryControls = bindTrajectoryControls(root.querySelector('[data-trajectory-controls]'), sceneControls,
+    signal, { canDragPoints, beginPointEdit });
   const objects = bindSceneObjectList(root.querySelector('#scene-object-list'), {
     onSelect: sceneControls.selectEntity,
     focusFallback: () => root.querySelector('#scene-objects-title').focus(),
@@ -61,6 +62,11 @@ export function createControlsPanel(root, sceneControls, { getLock, isLocked, on
     objects.select(sceneControls.getSelectedEntity()?.id);
   }
 
+  function syncPointEditors(entity = sceneControls.getSelectedEntity(), locked = Boolean(entity && isLocked(entity.id))) {
+    geometryControls.sync(entity, locked);
+    trajectoryControls.sync(entity, locked);
+  }
+
   function syncSelectedEntity() {
     const entity = sceneControls.getSelectedEntity();
     const hasSelection = Boolean(entity);
@@ -70,10 +76,9 @@ export function createControlsPanel(root, sceneControls, { getLock, isLocked, on
       if (input.entity && (input.entity !== entity || lockedByAnotherParticipant)) input.cancel();
     }
     sceneControls.setSelectedEntityEditable(!lockedByAnotherParticipant);
-    geometryControls.sync(entity, lockedByAnotherParticipant);
+    syncPointEditors(entity, lockedByAnotherParticipant);
     materialControls.sync(entity?.model ? null : entity, lockedByAnotherParticipant);
     modelAppearance.hidden = !entity?.model;
-    trajectoryControls.sync(entity, lockedByAnotherParticipant);
     const selectionDependentControls = [
       ...colorButtons,
       customColorInput,
@@ -309,6 +314,7 @@ export function createControlsPanel(root, sceneControls, { getLock, isLocked, on
     reportObjectAction,
     focusAfterDelete,
     syncSelectedEntity,
+    syncPointEditors,
     renderEntityList,
     cancelLocalInputs,
     dispose() {

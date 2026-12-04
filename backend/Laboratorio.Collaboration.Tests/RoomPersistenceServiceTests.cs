@@ -358,6 +358,53 @@ public sealed class RoomPersistenceServiceTests
         Assert.Equal(final, Assert.Single(reloaded.Entities));
     }
 
+    [Theory]
+    [InlineData("lathe", "bezier")]
+    [InlineData("extrude", "catmull")]
+    public async Task PointPreviewsAreMergedAndRemainOutsideDurableScene(string shape, string curve)
+    {
+        await using var connection = await OpenDatabaseAsync();
+        var interceptor = new ThrowAfterCommitInterceptor();
+        var factory = CreateFactory(connection, interceptor);
+        var trajectory = new TrajectoryDto(Type: curve, Points: [
+            new(-1, 0, 0), new(-0.5, 0.5, 1), new(0.5, 0.5, -1), new(1, 0, 0)
+        ]);
+        var initial = CreateBox() with { Type = shape, Position = new(0, 4, 0), Trajectory = trajectory };
+        var store = new RoomStateStore();
+        var service = CreateService(factory, store);
+        await StartAndWaitAsync(service);
+        var room = await service.JoinAsync("ana", "Ana", CollaborationProtocol.Version, [initial]);
+        var baseline = Assert.Single(room.Entities);
+        await service.JoinAsync("bia", "Bia", CollaborationProtocol.Version, []);
+        Assert.True(store.AcquireLock("bia", baseline.Id).Granted);
+        var peer = await service.UpdateEntityAsync("bia", baseline with { Color = "#ff0000" }, true, baseline);
+        store.ReleaseLock("bia", baseline.Id);
+        Assert.True(store.AcquireLock("ana", baseline.Id).Granted);
+        var writes = interceptor.CommitCount;
+        var geometryEdit = baseline with { GeometryParameters = new() { [shape == "lathe" ? "radialSegments" : "depth"] = 2 } };
+        if (shape == "lathe")
+            geometryEdit.GeometryParameters!["radialSegments"] = 16;
+        var preview = await service.UpdateEntityAsync("ana", geometryEdit, false, baseline);
+        Assert.Equal(geometryEdit.GeometryParameters, preview.GeometryParameters);
+        Assert.Equal(peer.Color, preview.Color);
+        var moved = trajectory with { Points = [new(-1.25, 0, 0), .. trajectory.Points!.Skip(1)] };
+        var trajectoryEdit = baseline with { Trajectory = moved };
+        preview = await service.UpdateEntityAsync("ana", trajectoryEdit, false, baseline);
+        Assert.Equal(moved, preview.Trajectory);
+        Assert.Equal(peer, Assert.Single(store.GetSnapshot().Entities));
+        Assert.Equal(writes, interceptor.CommitCount);
+        var confirmed = await service.UpdateEntityAsync("ana", trajectoryEdit, true, baseline);
+        Assert.Equal(moved, confirmed.Trajectory);
+        Assert.Equal(peer.Color, confirmed.Color);
+        Assert.Equal(writes + 1, interceptor.CommitCount);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.UpdateEntityAsync("ana", baseline with { Trajectory = trajectory with { Points = [
+                new(-1.5, 0, 0), .. trajectory.Points!.Skip(1)
+            ] } }, true, baseline));
+        Assert.Equal(confirmed, Assert.Single(store.GetSnapshot().Entities));
+        Assert.Equal(writes + 1, interceptor.CommitCount);
+    }
+
     [Fact]
     public async Task MaterialMigrationPreservesV2GeometryAndOnlyWritesConfirmedAppearance()
     {
