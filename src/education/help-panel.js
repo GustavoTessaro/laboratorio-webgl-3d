@@ -1,5 +1,6 @@
 import { educationCatalog } from './catalog.js';
 import { threeVersion } from './example-values.js';
+import { i18n, t } from '../i18n/index.js';
 
 export function exampleTokens(source) {
   const pattern = /\/\/[^\n]*|'[^'\n]*'|"(?:\\.|[^"\\\n])*"|\b(?:import|as|from|const|let|new|if|else|for|function|return|true|false|async|await|class|extends|uniform|varying|attribute|float|vec[234]|void)\b|\b\d+(?:\.\d+)?(?:e[+-]?\d+)?\b/g;
@@ -34,7 +35,9 @@ export function bindEducationHelp(dialog, triggerRoot, {
   let topic;
   let previousKey;
   let copyAttempt = 0;
-  version.textContent = `Exemplo didático · ${threeVersion}`;
+  const renderVersion = () => { version.textContent = t('education.version', { version: threeVersion }); };
+  renderVersion();
+  i18n.subscribe(renderVersion, signal);
 
   function item(tag, text) {
     const node = document.createElement(tag);

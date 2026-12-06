@@ -10,6 +10,7 @@ import { createParticleSystem } from './graphics/particle-system.js';
 import { createGraphicsInspector } from './graphics/graphics-inspector.js';
 import { createTrajectoryHelper } from './graphics/trajectory-helper.js';
 import { SOLID_MATERIAL } from './graphics/object-materials.js';
+import { t } from './i18n/index.js';
 
 export { createEntityRegistry, bindTransformEditing, synchronizeTransformTarget };
 
@@ -82,19 +83,19 @@ export function createScene(container, {
     entityPresence.delete(entityId);
   }
 
-  function updateEntityPresence(entityId, editingName = null, lastEditor = null) {
+  function updateEntityPresence(entityId, editingName = null, lastEditor = null, refresh = false) {
     const entity = entityRegistry.getEntity(entityId);
     if (!entity) {
       removePresenceLabel(entityId);
       return;
     }
     const previous = entityPresence.get(entityId);
-    if (previous?.editingName === editingName && previous?.lastEditor === lastEditor) return;
+    if (!refresh && previous?.editingName === editingName && previous?.lastEditor === lastEditor) return;
     entityPresence.set(entityId, { editingName, lastEditor });
     const label = editingName
-      ? `Editando: ${editingName}`
+      ? t('room.presenceEditing', { name: editingName })
       : lastEditor
-        ? `Última edição: ${lastEditor}`
+        ? t('room.presenceLast', { name: lastEditor })
         : '';
     let sprite = presenceLabels.get(entityId);
     if (!label) {
@@ -560,6 +561,11 @@ export function createScene(container, {
     applySharedEntity,
     removeSharedEntity,
     setEntityPresence: updateEntityPresence,
+    refreshPresenceLabels() {
+      for (const [id, { editingName, lastEditor }] of [...entityPresence]) {
+        updateEntityPresence(id, editingName, lastEditor, true);
+      }
+    },
     removeEntity,
     setTransformMode,
     setTransformSpace,

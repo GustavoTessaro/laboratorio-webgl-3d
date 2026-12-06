@@ -32,6 +32,8 @@ import { bindModelControls } from './model-controls.js';
 import { fetchRoomAvailability } from './collaboration-availability.js';
 import { createChatSession } from './chat-session.js';
 import { bindChatPanel } from './chat-panel.js';
+import { backendErrorKey, DEFAULT_LOCALE, i18n, t } from './i18n/index.js';
+import { bindLanguageMenu, bindStaticTranslations } from './i18n/interface.js';
 
 const container = document.querySelector('#scene-container');
 const message = document.querySelector('#webgl-message');
@@ -61,10 +63,13 @@ function sameEntityState(first, second) {
 const pageLifetime = new AbortController();
 const { signal } = pageLifetime;
 let disposePage;
+bindStaticTranslations(document, signal);
+bindLanguageMenu(document.querySelector('[data-language-picker]'), signal);
 
 try {
   const modelLibrary = createModelLibrary();
   const sceneControls = createScene(container, { models: modelLibrary });
+  i18n.subscribe(sceneControls.refreshPresenceLabels, signal);
   disposePage = sceneControls.dispose;
   const serverEntities = new Map();
   const participants = new Map();
@@ -97,6 +102,8 @@ try {
   let creationAttempt = null;
   let collaborationClient = null;
   let collaborationConnected = false;
+  let statusText = '';
+  let operationMessageKey;
   let operationQueue = Promise.resolve();
   let roomEpoch = 0;
   let roomRequested = false;
@@ -413,15 +420,26 @@ try {
     void collaborationClient?.stop().catch(() => {});
   };
 
+  function renderConnectionLabels(state = collaborationStatus.dataset.state) {
+    const mode = t(requestedMode === 'public' ? 'room.public' : 'room.temporary');
+    const button = { disconnected: 'collaboration', unavailable: 'retry', error: 'retry' }[state] ?? state;
+    let detail = t(`room.${state}`);
+    if (state === 'error' || state === 'unavailable') detail = t(backendErrorKey(statusText));
+    if (i18n.locale === DEFAULT_LOCALE && statusText && !['disconnected', 'error', 'unavailable'].includes(state)) detail = statusText;
+    const label = !roomRequested && state !== 'leaving' ? t('room.individual') : `${mode} · ${detail}`;
+    const buttonLabel = t(`room.${button}`);
+    if (collaborationStatus.textContent !== label) collaborationStatus.textContent = label;
+    if (collaborationOpenButton.textContent !== buttonLabel) collaborationOpenButton.textContent = buttonLabel;
+  }
+  i18n.subscribe(() => renderConnectionLabels(), signal);
+  renderConnectionLabels();
+
   function setCollaborationStatus(state, text) {
     if (signal.aborted) return;
     const previousState = collaborationStatus.dataset.state;
-    const previousMessage = collaborationStatus.textContent;
+    statusText = text;
     collaborationStatus.dataset.state = state;
-    const mode = requestedMode === 'public' ? 'Sala pública' : 'Sala temporária';
-    const label = !roomRequested && state !== 'leaving' ? 'Modo individual · desconectado' :
-      `${mode} · ${state === 'disconnected' ? 'desconectado da sala' : text}`;
-    if (previousMessage !== label) collaborationStatus.textContent = label;
+    renderConnectionLabels(state);
     localModeExit.setRoomRequested(roomRequested);
     importDialog.sync();
     collaborationOpenButton.hidden = state === 'connected';
@@ -429,20 +447,7 @@ try {
     chatSession.setScene(activeRoom ? {
       id: activeRoom.roomId, name: activeRoom.temporaryRoom?.name ?? 'Sala pública',
     } : null, collaborationConnected, state === 'error');
-    const buttonText = {
-      connected: 'Conectado',
-      connecting: 'Conectando à sala...',
-      reconnecting: 'Reconectando…',
-      joining: 'Ingressando…',
-      waiting: 'Aguardando a sala…',
-      hydrating: 'Recuperando a cena…',
-      leaving: 'Saindo…',
-      unavailable: 'Tentar novamente',
-      error: 'Tentar novamente',
-      disconnected: 'Colaboração',
-    }[state] ?? 'Conectar';
     const loading = ['connecting', 'reconnecting', 'joining', 'waiting', 'hydrating', 'leaving'].includes(state);
-    collaborationOpenButton.textContent = buttonText;
     collaborationOpenButton.dataset.loading = String(loading);
     collaborationOpenButton.disabled = state === 'connected' || loading;
     roomDialog.setBusy(loading || connectionAttemptInProgress);
@@ -477,9 +482,13 @@ try {
     sceneControls.setEntityPresence(entityId, lock?.participantName ?? null, lastEditor ?? null);
   }
 
-  function showCollaborationMessage(text) {
+  function showCollaborationMessage(text, key) {
+    operationMessageKey = key;
     collaborationMessage.textContent = text;
   }
+  i18n.subscribe(() => {
+    if (operationMessageKey) collaborationMessage.textContent = t(operationMessageKey);
+  }, signal);
 
   function makeRoomForConfirmedEntities(incoming) {
     const incomingIds = new Set(incoming.map(({ id }) => id));
@@ -1228,8 +1237,8 @@ try {
       }
       const result = classifyRoomFailure(error);
       if (choice.mode === 'create' && result.terminal && !creationAttempt?.result) creationAttempt = null;
-      showCollaborationMessage(result.terminal || result.status === 'rate' ? result.message :
-        'A colaboração está indisponível. Tente novamente ou volte ao modo individual.');
+      const key = backendErrorKey(error);
+      showCollaborationMessage(t(key), key);
     } finally {
       if (current()) {
         connectionAttemptInProgress = false;

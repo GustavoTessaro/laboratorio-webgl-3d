@@ -1,6 +1,9 @@
 import { chatTextStats, GLOBAL_CHAT, ROOM_CHAT } from './chat-session.js';
+import { i18n, t } from './i18n/index.js';
 
-const dateFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+const dateFormat = { dateStyle: 'short', timeStyle: 'short' };
+const roomStatus = { connecting: 'room.connecting', reconnecting: 'room.reconnecting',
+  connected: 'room.connected', leaving: 'room.leaving' };
 
 export function bindChatPanel(root, toggle, session, signal, { displayName = () => '' } = {}) {
   const find = (selector) => root.querySelector(selector);
@@ -42,11 +45,14 @@ export function bindChatPanel(root, toggle, session, signal, { displayName = () 
 
   function composerState(state) {
     const stats = chatTextStats(text.value);
-    setText(count, `${stats.characters}/500 · ${stats.bytes}/2.000 bytes`);
+    setText(count, t('chat.count', {
+      count: i18n.number(stats.characters), max: i18n.number(500),
+      bytes: i18n.number(stats.bytes), maxBytes: i18n.number(2000),
+    }));
     count.classList.toggle('chat-limit', stats.characters > 500 || stats.bytes > 2000);
     send.disabled = !state.subscriptionId || state.status !== 'connected' || Boolean(state.sending) ||
       !stats.valid || state.uncertain?.text === text.value;
-    setText(send, state.sending ? 'Enviando…' : 'Enviar');
+    setText(send, t(state.sending ? 'chat.sending' : 'chat.send'));
     discard.hidden = !state.uncertain || !text.value;
   }
 
@@ -57,15 +63,16 @@ export function bindChatPanel(root, toggle, session, signal, { displayName = () 
       const badge = tab.querySelector('[data-chat-unread]');
       badge.hidden = !size;
       setText(badge, size ? String(size) : '');
-      tab.setAttribute('aria-label', `${scope === GLOBAL_CHAT ? 'Global' : 'Sala'}${size ? `, ${size} não lidas` : ''}`);
+      const channel = t(scope === GLOBAL_CHAT ? 'chat.global' : 'chat.room');
+      tab.setAttribute('aria-label', size ? `${channel}, ${t('chat.unread', { count: size })}` : channel);
       unread += size;
     }
-    if (unread > previousUnread) setText(announcement, `${unread} mensagens não lidas no chat.`);
+    if (unread > previousUnread) setText(announcement, t('chat.unread', { count: unread }));
     else if (!unread) setText(announcement, '');
     previousUnread = unread;
     total.hidden = !unread;
     setText(total, unread ? String(unread) : '');
-    toggle.setAttribute('aria-label', unread ? `Chat, ${unread} mensagens não lidas` : 'Chat');
+    toggle.setAttribute('aria-label', unread ? `Chat, ${t('chat.unread', { count: unread })}` : 'Chat');
     newMessages.hidden = !session.state(active).unread.size || follow;
   }
 
@@ -109,7 +116,7 @@ export function bindChatPanel(root, toggle, session, signal, { displayName = () 
       author.textContent = message.displayName;
       const time = document.createElement('time');
       time.dateTime = message.createdAtUtc;
-      time.textContent = dateFormat.format(new Date(message.createdAtUtc));
+      time.textContent = i18n.date(new Date(message.createdAtUtc), dateFormat);
       const body = document.createElement('p');
       body.textContent = message.text;
       header.append(author, time);
@@ -163,8 +170,7 @@ export function bindChatPanel(root, toggle, session, signal, { displayName = () 
     setText(older, state.visible < state.messages.size ? 'Carregar mensagens anteriores' : 'Carregar mais do histórico');
     renderMessages(state, anchor ?? {});
     empty.hidden = !state.subscriptionId || Boolean(state.messages.size);
-    const label = { idle: '', connecting: 'Conectando…', reconnecting: 'Reconectando…',
-      connected: 'Conectado', leaving: 'Saindo…', error: '' }[state.status];
+    const label = roomStatus[state.status] ? t(roomStatus[state.status]) : '';
     setText(status, state.error || [label, state.truncated ? 'Parte do histórico já não está disponível.' : ''].filter(Boolean).join(' · '));
     if (!root.hidden && actionHadFocus && joinForm.hidden) text.focus();
     if (!root.hidden && focusOnLeave && leave.hidden) join.focus();
@@ -274,6 +280,10 @@ export function bindChatPanel(root, toggle, session, signal, { displayName = () 
   }
   const removeListener = session.listen(render);
   signal.addEventListener('abort', removeListener, { once: true });
+  i18n.subscribe(() => {
+    for (const time of list.querySelectorAll('time')) setText(time, i18n.date(new Date(time.dateTime), dateFormat));
+    render();
+  }, signal);
   render();
   return {
     enable(enabled) {

@@ -8,6 +8,7 @@ import { bindTrajectoryControls } from './trajectory-controls.js';
 import { bindEducationHelp } from './education/help-panel.js';
 import { createEducationContext } from './education/control-context.js';
 import { bindControlNavigation } from './control-navigation.js';
+import { i18n, t } from './i18n/index.js';
 
 export function createControlsPanel(root, sceneControls, {
   getLock, isLocked, onDelete, canDragPoints, beginPointEdit, getConfirmedEntity, readRoomContext,
@@ -99,8 +100,7 @@ export function createControlsPanel(root, sceneControls, {
 
   function syncSelectedEntity() {
     const entity = sceneControls.getSelectedEntity();
-    const name = entity?.name ?? 'Nenhum objeto';
-    if (selectedName.textContent !== name) selectedName.textContent = name;
+    renderSelectionName(entity);
     const hasSelection = Boolean(entity);
     cameraControls.syncSelection(hasSelection);
     const lockedByAnotherParticipant = Boolean(entity && isLocked(entity.id));
@@ -177,8 +177,7 @@ export function createControlsPanel(root, sceneControls, {
   function renderEntityList() {
     const count = sceneControls.count();
     const full = atCapacity();
-    const capacity = `${count}/${MAX_ENTITIES} objetos`;
-    if (entityCapacity.textContent !== capacity) entityCapacity.textContent = capacity;
+    renderCapacity(count);
     entityCapacityMessage.textContent = count > MAX_ENTITIES
       ? `A cena existente tem ${count} objetos. Os dados foram preservados. Reduza para menos de ${MAX_ENTITIES} para adicionar outro objeto.`
       : CAPACITY_MESSAGE;
@@ -188,6 +187,21 @@ export function createControlsPanel(root, sceneControls, {
     duplicateObjectButton.disabled = full || !selected || isLocked(selected.id);
     objects.render(sceneControls.getEntities(), getLock, selected?.id);
   }
+
+  function renderSelectionName(entity) {
+    const name = entity?.name ?? t('controls.selection.empty');
+    if (selectedName.textContent !== name) selectedName.textContent = name;
+  }
+
+  function renderCapacity(count) {
+    const capacity = t('controls.capacity', { count: i18n.number(count), max: i18n.number(MAX_ENTITIES) });
+    if (entityCapacity.textContent !== capacity) entityCapacity.textContent = capacity;
+  }
+
+  i18n.subscribe(() => {
+    renderSelectionName(sceneControls.getSelectedEntity());
+    renderCapacity(sceneControls.count());
+  }, signal);
 
   function focusAfterDelete(id) {
     if (!deleteObjectButton.disabled && deleteObjectButton.getClientRects().length &&

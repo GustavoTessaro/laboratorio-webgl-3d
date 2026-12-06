@@ -11,11 +11,18 @@
     <title>Laboratório WebGL 3D</title>
   </head>
   <body>
+    <svg class="language-symbols" aria-hidden="true">
+      <symbol id="flag-br" viewBox="0 0 24 16"><path fill="#168a48" d="M0 0h24v16H0z"/><path fill="#ffdf35" d="m12 2 9 6-9 6-9-6z"/><circle fill="#24448c" cx="12" cy="8" r="3.5"/><path stroke="#fff" d="m8.7 7.4 6.5 1.4"/></symbol>
+      <symbol id="flag-us" viewBox="0 0 24 16"><path fill="#fff" d="M0 0h24v16H0z"/><path stroke="#b22234" stroke-width="1.25" d="M0 .65h24M0 3.1h24M0 5.55h24M0 8h24M0 10.45h24M0 12.9h24M0 15.35h24"/><path fill="#3c3b6e" d="M0 0h10v8H0z"/><path stroke="#fff" stroke-linecap="round" d="M2 2h.1m3 0h.1m3 0h.1M2 4h.1m3 0h.1m3 0h.1M2 6h.1m3 0h.1m3 0h.1"/></symbol>
+      <symbol id="flag-es" viewBox="0 0 24 16"><path fill="#aa151b" d="M0 0h24v16H0z"/><path fill="#f1bf00" d="M0 4h24v8H0z"/><path fill="#aa151b" d="M6 6h3v4H6z"/></symbol>
+      <symbol id="flag-fr" viewBox="0 0 24 16"><path fill="#fff" d="M0 0h24v16H0z"/><path fill="#002654" d="M0 0h8v16H0z"/><path fill="#ed2939" d="M16 0h8v16h-8z"/></symbol>
+      <symbol id="flag-de" viewBox="0 0 24 16"><path fill="#ffce00" d="M0 0h24v16H0z"/><path fill="#d00" d="M0 0h24v10.67H0z"/><path fill="#000" d="M0 0h24v5.33H0z"/></symbol>
+    </svg>
     <div class="app-shell">
       <header class="topbar">
-        <a class="brand" href="/" aria-label="Laboratório WebGL 3D, início">
+        <a class="brand" href="/" aria-label="Laboratório WebGL 3D, início" data-i18n-label="shell.home">
           <span class="brand-mark" aria-hidden="true">3D</span>
-          <span>Laboratório <strong>WebGL 3D</strong></span>
+          <span><span data-i18n="shell.brand">Laboratório</span> <strong>WebGL 3D</strong></span>
         </a>
         <div class="topbar-actions">
           <span id="collaboration-status" class="collaboration-status" data-state="disconnected" role="status">
@@ -24,7 +31,21 @@
           <button id="collaboration-open" class="collaboration-open" type="button" aria-haspopup="dialog">
             Colaboração
           </button>
-          <button class="collaboration-open" type="button" data-leave-room hidden>Sair da sala</button>
+          <button class="collaboration-open" type="button" data-leave-room data-i18n="room.leave" hidden>Sair da sala</button>
+          <div class="language-picker" data-language-picker>
+            <button id="language-toggle" class="collaboration-open language-toggle" type="button" data-language-toggle
+              aria-label="Idioma: Português (Brasil)" aria-haspopup="menu" aria-expanded="false" aria-controls="language-menu">
+              <svg aria-hidden="true" viewBox="0 0 24 16"><use href="#flag-br"/></svg>
+              <span data-language-short>PT</span><span class="language-chevron" aria-hidden="true"></span>
+            </button>
+            <div id="language-menu" class="language-menu" role="menu" aria-labelledby="language-toggle" hidden>
+              <button type="button" role="menuitemradio" tabindex="-1" aria-checked="true" data-language="pt-BR" lang="pt-BR"><svg aria-hidden="true" viewBox="0 0 24 16"><use href="#flag-br"/></svg>Português (Brasil)</button>
+              <button type="button" role="menuitemradio" tabindex="-1" aria-checked="false" data-language="en-US" lang="en-US"><svg aria-hidden="true" viewBox="0 0 24 16"><use href="#flag-us"/></svg>English (US)</button>
+              <button type="button" role="menuitemradio" tabindex="-1" aria-checked="false" data-language="es" lang="es"><svg aria-hidden="true" viewBox="0 0 24 16"><use href="#flag-es"/></svg>Español</button>
+              <button type="button" role="menuitemradio" tabindex="-1" aria-checked="false" data-language="fr" lang="fr"><svg aria-hidden="true" viewBox="0 0 24 16"><use href="#flag-fr"/></svg>Français</button>
+              <button type="button" role="menuitemradio" tabindex="-1" aria-checked="false" data-language="de" lang="de"><svg aria-hidden="true" viewBox="0 0 24 16"><use href="#flag-de"/></svg>Deutsch</button>
+            </div>
+          </div>
           <button class="collaboration-open" id="chat-toggle" type="button" aria-controls="chat-panel"
             aria-expanded="false" hidden>Chat <span data-chat-total hidden></span></button>
           <span class="chat-announcement" role="status" data-chat-announcement></span>
@@ -39,7 +60,7 @@
       <dialog id="collaboration-dialog" class="collaboration-dialog" aria-labelledby="collaboration-title">
         <form id="collaboration-form" method="dialog">
           <p class="eyebrow">LABORATÓRIO COMPARTILHADO</p>
-          <h2 id="collaboration-title">Entrar na colaboração</h2>
+          <h2 id="collaboration-title" data-i18n="room.dialog">Entrar na colaboração</h2>
           <label for="collaboration-mode">Como você quer participar?</label>
           <select id="collaboration-mode" class="geometry-select">
             <option value="public">Entrar na sala pública</option>
@@ -126,14 +147,14 @@
       <dialog id="education-help" class="education-help" aria-labelledby="education-title">
         <header class="education-header">
           <h2 id="education-title" data-education-title tabindex="-1"></h2>
-          <button class="object-action" type="button" data-education-close>Fechar</button>
+          <button class="object-action" type="button" data-education-close data-i18n="education.close">Fechar</button>
         </header>
         <p class="education-source" data-education-source></p>
         <div data-education-details></div>
         <dl class="education-values" data-education-values></dl>
         <div class="education-code-header">
           <h3 data-education-version></h3>
-          <button class="object-action" type="button" data-education-copy>Copiar código</button>
+          <button class="object-action" type="button" data-education-copy data-i18n="education.copy">Copiar código</button>
         </div>
         <p data-education-feedback role="status"></p>
         <pre tabindex="0" aria-label="Código JavaScript"><code></code></pre>
@@ -145,13 +166,13 @@
         <aside class="chat-panel" id="chat-panel" aria-labelledby="chat-title" hidden>
           <header class="chat-heading">
             <h2 id="chat-title">Chat</h2>
-            <button class="object-action" type="button" data-chat-close>Recolher</button>
+            <button class="object-action" type="button" data-chat-close data-i18n="chat.close">Recolher</button>
           </header>
           <div class="chat-tabs" role="tablist" aria-label="Canal de chat">
             <button id="chat-global-tab" class="object-action" type="button" role="tab" aria-selected="true"
-              aria-controls="chat-content" data-chat-tab="0">Global <span data-chat-unread hidden></span></button>
+              aria-controls="chat-content" data-chat-tab="0"><span data-i18n="chat.global">Global</span> <span data-chat-unread hidden></span></button>
             <button id="chat-room-tab" class="object-action" type="button" role="tab" aria-selected="false"
-              aria-controls="chat-content" data-chat-tab="1" tabindex="-1" hidden>Sala <span data-chat-unread hidden></span></button>
+              aria-controls="chat-content" data-chat-tab="1" tabindex="-1" hidden><span data-i18n="chat.room">Sala</span> <span data-chat-unread hidden></span></button>
           </div>
           <section class="chat-content" id="chat-content" role="tabpanel" aria-labelledby="chat-global-tab">
             <p data-chat-room-name hidden></p>
@@ -161,8 +182,8 @@
               <button class="object-action" type="button" data-chat-leave hidden>Sair do Global</button>
             </div>
             <form data-chat-join>
-              <label data-chat-name-label>Nome de exibição
-                <input type="text" name="chatName" autocomplete="nickname" maxlength="32">
+              <label data-chat-name-label><span data-i18n="chat.displayName">Nome de exibição</span>
+                <input type="text" name="chatName" autocomplete="nickname" maxlength="32" data-i18n-placeholder="chat.displayName">
               </label>
               <button class="object-action" type="submit" data-chat-connect>Conectar ao Global</button>
             </form>
@@ -173,7 +194,7 @@
             </div>
             <button class="object-action chat-new" type="button" data-chat-new hidden>Ver novas mensagens</button>
             <form class="chat-compose" data-chat-compose hidden>
-              <label for="chat-text">Mensagem</label>
+              <label for="chat-text" data-i18n="chat.message">Mensagem</label>
               <textarea id="chat-text" rows="2" maxlength="1000" aria-describedby="chat-count"></textarea>
               <div class="chat-actions">
                 <span id="chat-count"></span>
@@ -187,9 +208,9 @@
           <div class="scene-heading">
             <div>
               <p class="eyebrow">EXPERIMENTO 01</p>
-              <h1 id="scene-title">Primeira cena 3D</h1>
+              <h1 id="scene-title" data-i18n="shell.scene">Primeira cena 3D</h1>
             </div>
-            <span class="scene-status"><span aria-hidden="true"></span> Cena interativa</span>
+            <span class="scene-status"><span aria-hidden="true"></span> <span data-i18n="shell.interactive">Cena interativa</span></span>
           </div>
 
           <div class="scene-frame">
@@ -221,8 +242,8 @@
           <div class="panel-heading">
             <span class="panel-icon" aria-hidden="true">☷</span>
             <div>
-              <p class="eyebrow">PERSONALIZAÇÃO</p>
-              <h2 id="controls-title">Controles</h2>
+              <p class="eyebrow" data-i18n="controls.heading">PERSONALIZAÇÃO</p>
+              <h2 id="controls-title" data-i18n="controls.title">Controles</h2>
             </div>
           </div>
           <div class="controls-tabs" role="tablist" aria-labelledby="controls-title">
@@ -270,8 +291,8 @@
               <details class="control-category scene-objects-controls" name="controls-scene" data-control-section="entities" open>
                 <summary id="scene-objects-title" tabindex="-1" class="control-section-title">Objetos da cena</summary>
                 <div class="add-object-options" role="group" aria-label="Adicionar objeto à cena">
-                  <select id="add-object-shape" class="geometry-select" aria-label="Forma do novo objeto"></select>
-                  <button class="add-object-option" type="button" data-add-object>Adicionar</button>
+                  <select id="add-object-shape" class="geometry-select" aria-label="Forma do novo objeto" data-i18n-label="controls.form"></select>
+                  <button class="add-object-option" type="button" data-add-object data-i18n="controls.add">Adicionar</button>
                 </div>
                 <ul
                   id="scene-object-list"
@@ -781,8 +802,8 @@
       </main>
 
       <footer class="footer">
-        <span>Uma experiência de aprendizado em computação gráfica</span>
-        <span>Laboratório interativo <span aria-hidden="true">·</span> WebGL 3D</span>
+        <span data-i18n="shell.footerLearn">Uma experiência de aprendizado em computação gráfica</span>
+        <span><span data-i18n="shell.footerLab">Laboratório interativo</span> <span aria-hidden="true">·</span> WebGL 3D</span>
       </footer>
     </div>
 

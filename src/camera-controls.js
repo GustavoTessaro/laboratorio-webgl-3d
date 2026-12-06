@@ -1,9 +1,11 @@
+import { i18n } from './i18n/index.js';
+
 const projectionHints = {
   perspective: 'Objetos distantes aparecem menores. Um campo de visão maior mostra uma área mais ampla.',
   orthographic: 'Objetos do mesmo tamanho aparecem iguais a qualquer distância. O zoom altera o recorte.',
 };
 
-const number = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
+const number = (value) => i18n.number(value, { maximumFractionDigits: 2 });
 
 export function bindCameraControls(root, scene, signal, onChange = () => {}) {
   const projection = root.querySelector('#camera-projection');
@@ -21,6 +23,13 @@ export function bindCameraControls(root, scene, signal, onChange = () => {}) {
   const message = root.querySelector('[data-camera-message]');
   const frameSelected = root.querySelector('[data-frame-selected]');
 
+  function formatReadouts(state) {
+    fovValue.value = `${number(state.fov)}°`;
+    zoomValue.value = `${number(state.zoom)}×`;
+    position.value = state.position.map((value, index) => `${'XYZ'[index]} ${number(value)}`).join(' · ');
+  }
+  i18n.subscribe(() => formatReadouts(scene.getCameraState()), signal);
+
   function sync(state) {
     projection.value = state.projection;
     hint.textContent = projectionHints[state.projection];
@@ -28,9 +37,7 @@ export function bindCameraControls(root, scene, signal, onChange = () => {}) {
     zoomGroup.hidden = state.projection !== 'orthographic';
     fov.value = String(state.fov);
     zoom.value = String(state.zoom);
-    fovValue.value = `${number.format(state.fov)}°`;
-    zoomValue.value = `${number.format(state.zoom)}×`;
-    position.value = state.position.map((value, index) => `${'XYZ'[index]} ${number.format(value)}`).join(' · ');
+    formatReadouts(state);
     targets.forEach((input, index) => {
       if (root.ownerDocument.activeElement !== input) input.value = state.target[index].toFixed(2);
     });
