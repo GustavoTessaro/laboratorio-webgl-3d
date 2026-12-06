@@ -80,9 +80,12 @@ test('lighting resolves five native lights, receiver settings and confirmed vers
     point: 'PointLight', spot: 'SpotLight' };
   for (const [lightingGroup, name] of Object.entries(names)) {
     const lighting = { ...DEFAULT_LIGHTING, [lightingGroup]: { ...DEFAULT_LIGHTING[lightingGroup], intensity: 2.34 } };
-    const draft = lesson('lighting', { lightingGroup, lighting, confirmedLighting: DEFAULT_LIGHTING });
+    const draft = lesson('lighting', {
+      lightingGroup, lighting, confirmedLighting: DEFAULT_LIGHTING, lightingDraft: lightingGroup,
+    });
     assert.match(draft.code, new RegExp(`THREE\\.${name}\\([^\\n]*2\\.34`));
     assert.match(draft.source, /Prévia/);
+    assert.match(lesson('lighting', { lightingGroup, lighting, confirmedLighting: DEFAULT_LIGHTING }).source, /pendente/);
     assert.match(lesson('lighting', { lightingGroup, lighting, confirmedLighting: lighting }).source, /confirmada/);
   }
   const spot = lesson('lighting', { lightingGroup: 'spot', lighting: {

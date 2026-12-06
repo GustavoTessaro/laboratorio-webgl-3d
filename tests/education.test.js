@@ -105,6 +105,8 @@ test('one help panel renders text safely, deduplicates refreshes, copies and res
   };
   const trigger = document.createElement('button');
   trigger.dataset.educationTopic = 'demo';
+  trigger.closest = () => trigger;
+  const triggerRoot = new EventTarget();
   let n = 1;
   let readCount = 0;
   const copy = [];
@@ -119,12 +121,14 @@ test('one help panel renders text safely, deduplicates refreshes, copies and res
     }),
   }]);
   const lifetime = new AbortController();
-  const panel = bindEducationHelp(dialog, [trigger], {
+  const panel = bindEducationHelp(dialog, triggerRoot, {
     readContext: () => ({}), signal: lifetime.signal, catalog, copyText: async (code) => { copy.push(code); },
   });
   panel.refresh();
   assert.equal(readCount, 0);
-  trigger.dispatchEvent(new Event('click'));
+  const click = new Event('click');
+  Object.defineProperty(click, 'target', { value: trigger });
+  triggerRoot.dispatchEvent(click);
   assert.equal(dialog.open, true);
   assert.equal(document.activeElement, dialog.querySelector('[data-education-title]'));
   const code = dialog.querySelector('code');

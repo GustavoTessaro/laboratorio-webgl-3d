@@ -10,7 +10,7 @@ export function movePlanarPoint(point, plane, [first, second]) {
 }
 
 export function bindTrajectoryControls(root, scene, signal, {
-  canDragPoints = () => true, beginPointEdit = () => null,
+  canDragPoints = () => true, beginPointEdit = () => null, onChange = () => {},
 } = {}) {
   const document = root.ownerDocument;
   const fields = root.querySelector('[data-trajectory-fields]');
@@ -75,7 +75,10 @@ export function bindTrajectoryControls(root, scene, signal, {
       preview(value, target) {
         editing = input;
         if (value !== '') edit(change(Number(value)), true, target);
-        else scene.cancelTrajectoryPreview(target);
+        else {
+          scene.cancelTrajectoryPreview(target);
+          onChange();
+        }
       },
       restore(target, willCommit) {
         editing = null;
@@ -288,6 +291,7 @@ export function bindTrajectoryControls(root, scene, signal, {
     add.hidden = config.type !== 'catmull';
     add.disabled = (config.points?.length ?? 0) >= MAX_CONTROL_POINTS;
     editor.hidden = !draft.points;
+    onChange();
     if (!draft.points) {
       drawnConfig = null;
       return;

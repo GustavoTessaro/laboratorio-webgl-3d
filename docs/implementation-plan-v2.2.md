@@ -94,3 +94,39 @@ Referências de trabalho: [PRD](prd-v2.2.md), [TDD](tdd-v2.2.md) e [histórico V
 - Sete testes novos verificaram os 13 tópicos, as APIs instaladas no Three.js 0.180.0, sintaxe JavaScript sem execução dos trechos, catálogos, arquivos públicos, conversões, prévias, determinismo e privacidade. A validação final teve 144 testes JavaScript e 87 .NET aprovados. Os builds Vite e .NET Release passaram.
 - O chunk principal do Vite foi de 893,28 kB (253,09 kB gzip), cerca de 30 kB a mais que a V2.2-04. Permaneceram os avisos conhecidos de anotações do SignalR e tamanho de chunk. A medição em dispositivos físicos e o custo da integração completa ficam para as etapas seguintes.
 - Arquivos por domínio em `src/education/`, além do catálogo, formatação do painel e utilitários de valores. O runtime compartilha os nomes dos uniforms, os tamanhos de mapas de sombra e o resolvedor de URL de modelos com o catálogo. Pacote 2.1.1, protocolo 13, schema JSON 1 e 11 migrations preservados.
+
+
+### V2.2-06 — Integração completa da ajuda contextual
+
+- Os 13 tópicos do catálogo abrem pelo controle correspondente, usando um único painel não modal. Os botões ficam fora dos resumos expansíveis e compartilham um listener delegado. Materiais, texturas, shaders e trajetórias têm acessos próprios em seus grupos. Cena tem acesso em Ambientes e junto às ações de arquivo.
+- O adaptador de contexto lê a seleção atual, as configurações de câmera, cena e inspetor e os estados de edição de objetos, luzes e partículas. A ajuda distingue valores individuais, prévios, pendentes e confirmados. Exemplos de transformação leem a base, e a renderização de código ignora fases de animação. Ao excluir um modelo particular, a ajuda atualiza o contexto sem divulgar o nome do arquivo.
+- Arquivos de interface e contexto: `index.html`, `src/style.css`, `src/main.js`, `src/controls-panel.js`, módulos de controles de material, shader, iluminação, partículas, modelos, ambientes e trajetórias, e `src/room-settings-session.js`. Arquivos educacionais: `src/education/control-context.js`, `help-panel.js` e módulos de animação, iluminação, material, modelos, partículas, cenas e shaders. Regressões em `tests/education*.test.js`.
+
+| Tópico | Ponto de acesso | Evidência em Chrome |
+| --- | --- | --- |
+| Geometrias | Geometria | Raio da esfera, pontos de Revolução e Extrusão, prévia e atualização confirmada de outra sessão. |
+| Transformações | Transformação | Coordenadas locais e valores base. |
+| Câmera | Câmera | FOV e órbita do canvas com o painel aberto. |
+| Materiais | Aparência | Phong e brilho em prévia. |
+| Texturas | Aparência, Textura | Mármore e rotação UV. |
+| Shaders | Aparência, Shader | Tabuleiro e escala após troca de preset. |
+| Iluminação | Cinco grupos de luz e ambiente de iluminação | Prévia ambiente e atualização confirmada de outra sessão. |
+| Partículas | Partículas | Contexto ao alternar chuva e neve. |
+| Animação | Animação | Velocidade em prévia e nenhuma mutação do bloco de código durante a amostra de animação com parâmetros estáveis. |
+| Trajetórias | Trajetória | Arraste de pontos em Bézier e Catmull-Rom. |
+| Modelos | Modelos 3D | Importação particular, ocultação do nome de arquivo e exclusão. |
+| Inspetor | Inspetor | Contagens da geometria selecionada. |
+| Cena | Ambientes e ações de importação/exportação | Substituição por ambiente vazio e explicação do schema junto às ações de arquivo. |
+
+- Chrome headless com WebGL SwiftShader em 320, 390, 768, 1024 e 1920 px. Foram verificados o espaço do canvas, a ausência de rolagem horizontal da página, a rolagem do painel, a cópia, Escape e retorno de foco. Em duas sessões independentes com SignalR real e SQLite descartável, alterações confirmadas apareceram na ajuda da outra sessão na sala pública e na temporária. A saída e o encerramento da temporária atualizaram o contexto.
+- 147 testes JavaScript e 87 testes .NET passaram. O build Vite foi concluído. O build Release do backend terminou com zero avisos e zero erros. `git diff --check` passou.
+
+| Arquivo de build | V2.2-05 (kB bruto/gzip) | V2.2-06 (kB bruto/gzip) | Diferença (kB bruto/gzip) |
+| --- | ---: | ---: | ---: |
+| Chunk principal | 893,28 / 253,09 | 897,06 / 254,33 | +3,78 / +1,24 |
+| CSS | 24,59 / 5,75 | 24,83 / 5,81 | +0,24 / +0,06 |
+| HTML | 39,63 / 8,43 | 43,12 / 8,70 | +3,49 / +0,27 |
+| GLTFLoader | 44,80 / 13,22 | 44,80 / 13,22 | 0 / 0 |
+| SignalR, carregado sob demanda | 68,74 / 18,12 | 68,74 / 18,12 | 0 / 0 |
+
+- O Vite continua indicando o tamanho do chunk principal e as anotações PURE do SignalR. O pilar educacional está integrado e a V2.2-07 pode iniciar. GPU física, dispositivos móveis reais e leitores de tela ficam para a V2.2-10.

@@ -25,6 +25,7 @@ export function bindLightingControls(root, session, setHelper, signal) {
   const message = root.querySelector('[data-lighting-message]');
   const controls = [];
   const editingRoom = {};
+  let current = DEFAULT_LIGHTING;
 
   function report(text = '') {
     message.textContent = text;
@@ -127,7 +128,20 @@ export function bindLightingControls(root, session, setHelper, signal) {
     reset.textContent = 'Restaurar padrão';
     reset.addEventListener('click', () => attempt(() => session.commit(group, null)), { signal });
     section.append(reset);
-    container.append(section);
+    const wrapper = document.createElement('div');
+    wrapper.className = 'education-anchor education-subgroup';
+    const help = document.createElement('button');
+    help.type = 'button';
+    help.className = 'education-trigger object-action';
+    help.dataset.educationTopic = 'lighting';
+    help.dataset.educationScope = group;
+    help.title = `Ajuda sobre iluminação · ${descriptions[group][0]}`;
+    help.textContent = '</>';
+    help.setAttribute('aria-label', help.title);
+    help.setAttribute('aria-controls', 'education-help');
+    help.setAttribute('aria-expanded', 'false');
+    wrapper.append(help, section);
+    container.append(wrapper);
   }
 
   root.querySelector('[data-reset-lighting]').addEventListener('click', () => {
@@ -135,6 +149,7 @@ export function bindLightingControls(root, session, setHelper, signal) {
   }, { signal });
 
   function sync(state) {
+    current = state;
     for (const { group, key, input, output, slider, toggle, gesture } of controls) {
       if (gesture?.entity) continue;
       const value = state[group][key];
@@ -146,6 +161,7 @@ export function bindLightingControls(root, session, setHelper, signal) {
   sync(DEFAULT_LIGHTING);
 
   return {
+    get current() { return current; },
     report,
     sync,
     cancel() { for (const { gesture } of controls) gesture?.cancel(); },

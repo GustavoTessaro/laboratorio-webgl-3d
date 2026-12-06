@@ -65,7 +65,7 @@ function lightingExample({ group, config, environment, shadowSize }) {
 
 export const lightingTopic = {
   id: 'lighting',
-  read({ lighting, confirmedLighting, lightingGroup }) {
+  read({ lighting, confirmedLighting, lightingGroup, lightingDraft }) {
     const group = Object.hasOwn(DEFAULT_LIGHTING, lightingGroup) ? lightingGroup : 'ambient';
     const options = (id, state) => selectedFields({ ...DEFAULT_LIGHTING[id], ...state?.[id] }, Object.keys(DEFAULT_LIGHTING[id]));
     const config = options(group, lighting);
@@ -74,7 +74,9 @@ export const lightingTopic = {
     const shadowSize = hasShadow ? SHADOW_MAP_SIZES[environment.shadowQuality][group] : undefined;
     const differs = (id, value) => JSON.stringify(value) !== JSON.stringify(options(id, confirmedLighting));
     const pending = confirmedLighting && (differs(group, config) || (hasShadow && differs('environment', environment)));
-    const source = !lighting ? 'Exemplo de referência' : pending ? 'Prévia ou alteração pendente · fora da cena confirmada'
+    const drafting = lightingDraft === group || (hasShadow && lightingDraft === 'environment');
+    const source = !lighting ? 'Exemplo de referência' : drafting ? 'Prévia da iluminação · valores em edição'
+      : pending ? 'Alteração pendente · fora da cena confirmada'
       : confirmedLighting ? 'Iluminação confirmada pela sala' : 'Iluminação atual';
     return capture({ group, config, environment, shadowSize }, source);
   },

@@ -16,7 +16,7 @@ const labels = {
 };
 const format = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
 
-export function bindParticleControls(root, session, system, signal) {
+export function bindParticleControls(root, session, system, signal, onSelection = () => {}) {
   const document = root.ownerDocument;
   const addType = root.querySelector('[data-particle-add-type]');
   const add = root.querySelector('[data-particle-add]');
@@ -163,6 +163,7 @@ export function bindParticleControls(root, session, system, signal) {
     cancel();
     selectedId = id;
     sync(current);
+    onSelection();
   }, { signal });
   type.addEventListener('change', () => {
     const kind = type.value;
@@ -177,5 +178,9 @@ export function bindParticleControls(root, session, system, signal) {
   }, { signal });
   root.querySelector('[data-particle-restart]').addEventListener('click', () => system.restart(selectedId), { signal });
   sync(current);
-  return { sync, report, cancel };
+  return {
+    sync, report, cancel,
+    get selection() { return { id: selectedId, effect: current[selectedId] }; },
+    get count() { return Object.keys(current).length; },
+  };
 }

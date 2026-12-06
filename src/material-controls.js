@@ -22,7 +22,7 @@ const guidance = {
 };
 const nf = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
 
-export function bindMaterialControls(root, scene, signal, refresh) {
+export function bindMaterialControls(root, scene, signal, refresh, onPreview = () => {}) {
   const document = root.ownerDocument;
   const kind = root.querySelector('#material-kind');
   const materialFields = root.querySelector('[data-material-fields]');
@@ -54,9 +54,10 @@ export function bindMaterialControls(root, scene, signal, refresh) {
       scene.setMaterialSettings(entity, entity.materialSettings, true);
       report(error.message);
     }
-    if (!preview) refresh();
+    if (preview) onPreview();
+    else refresh();
   }
-  const shaderControls = bindShaderControls(root, scene, signal, update, report);
+  const shaderControls = bindShaderControls(root, scene, signal, update, report, onPreview);
 
   function addField(group, [key, name, context]) {
     const label = document.createElement('label');
@@ -100,11 +101,13 @@ export function bindMaterialControls(root, scene, signal, refresh) {
         preview(value, entity) {
           if (limits) output.value = nf.format(Number(value));
           scene.setMaterialSettings(entity, { ...entity.materialSettings, [key]: parse(value) }, true);
+          onPreview();
         },
         restore(entity, willCommit) {
           if (!willCommit) {
             scene.setMaterialSettings(entity, entity.materialSettings, true);
             showValue(entity.materialSettings);
+            onPreview();
           }
         },
         commit(value, entity) { update(entity, { [key]: parse(value) }); },

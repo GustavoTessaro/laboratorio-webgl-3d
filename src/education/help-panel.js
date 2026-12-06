@@ -16,7 +16,7 @@ export function exampleTokens(source) {
   return tokens;
 }
 
-export function bindEducationHelp(dialog, triggers, {
+export function bindEducationHelp(dialog, triggerRoot, {
   readContext, signal, catalog = educationCatalog,
   copyText = (text) => dialog.ownerDocument.defaultView.navigator.clipboard.writeText(text),
 }) {
@@ -42,9 +42,9 @@ export function bindEducationHelp(dialog, triggers, {
     return node;
   }
 
-  function refresh(id) {
-    if (!topic || (id && topic.id !== id)) return;
-    const state = topic.read(readContext(topic.id));
+  function refresh(...ids) {
+    if (!topic || (ids.length && !ids.includes(topic.id))) return;
+    const state = topic.read(readContext(topic.id, trigger.dataset.educationScope));
     if (!state || state.key === previousKey) return;
     previousKey = state.key;
     const lesson = topic.present(state);
@@ -80,7 +80,16 @@ export function bindEducationHelp(dialog, triggers, {
     const previousTrigger = trigger;
     trigger = topic = previousKey = undefined;
     previousTrigger?.setAttribute('aria-expanded', 'false');
-    previousTrigger?.focus({ preventScroll: true });
+    if (previousTrigger?.getClientRects?.().length === 0) {
+      const groupSelector = 'details, .education-anchor';
+      for (let group = previousTrigger.closest(groupSelector); group; group = group.parentElement?.closest(groupSelector)) {
+        const summary = group.querySelector(':scope > summary, :scope > details > summary');
+        if (summary?.getClientRects().length) {
+          summary.focus({ preventScroll: true });
+          break;
+        }
+      }
+    } else previousTrigger?.focus({ preventScroll: true });
   }
 
   function close() {
@@ -89,23 +98,24 @@ export function bindEducationHelp(dialog, triggers, {
     reset();
   }
 
-  for (const button of triggers) {
-    button.addEventListener('click', () => {
-      if (button === trigger) return close();
-      const next = catalog.resolve(button.dataset.educationTopic);
-      if (!next) return;
-      trigger?.setAttribute('aria-expanded', 'false');
-      trigger = button;
-      topic = next;
-      previousKey = undefined;
-      feedback.textContent = '';
-      refresh();
-      if (!dialog.open) dialog.show();
-      dialog.scrollTop = 0;
-      trigger.setAttribute('aria-expanded', 'true');
-      title.focus({ preventScroll: true });
-    }, { signal });
-  }
+  triggerRoot.addEventListener('click', (event) => {
+    const button = event.target.closest?.('button[data-education-topic]');
+    if (!button) return;
+    if (button === trigger) return close();
+    const next = catalog.resolve(button.dataset.educationTopic);
+    if (!next) return;
+    trigger?.setAttribute('aria-expanded', 'false');
+    trigger = button;
+    topic = next;
+    previousKey = undefined;
+    copyAttempt++;
+    feedback.textContent = '';
+    refresh();
+    if (!dialog.open) dialog.show();
+    dialog.scrollTop = 0;
+    trigger.setAttribute('aria-expanded', 'true');
+    title.focus({ preventScroll: true });
+  }, { signal });
   dialog.querySelector('[data-education-close]').addEventListener('click', close, { signal });
   dialog.addEventListener('close', () => { if (!dialog.open && topic) reset(); }, { signal });
   dialog.addEventListener('keydown', (event) => {

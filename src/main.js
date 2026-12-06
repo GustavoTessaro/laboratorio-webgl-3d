@@ -109,6 +109,29 @@ try {
     canDragPoints: () => !roomRequested || collaborationConnected,
     beginPointEdit,
     getConfirmedEntity: (id) => roomRequested ? serverEntities.get(id) ?? null : undefined,
+    readRoomContext(id, scope) {
+      if (id === 'lighting') return {
+        lightingGroup: scope,
+        lighting: lightingControls.current,
+        confirmedLighting: lightingSession.shared ? lightingSession.confirmed : undefined,
+        lightingDraft: lightingSession.draft?.group,
+      };
+      if (id === 'particles') {
+        const selection = particleControls.selection;
+        return {
+          particle: selection.effect,
+          confirmedParticle: particleSession.shared ? particleSession.confirmed[selection.id] ?? null : undefined,
+          particleDraft: selection.id !== null && particleSession.draft?.id === selection.id,
+        };
+      }
+      if (id === 'models') return { modelExample: modelControls.exampleId };
+      return {
+        environmentId: scope === 'environment' ? environmentControls.selectedId : null,
+        mode: activeRoom?.temporaryRoom ? 'temporária' : activeRoom ? 'pública' : 'individual',
+        objectCount: sceneControls.getEntities().length,
+        effectCount: particleControls.count,
+      };
+    },
     onDelete(id) {
       if (!roomRequested) {
         sceneControls.removeEntity(id);
@@ -147,12 +170,14 @@ try {
     panel.renderEntityList();
     deleteConfirmation.checkExists((id) => Boolean(sceneControls.getEntity(id)));
     modelControls.sync(sceneControls.getSelectedEntity());
+    panel.refreshEducation('scene');
   }
   const lightingSession = createLightingSession({
     render(settings) {
       if (signal.aborted) return;
       sceneControls.applyLighting(settings);
       lightingControls.sync(settings);
+      panel.refreshEducation('lighting');
     },
     send: (command) => collaborationClient.updateLighting(command),
     onError: (error) => lightingControls.report(error),
@@ -169,20 +194,23 @@ try {
       if (signal.aborted) return;
       sceneControls.particles.apply(settings);
       particleControls.sync(settings);
+      panel.refreshEducation('particles', 'scene');
     },
     send: (command) => collaborationClient.updateParticles(command),
     onError: (error) => particleControls.report(error),
   });
   const particleControls = bindParticleControls(
     document.querySelector('.particle-controls'), particleSession, sceneControls.particles, signal,
+    () => panel.refreshEducation('particles'),
   );
   const allowsPrivate = () => !roomRequested;
   const modelControls = bindModelControls(document.querySelector('[data-model-import]'), {
-    scene: sceneControls, library: modelLibrary, allowsPrivate,
+    scene: sceneControls, library: modelLibrary, allowsPrivate, onExampleChange: () => panel.refreshEducation('models'),
   }, signal);
   bindInspectorControls(document.querySelector('[data-graphics-inspector]'), sceneControls.inspector, signal);
   const environmentControls = bindEnvironmentControls(document.querySelector('[data-environments]'), {
     load: loadEnvironment,
+    onSelection: () => panel.refreshEducation('scene'),
     frame(preset, ids) {
       sceneControls.setCameraPreset(preset.camera);
       if (ids.length) sceneControls.frameEntities(ids);

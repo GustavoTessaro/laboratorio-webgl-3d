@@ -40,8 +40,8 @@ export function shaderExample(shader, { color, opacity, transparent, wireframe, 
 
 export const shaderTopic = {
   id: 'shaders',
-  read({ entity }) {
-    const { settings, color, wireframe, source } = readMaterial(entity);
+  read(context) {
+    const { settings, color, wireframe, source } = readMaterial(context.entity, context);
     const active = settings.kind === 'shader' && Object.hasOwn(shaderCatalog, settings.shader?.id);
     const id = active ? settings.shader.id : reference;
     const parameters = shaderParameters({ id, parameters: active ? settings.shader.parameters : null });

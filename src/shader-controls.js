@@ -2,7 +2,7 @@ import { bindLocalInput } from './edit-gestures.js';
 import { shaderCatalog, shaderLabels, shaderParameters } from './graphics/shader-settings.js';
 import { shaderSources } from './graphics/shader-sources.js';
 
-export function bindShaderControls(root, scene, signal, update, report) {
+export function bindShaderControls(root, scene, signal, update, report, onPreview) {
   const document = root.ownerDocument;
   const panel = root.querySelector('[data-shader-panel]');
   const select = root.querySelector('[data-shader-select]');
@@ -55,6 +55,7 @@ export function bindShaderControls(root, scene, signal, update, report) {
           scene.setMaterialSettings(entity, entity.materialSettings, true);
           input.value = String(shaderParameters(entity.materialSettings.shader)[key] ?? '');
           if (range) output.value = input.value;
+          onPreview();
         }
       },
     });

@@ -75,15 +75,16 @@ function particleExample(config) {
 
 export const particleTopic = {
   id: 'particles',
-  read({ particle, confirmedParticle }) {
+  read({ particle, confirmedParticle, particleDraft }) {
     const active = PARTICLE_TYPES.includes(particle?.type);
     const type = active ? particle.type : PARTICLE_TYPES[0];
     const defaults = particleDefaults(type);
     const keys = Object.keys(particleRules(type));
     const value = { type, ...selectedFields({ ...defaults, ...(active ? particle : null) }, keys) };
-    const pending = confirmedParticle && (confirmedParticle.type !== type ||
-      keys.some((key) => (confirmedParticle[key] ?? defaults[key]) !== value[key]));
-    return capture(value, !active ? 'Exemplo de referência' : pending ? 'Prévia ou alteração pendente'
+    const pending = confirmedParticle !== undefined && (confirmedParticle?.type !== type ||
+      keys.some((key) => confirmedParticle[key] !== value[key]));
+    return capture(value, !active ? 'Exemplo de referência' : particleDraft ? 'Prévia do efeito · valores em edição'
+      : pending ? 'Alteração pendente · fora da cena confirmada'
       : confirmedParticle ? 'Efeito confirmado pela sala' : 'Configuração atual do efeito');
   },
   present({ value: { type, ...parameters }, source }) {

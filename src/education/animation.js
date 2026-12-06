@@ -1,16 +1,21 @@
-import { DEFAULT_TRAJECTORY, TRAJECTORY_TYPES, normalizeTrajectory } from '../graphics/trajectory-settings.js';
+import { DEFAULT_TRAJECTORY, TRAJECTORY_TYPES, normalizeTrajectory, sameTrajectory } from '../graphics/trajectory-settings.js';
 import { capture, decimal, importThree, official, valueRows } from './example-values.js';
 
 export const animationTopic = {
   id: 'animation',
-  read({ entity }) {
+  read({ entity, confirmed }) {
     const animation = entity?.animation;
     const preview = entity?.previewRotationSpeed;
-    return capture({
+    const value = {
       enabled: animation?.enabled ?? true,
       axis: animation?.axis ?? 'y',
       speed: preview ?? animation?.speed ?? 90,
-    }, preview !== undefined ? 'Prévia da velocidade de rotação' : animation ? 'Configuração da rotação' : 'Exemplo de referência');
+    };
+    const source = !animation ? 'Exemplo de referência' : preview !== undefined ? 'Prévia da velocidade de rotação'
+      : confirmed === undefined ? 'Configuração da rotação'
+      : Object.entries(value).every(([key, setting]) => confirmed?.animation?.[key] === setting)
+        ? 'Rotação confirmada pela sala' : 'Valores locais · aguardando confirmação da sala';
+    return capture(value, source);
   },
   present({ value, source }) {
     return {
@@ -100,14 +105,17 @@ function trajectoryExample(config) {
 
 export const trajectoryTopic = {
   id: 'trajectories',
-  read({ entity }) {
+  read({ entity, confirmed }) {
     const draft = entity?.trajectoryDraft;
     const active = draft ?? entity?.trajectory;
     const config = normalizeTrajectory(active ?? { ...DEFAULT_TRAJECTORY, enabled: true });
     const { enabled, type, duration, reverse, mode, orient, points, plane, radius, radiusB, height, turns } = config;
     return capture({ enabled, type, duration, reverse, mode, orient, ...(points ? { points } : {
       plane, radius, ...(type === 'ellipse' ? { radiusB } : {}), ...(type === 'helix' ? { height, turns } : {}),
-    }) }, draft ? 'Prévia dos parâmetros da trajetória' : active ? 'Configuração atual da trajetória' : 'Exemplo de referência');
+    }) }, draft ? 'Prévia dos parâmetros da trajetória' : !active ? 'Exemplo de referência'
+      : confirmed === undefined ? 'Configuração atual da trajetória'
+        : confirmed && sameTrajectory(confirmed.trajectory, active)
+          ? 'Trajetória confirmada pela sala' : 'Valores locais · aguardando confirmação da sala');
   },
   present({ value, source }) {
     const { type, points, ...config } = value;

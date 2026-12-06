@@ -782,8 +782,15 @@ h1 {
   margin-top: 0;
 }
 
-.education-anchor > .control-category > summary {
+.education-anchor > details > summary {
   padding-inline-end: 3.5rem;
+}
+
+.education-trigger,
+.education-inline {
+  min-width: 2.5rem;
+  min-height: 2.1rem;
+  font-family: ui-monospace, monospace;
 }
 
 .education-trigger {
@@ -791,12 +798,17 @@ h1 {
   z-index: 1;
   inset-block-start: 4px;
   inset-inline-end: 4px;
-  min-width: 2.5rem;
-  min-height: 2.1rem;
-  font-family: ui-monospace, monospace;
 }
 
-.education-trigger[aria-expanded='true'] {
+.education-inline {
+  margin-inline-start: 0.3rem;
+}
+
+.education-subgroup {
+  margin-top: 0;
+}
+
+:is(.education-trigger, .education-inline)[aria-expanded='true'] {
   border-color: var(--accent);
   color: #dbe5ff;
 }
@@ -805,7 +817,7 @@ h1 {
   position: fixed;
   z-index: 20;
   inset: auto auto 1rem 1rem;
-  width: min(32rem, calc(100vw - 2rem));
+  width: min(32rem, calc(100vw - 21rem));
   max-height: min(34rem, 52dvh);
   margin: 0;
   padding: 1rem;
@@ -893,6 +905,13 @@ h1 {
     max-width: none;
     max-height: 40dvh;
     padding: 0.75rem;
+  }
+
+  body:has(.education-help[open]) .controls-panel::after {
+    content: '';
+    display: block;
+    height: 40dvh;
+    pointer-events: none;
   }
 }
 

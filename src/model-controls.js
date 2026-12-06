@@ -4,7 +4,7 @@ import { modelCatalog, modelLimits, PRIVATE_MODEL } from './graphics/model-setti
 
 const format = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
 
-export function bindModelControls(root, { scene, library, allowsPrivate }, signal) {
+export function bindModelControls(root, { scene, library, allowsPrivate, onExampleChange = () => {} }, signal) {
   const file = root.querySelector('[data-model-file]');
   const select = root.querySelector('[data-model-example]');
   const load = root.querySelector('[data-model-load]');
@@ -89,7 +89,7 @@ export function bindModelControls(root, { scene, library, allowsPrivate }, signa
       }
     });
   }, { signal });
-  select.addEventListener('change', () => { selected = null; sync(); }, { signal });
+  select.addEventListener('change', () => { selected = null; sync(); onExampleChange(); }, { signal });
   load.addEventListener('click', () => {
     const type = select.value;
     void run(async (loadSignal) => {
@@ -107,6 +107,7 @@ export function bindModelControls(root, { scene, library, allowsPrivate }, signa
   signal.addEventListener('abort', () => cancel(), { once: true });
   sync();
   return {
+    get exampleId() { return select.value; },
     cancel,
     sync(entity = selected) { selected = entity; sync(); },
     setParked(count) {

@@ -81,6 +81,7 @@ export function createRoomSettingsSession({ initial, change, equal, stateValue, 
 
   return {
     get confirmed() { return confirmed; },
+    get draft() { return preview; },
     get shared() { return remote; },
     get pending() { return sending || queued.length > 0; },
     replaceLocal(settings, preservePreview = false) {

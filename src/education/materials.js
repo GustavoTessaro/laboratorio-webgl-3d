@@ -20,8 +20,8 @@ const labels = {
 
 export const materialTopic = {
   id: 'materials',
-  read({ entity }) {
-    const { settings, color, wireframe, source } = readMaterial(entity);
+  read(context) {
+    const { settings, color, wireframe, source } = readMaterial(context.entity, context);
     const kind = Object.hasOwn(kinds, settings.kind) ? settings.kind : MATERIAL_DEFAULTS.kind;
     const [, relevant] = kinds[kind];
     const shader = kind === 'shader' ? settings.shader : null;
@@ -53,8 +53,8 @@ export const materialTopic = {
 
 export const textureTopic = {
   id: 'textures',
-  read({ entity }) {
-    const { settings, source } = readMaterial(entity);
+  read(context) {
+    const { settings, source } = readMaterial(context.entity, context, true);
     const applied = settings.kind !== 'shader' && Object.hasOwn(textureCatalog, settings.textureId);
     const id = applied ? settings.textureId : Object.keys(textureCatalog)[0];
     const fields = ['repeatU', 'repeatV', 'offsetU', 'offsetV', 'textureRotation'];

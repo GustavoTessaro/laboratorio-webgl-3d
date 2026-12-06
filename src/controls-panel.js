@@ -6,33 +6,30 @@ import { bindMaterialControls } from './material-controls.js';
 import { bindCameraControls } from './camera-controls.js';
 import { bindTrajectoryControls } from './trajectory-controls.js';
 import { bindEducationHelp } from './education/help-panel.js';
+import { createEducationContext } from './education/control-context.js';
 
 export function createControlsPanel(root, sceneControls, {
-  getLock, isLocked, onDelete, canDragPoints, beginPointEdit, getConfirmedEntity,
+  getLock, isLocked, onDelete, canDragPoints, beginPointEdit, getConfirmedEntity, readRoomContext,
 }) {
   const lifetime = new AbortController();
   const { signal } = lifetime;
   const dialog = root.ownerDocument.querySelector?.('#education-help');
-  const help = dialog && bindEducationHelp(dialog, root.querySelectorAll('[data-education-topic]'), {
+  let colorDraft;
+  const help = dialog && bindEducationHelp(dialog, root, {
     signal,
-    readContext(id) {
-      if (id === 'camera') return { camera: sceneControls.getCameraState() };
-      const entity = sceneControls.getSelectedEntity();
-      if (id === 'geometry') return { entity, confirmed: getConfirmedEntity?.(entity?.id) };
-      return {
-        entity, base: entity ? sceneControls.serializeEntity(entity.id) : null,
-        space: sceneControls.getTransformSpace(),
-      };
-    },
+    readContext: createEducationContext(sceneControls, {
+      getConfirmedEntity, readRoomContext, getColorDraft: (entity) => entity && colorGesture.entity === entity ? colorDraft : undefined,
+    }),
   });
-  const refreshEducation = (id) => help?.refresh(id);
+  const refreshEducation = (...ids) => help?.refresh(...ids);
+  const refreshAppearanceEducation = () => refreshEducation('materials', 'textures', 'shaders');
   const geometryControls = bindGeometryControls(root, sceneControls, signal, {
-    canDragPoints, beginPointEdit, onChange: () => refreshEducation('geometry'),
+    canDragPoints, beginPointEdit, onChange: () => refreshEducation('geometry', 'inspection'),
   });
-  const materialControls = bindMaterialControls(root, sceneControls, signal, syncSelectedEntity);
+  const materialControls = bindMaterialControls(root, sceneControls, signal, syncSelectedEntity, refreshAppearanceEducation);
   const cameraControls = bindCameraControls(root, sceneControls, signal, refreshEducation);
   const trajectoryControls = bindTrajectoryControls(root.querySelector('[data-trajectory-controls]'), sceneControls,
-    signal, { canDragPoints, beginPointEdit });
+    signal, { canDragPoints, beginPointEdit, onChange: () => refreshEducation('trajectories') });
   const objects = bindSceneObjectList(root.querySelector('#scene-object-list'), {
     onSelect: sceneControls.selectEntity,
     focusFallback: () => root.querySelector('#scene-objects-title').focus(),
@@ -84,12 +81,11 @@ export function createControlsPanel(root, sceneControls, {
   function syncPointEditors(entity = sceneControls.getSelectedEntity(), locked = Boolean(entity && isLocked(entity.id))) {
     geometryControls.sync(entity, locked);
     trajectoryControls.sync(entity, locked);
-    refreshEducation('geometry');
+    refreshEducation('geometry', 'inspection');
   }
 
   function syncSelectedEntity() {
     const entity = sceneControls.getSelectedEntity();
-    refreshEducation('transforms');
     const hasSelection = Boolean(entity);
     cameraControls.syncSelection(hasSelection);
     const lockedByAnotherParticipant = Boolean(entity && isLocked(entity.id));
@@ -99,6 +95,7 @@ export function createControlsPanel(root, sceneControls, {
     sceneControls.setSelectedEntityEditable(!lockedByAnotherParticipant);
     syncPointEditors(entity, lockedByAnotherParticipant);
     materialControls.sync(entity?.model ? null : entity, lockedByAnotherParticipant);
+    refreshEducation('transforms', 'materials', 'textures', 'shaders', 'animation', 'models');
     modelAppearance.hidden = !entity?.model;
     const selectionDependentControls = [
       ...colorButtons,
@@ -247,10 +244,16 @@ export function createControlsPanel(root, sceneControls, {
       const entity = sceneControls.getSelectedEntity();
       return entity?.model ? null : entity;
     },
-    preview: (value, entity) => entity.mesh.material.color.set(value),
+    preview(value, entity) {
+      colorDraft = value;
+      entity.mesh.material.color.set(value);
+      refreshAppearanceEducation();
+    },
     restore: (entity) => {
+      colorDraft = undefined;
       entity.mesh.material.color.set(entity.color);
       if (sceneControls.getSelectedEntity() === entity) updateColorSelection(entity.color);
+      refreshAppearanceEducation();
     },
     commit: (value, entity) => {
       sceneControls.setColor(value, entity);
@@ -292,6 +295,7 @@ export function createControlsPanel(root, sceneControls, {
     preview: (value, entity) => {
       entity.previewRotationSpeed = Number(value);
       rotationSpeedOutput.value = `${value}°/s`;
+      refreshEducation('animation');
     },
     restore: (entity) => {
       entity.previewRotationSpeed = undefined;
@@ -299,6 +303,7 @@ export function createControlsPanel(root, sceneControls, {
         rotationSpeedInput.value = String(entity.animation.speed);
         rotationSpeedOutput.value = `${entity.animation.speed}°/s`;
       }
+      refreshEducation('animation');
     },
     commit: (value, entity) => {
       updateRotation(() => sceneControls.setRotationSpeed(Number(value), entity));

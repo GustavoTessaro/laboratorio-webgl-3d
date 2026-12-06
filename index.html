@@ -184,6 +184,9 @@
           <div class="scene-file-actions">
             <button class="object-action" type="button" data-export-current-scene>Exportar cena</button>
             <button class="object-action" type="button" data-import-scene>Importar cena</button>
+            <button class="education-inline object-action" type="button" data-education-topic="scene"
+              aria-label="Ajuda sobre os arquivos de cena" title="Ajuda sobre os arquivos de cena"
+              aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
           </div>
           <p class="object-action-message" data-export-status role="status"></p>
 
@@ -358,6 +361,10 @@
 
           </div>
 
+          <div class="education-anchor">
+            <button class="education-trigger object-action" type="button" data-education-topic="materials"
+              aria-label="Ajuda sobre materiais" title="Ajuda sobre materiais"
+              aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
           <details class="control-category appearance-controls">
             <summary id="appearance-title" class="control-section-title">Aparência</summary>
             <p class="geometry-description" data-model-appearance hidden>A aparência original do modelo é preservada. Materiais, shaders e cópia de propriedades ficam desabilitados para esta hierarquia.</p>
@@ -414,7 +421,11 @@
             <p class="object-action-message" role="status" data-shader-status hidden></p>
 
             <fieldset class="appearance-group" data-shader-panel hidden>
-              <legend>Shader predefinido</legend>
+              <legend>Shader predefinido
+                <button class="education-inline object-action" type="button" data-education-topic="shaders"
+                  aria-label="Ajuda sobre shaders e GLSL" title="Ajuda sobre shaders e GLSL"
+                  aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
+              </legend>
               <label class="geometry-field">Efeito
                 <select class="geometry-select" data-shader-select></select>
               </label>
@@ -430,7 +441,11 @@
               </details>
             </fieldset>
             <fieldset class="appearance-group" data-image-texture-panel>
-              <legend>Textura de cor</legend>
+              <legend>Textura de cor
+                <button class="education-inline object-action" type="button" data-education-topic="textures"
+                  aria-label="Ajuda sobre texturas e coordenadas UV" title="Ajuda sobre texturas e coordenadas UV"
+                  aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
+              </legend>
               <p class="geometry-description">O mapa usa as coordenadas UV da malha e é combinado com a cor do objeto.</p>
               <div class="texture-options" data-texture-options></div>
               <p data-texture-status class="object-action-message" role="status" hidden></p>
@@ -448,6 +463,11 @@
             </button>
           </details>
 
+          </div>
+          <div class="education-anchor">
+            <button class="education-trigger object-action" type="button" data-education-topic="models"
+              aria-label="Ajuda sobre modelos 3D" title="Ajuda sobre modelos 3D"
+              aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
           <details class="control-category" data-model-import>
             <summary class="control-section-title">Modelos 3D</summary>
             <p class="geometry-description">GLB reúne a hierarquia e os recursos em um arquivo binário. O glTF em JSON precisa trazer buffers e imagens em Base64. Arquivos particulares ficam somente no modo local.</p>
@@ -466,6 +486,11 @@
             <p class="geometry-description" role="status" aria-live="polite" data-model-status></p>
             <p class="geometry-description" data-model-info></p>
           </details>
+          </div>
+          <div class="education-anchor">
+            <button class="education-trigger object-action" type="button" data-education-topic="scene" data-education-scope="environment"
+              aria-label="Ajuda sobre ambientes e composição da cena" title="Ajuda sobre ambientes e composição da cena"
+              aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
           <details class="control-category" data-environments>
             <summary class="control-section-title">Ambientes e demonstrações</summary>
             <label class="geometry-field">Ambiente
@@ -494,6 +519,7 @@
               </form>
             </dialog>
           </details>
+          </div>
           <details class="control-category lighting-controls">
             <summary id="lighting-title" class="control-section-title">Iluminação</summary>
             <div data-lighting-groups></div>
@@ -501,6 +527,10 @@
             <p class="object-action-message" data-lighting-message role="status" hidden></p>
           </details>
 
+          <div class="education-anchor">
+            <button class="education-trigger object-action" type="button" data-education-topic="particles"
+              aria-label="Ajuda sobre partículas" title="Ajuda sobre partículas"
+              aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
           <details class="control-category particle-controls">
             <summary class="control-section-title">Partículas</summary>
             <p class="geometry-description">Cada efeito anima pontos. A simulação roda neste navegador.</p>
@@ -526,8 +556,13 @@
             </div>
           </details>
 
+          </div>
           <details class="control-category animation-controls">
             <summary id="animation-title" class="control-section-title">Animações</summary>
+            <div class="education-anchor education-subgroup">
+              <button class="education-trigger object-action" type="button" data-education-topic="animation"
+                aria-label="Ajuda sobre rotação automática" title="Ajuda sobre rotação automática"
+                aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
             <details class="inspection-group" open>
               <summary>Rotação automática</summary>
             <p class="animation-description">
@@ -583,13 +618,23 @@
               Restaurar orientação
             </button>
             </details>
+            </div>
+            <div class="education-anchor education-subgroup">
+              <button class="education-trigger object-action" type="button" data-education-topic="trajectories"
+                aria-label="Ajuda sobre trajetórias de movimento" title="Ajuda sobre trajetórias de movimento"
+                aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
             <details class="inspection-group" data-trajectory-controls>
               <summary>Trajetória de movimento</summary>
               <p class="geometry-description">O percurso é relativo à posição base, nos eixos da cena. A duração mede uma travessia. O comprimento de arco distribui o movimento aproximadamente pela distância percorrida, mesmo quando o parâmetro da curva avança de forma irregular.</p>
               <div data-trajectory-fields></div>
               <p class="animation-status" data-trajectory-status role="status" aria-live="polite"></p>
             </details>
+            </div>
           </details>
+          <div class="education-anchor">
+            <button class="education-trigger object-action" type="button" data-education-topic="inspection"
+              aria-label="Ajuda sobre o inspetor gráfico" title="Ajuda sobre o inspetor gráfico"
+              aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
           <details class="control-category inspector-controls" data-graphics-inspector>
             <summary class="control-section-title">Inspetor de Computação Gráfica</summary>
             <p class="geometry-description" data-inspector-empty>Selecione um objeto para inspecionar a malha. Os dados da câmera e da cena continuam disponíveis.</p>
@@ -628,6 +673,7 @@
               <p class="geometry-description">Os contadores do renderer referem-se à renderização principal e podem incluir auxiliares. Objetos, partículas e luzes são contagens da cena. Recursos contabilizados não indicam bytes de memória.</p>
             </details>
           </details>
+          </div>
           <p class="panel-footer">INTERAJA COM A CENA USANDO O MOUSE OU TOQUE</p>
         </aside>
       </main>

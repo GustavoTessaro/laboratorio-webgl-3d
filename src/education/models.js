@@ -3,13 +3,13 @@ import { capture, importThree, literal, official } from './example-values.js';
 
 export const modelTopic = {
   id: 'models',
-  read({ entity }) {
+  read({ entity, modelExample }) {
     if (entity?.privateModel || entity?.type === PRIVATE_MODEL) {
       return capture({ privateModel: true }, 'Modelo particular · somente neste navegador');
     }
     const current = isCatalogModel(entity?.type);
-    const id = current ? entity.type : Object.keys(modelCatalog)[0];
-    return capture({ id }, current ? 'Modelo público do catálogo' : 'Exemplo de referência');
+    const id = current ? entity.type : isCatalogModel(modelExample) ? modelExample : Object.keys(modelCatalog)[0];
+    return capture({ id }, current ? 'Modelo público do catálogo aplicado à cena' : 'Exemplo público do catálogo');
   },
   present({ value, source }) {
     const entry = value.id ? modelCatalog[value.id] : null;

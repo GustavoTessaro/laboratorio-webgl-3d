@@ -10,7 +10,7 @@ const icons = {
   empty: 'M86 63h68M120 31v45m-21-1 42-29',
 };
 
-export function bindEnvironmentControls(root, { load, frame }, signal) {
+export function bindEnvironmentControls(root, { load, frame, onSelection = () => {} }, signal) {
   const select = root.querySelector('[data-environment-select]');
   const add = root.querySelector('[data-environment-add]');
   const replace = root.querySelector('[data-environment-replace]');
@@ -55,7 +55,7 @@ export function bindEnvironmentControls(root, { load, frame }, signal) {
       sync();
     }
   }
-  select.addEventListener('change', sync, { signal });
+  select.addEventListener('change', () => { sync(); onSelection(); }, { signal });
   add.addEventListener('click', () => void apply(selected(), 'add'), { signal });
   replace.addEventListener('click', () => {
     requested = selected();
@@ -70,6 +70,7 @@ export function bindEnvironmentControls(root, { load, frame }, signal) {
   frameButton.addEventListener('click', () => frame(installed.preset, installed.ids), { signal });
   sync();
   return {
+    get selectedId() { return select.value; },
     setCanReplace(value) {
       if (canReplace === value) return;
       canReplace = value;
