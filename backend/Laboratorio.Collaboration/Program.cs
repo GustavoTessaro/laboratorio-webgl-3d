@@ -48,6 +48,9 @@ builder.Services.AddSingleton(temporaryRooms);
 builder.Services.AddSingleton<TemporaryRooms>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<CollaborationLimits>();
+var chatOptions = builder.Configuration.GetSection("Chat").Get<ChatOptions>() ?? new ChatOptions();
+builder.Services.AddSingleton(chatOptions);
+builder.Services.AddSingleton<ChatService>();
 builder.Services.AddSingleton<CollaborationLimitFilter>();
 builder.Services.AddSignalR(options =>
 {
@@ -145,6 +148,7 @@ app.MapGet("/", () => Results.Ok(new
     temporaryRoomCreationEnabled = temporaryService.AcceptsNewRooms,
     temporarySceneSeedVersion = 1,
     temporaryRoomParticipantCapacity = temporaryRooms.ParticipantsPerRoom,
+    chatVersion = chatOptions.Enabled ? 1 : (int?)null,
 }));
 app.MapGet("/health/live", () => Results.Ok(new { status = "alive" }));
 app.MapGet("/health/ready", (RoomPersistenceProvider persistence, HttpContext context) =>

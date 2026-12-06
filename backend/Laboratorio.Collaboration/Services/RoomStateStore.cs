@@ -162,6 +162,11 @@ public sealed class RoomStateStore
         lock (_sync) return _participants.ContainsKey(connectionId);
     }
 
+    internal string? ParticipantName(string connectionId)
+    {
+        lock (_sync) return _participants.GetValueOrDefault(connectionId)?.Name;
+    }
+
     public RoomSnapshotDto Join(
         string connectionId,
         string displayName,

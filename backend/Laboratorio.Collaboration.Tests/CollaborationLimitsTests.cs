@@ -93,6 +93,19 @@ public sealed class CollaborationLimitsTests
     }
 
     [Fact]
+    public void ExclusiveChatReservesFiveTransportSlotsAtAdmission()
+    {
+        var limits = new CollaborationLimits(new() { Connections = 10 }, new Clock());
+        for (var i = 0; i < 6; i++) limits.Connect(i.ToString(), "campus");
+        Assert.False(limits.SetGlobalChat("0", true, false));
+        Assert.True(limits.SetGlobalChat("0", true, true));
+        Assert.False(limits.LeaveScene("0"));
+        Assert.False(limits.HasGlobalChat("0"));
+        limits.Disconnect("5");
+        Assert.True(limits.SetGlobalChat("0", true, false));
+    }
+
+    [Fact]
     public void ThirtyConnectionsOnOneOriginCanJoinAndCreationCannotBypassRoomLimitsWithFreshConnections()
     {
         var clock = new Clock();

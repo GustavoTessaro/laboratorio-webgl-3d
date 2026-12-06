@@ -38,7 +38,9 @@ public sealed class CollaborationLimits(CollaborationCapacity capacity, TimeProv
         }
     }
 
-    public void Connect(string id, string origin)
+    public void Connect(string id, string origin) => Connect(id, origin, null);
+
+    internal void Connect(string id, string origin, Action? scheduleExpiry)
     {
         lock (_sync)
         {
@@ -47,7 +49,7 @@ public sealed class CollaborationLimits(CollaborationCapacity capacity, TimeProv
             var now = clock.GetUtcNow();
             var delay = Charge(now, (Get(_room, "transport"), Admission), (GetOrigin(origin, now), Origin));
             if (delay > 0) throw Throttled(delay);
-            _connections.Add(id, new Connection(origin));
+            _connections.Add(id, new Connection(origin, scheduleExpiry));
         }
     }
 
@@ -56,12 +58,66 @@ public sealed class CollaborationLimits(CollaborationCapacity capacity, TimeProv
         lock (_sync) _connections.Remove(id);
     }
 
+    internal bool HasGlobalChat(string id)
+    {
+        lock (_sync) return _connections.GetValueOrDefault(id)?.GlobalChat == true;
+    }
+
+    internal bool SetGlobalChat(string id, bool subscribed, bool inScene)
+    {
+        lock (_sync)
+        {
+            if (!_connections.TryGetValue(id, out var connection)) return false;
+            if (subscribed && !inScene && (!connection.GlobalChat || connection.InScene) &&
+                (_connections.Count > capacity.Connections - 5 ||
+                 _connections.Values.Count(item => item.GlobalChat && !item.InScene) >= 5))
+                return false;
+            connection.GlobalChat = subscribed;
+            connection.InScene = inScene;
+            return true;
+        }
+    }
+
+    internal bool LeaveScene(string id)
+    {
+        var subscribed = HasGlobalChat(id);
+        if (SetGlobalChat(id, subscribed, false) && subscribed) return true;
+        SetGlobalChat(id, false, false);
+        Action? schedule;
+        lock (_sync) schedule = _connections.GetValueOrDefault(id)?.ScheduleExpiry;
+        schedule?.Invoke();
+        return false;
+    }
+
     public void CheckCall(string id, string method, bool preview = false)
     {
         lock (_sync)
         {
             if (!_connections.TryGetValue(id, out var connection)) throw new HubException(ConnectionsFull);
             var now = clock.GetUtcNow();
+            if (method is "JoinGlobalChat" or "JoinRoomChat" or "GetChatHistory" or "SendChatMessage" or "LeaveChat")
+            {
+                var (chatKey, chatPersonal, aggregate) = method switch
+                {
+                    "SendChatMessage" => ("chat-send", new Rule(3, 1d / 3), new Rule(60, 12)),
+                    "LeaveChat" => ("chat-leave", new Rule(6, 1), new Rule(30, 8)),
+                    _ => ("chat-history", new Rule(6, .1), new Rule(60, 4))
+                };
+                var historyCall = chatKey == "chat-history";
+                if (historyCall)
+                {
+                    while (connection.ChatHistory.TryPeek(out var previous) && previous.AddMinutes(1) <= now)
+                        connection.ChatHistory.Dequeue();
+                    if (connection.ChatHistory.Count == 6)
+                        throw ChatService.Failure($"rate:{(int)Math.Ceiling((connection.ChatHistory.Peek().AddMinutes(1) - now).TotalMilliseconds)}",
+                            "Aguarde antes de consultar o histórico novamente.");
+                }
+                var chatDelay = Charge(now, (Get(connection.Buckets, chatKey), chatPersonal), (Get(_room, chatKey), aggregate));
+                if (chatDelay > 0)
+                    throw ChatService.Failure($"rate:{chatDelay}", "Aguarde antes de continuar no chat.");
+                if (historyCall) connection.ChatHistory.Enqueue(now);
+                return;
+            }
             // Do not make a busy room wait for its other budgets to refill before releasing locks.
             if (method == "ReleaseEditLock")
             {
@@ -149,20 +205,25 @@ public sealed class CollaborationLimits(CollaborationCapacity capacity, TimeProv
         public double Tokens { get; set; }
         public DateTimeOffset LastUsed { get; set; }
     }
-    private sealed record Connection(string Origin)
+    private sealed record Connection(string Origin, Action? ScheduleExpiry)
     {
         public Dictionary<string, Bucket> Buckets { get; } = new(StringComparer.Ordinal);
+        public Queue<DateTimeOffset> ChatHistory { get; } = new();
+        public bool GlobalChat { get; set; }
+        public bool InScene { get; set; }
     }
 }
 
 public sealed class CollaborationLimitFilter(CollaborationLimits limits, RoomDirectory rooms) : IHubFilter
 {
+    private static readonly object ExpiryTimer = new();
     internal static string Origin(HttpContext? context) =>
         context?.Connection.RemoteIpAddress?.MapToIPv6().ToString() ?? "unknown";
 
     public async Task OnConnectedAsync(HubLifetimeContext context, Func<HubLifetimeContext, Task> next)
     {
-        limits.Connect(context.Context.ConnectionId, Origin(context.Context.GetHttpContext()));
+        limits.Connect(context.Context.ConnectionId, Origin(context.Context.GetHttpContext()),
+            () => _ = ExpireUnjoinedConnectionAsync(context.Context));
         try
         {
             await next(context);
@@ -175,14 +236,26 @@ public sealed class CollaborationLimitFilter(CollaborationLimits limits, RoomDir
         }
     }
 
-    private async Task ExpireUnjoinedConnectionAsync(HubCallerContext context)
+    private Task ExpireUnjoinedConnectionAsync(HubCallerContext context) =>
+        ExpireUnjoinedConnectionAsync(context, limits, rooms);
+
+    internal static async Task ExpireUnjoinedConnectionAsync(HubCallerContext context,
+        CollaborationLimits limits, RoomDirectory rooms)
     {
+        var items = context.Items;
+        lock (items)
+        {
+            if (items.ContainsKey(ExpiryTimer)) return;
+            items[ExpiryTimer] = true;
+        }
         try
         {
             await Task.Delay(TimeSpan.FromSeconds(150), context.ConnectionAborted);
-            if (!rooms.IsAdmitted(context.ConnectionId)) context.Abort();
         }
         catch (OperationCanceledException) when (context.ConnectionAborted.IsCancellationRequested) { }
+        finally { lock (items) items.Remove(ExpiryTimer); }
+        if (!context.ConnectionAborted.IsCancellationRequested &&
+            !rooms.IsAdmitted(context.ConnectionId) && !limits.HasGlobalChat(context.ConnectionId)) context.Abort();
     }
 
     public async Task OnDisconnectedAsync(HubLifetimeContext context, Exception? error,

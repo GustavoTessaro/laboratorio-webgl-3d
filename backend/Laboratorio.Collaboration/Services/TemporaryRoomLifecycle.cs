@@ -6,6 +6,18 @@ namespace Laboratorio.Collaboration.Services;
 public sealed partial class RoomPersistenceService
 {
     private volatile bool _vacancyPending;
+    internal DateTimeOffset? AbsoluteChatDeadline =>
+        _expiresAtUtc is { } deadline ? new DateTimeOffset(deadline, TimeSpan.Zero) : null;
+    internal DateTimeOffset? ChatDeadline
+    {
+        get
+        {
+            var absolute = _expiresAtUtc;
+            var idle = store.HasParticipants ? null : _emptySinceUtc?.AddHours(2);
+            var deadline = idle is not null && (absolute is null || idle < absolute) ? idle : absolute;
+            return deadline is { } value ? new DateTimeOffset(value, TimeSpan.Zero) : null;
+        }
+    }
     internal string? TerminationReason
     {
         get

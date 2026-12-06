@@ -14,7 +14,7 @@ public sealed class RoomDirectory(
     TimeProvider clock,
     CollaborationCapacity capacity,
     IHostApplicationLifetime lifetime,
-    TemporaryRoomOptions temporary) : IDisposable
+    TemporaryRoomOptions temporary, ChatService chat, CollaborationLimits limits) : IDisposable
 {
     private readonly object _sync = new();
     private readonly Dictionary<string, RoomContext> _rooms = new(StringComparer.Ordinal);
@@ -29,6 +29,32 @@ public sealed class RoomDirectory(
     internal bool IsAdmitted(string connectionId, RoomContext room)
     {
         lock (_sync) return _admitted.GetValueOrDefault(connectionId) == room;
+    }
+
+    internal ChatHistory SubscribeGlobal(string id, HubCallerContext caller, string name, ChatCursor? cursor)
+    {
+        lock (_sync)
+        {
+            var inScene = _admitted.ContainsKey(id);
+            var alreadySubscribed = limits.HasGlobalChat(id);
+            if (!limits.SetGlobalChat(id, true, inScene))
+                throw ChatService.Failure("capacity", "O chat global atingiu o limite de conexões. Tente novamente.");
+            try { return chat.Join(null, null, caller, name, cursor); }
+            catch
+            {
+                if (!alreadySubscribed) limits.SetGlobalChat(id, false, inScene);
+                throw;
+            }
+        }
+    }
+
+    internal void UnsubscribeGlobal(string id, Guid subscriptionId)
+    {
+        lock (_sync)
+        {
+            chat.Leave(null, id, ChatScope.Global, subscriptionId);
+            limits.SetGlobalChat(id, false, _admitted.ContainsKey(id));
+        }
     }
 
     internal RoomUse Open(string roomId)
@@ -97,12 +123,24 @@ public sealed class RoomDirectory(
         }
     }
 
+    internal void LeaveScene(string connectionId, RoomContext room)
+    {
+        lock (_sync)
+        {
+            if (_admitted.GetValueOrDefault(connectionId) != room) return;
+            _admitted.Remove(connectionId);
+            if (!limits.LeaveScene(connectionId))
+                chat.Revoke(null, connectionId, "capacity");
+        }
+    }
+
     // The caller owns the room order gate.
     internal async Task RetireAsync(RoomContext room, string reason)
     {
         if (room.Id == CollaborationProtocol.RoomId || room.Retired) return;
         room.Retired = true;
         room.Persistence.Seal(reason);
+        chat.Retire(room.Id, reason);
         string[] connections;
         lock (_sync)
             connections = _admitted.Where(entry => entry.Value == room).Select(entry => entry.Key).ToArray();
@@ -118,7 +156,7 @@ public sealed class RoomDirectory(
         {
             try { await hub.Groups.RemoveFromGroupAsync(connection, room.Id); }
             catch (Exception error) { logger.LogWarning(error, "Falha ao remover uma inscrição encerrada."); }
-            Forget(connection, room);
+            LeaveScene(connection, room);
             room.Store.Leave(connection);
         }
     }

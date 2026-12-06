@@ -18,7 +18,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Laboratorio.Collaboration.Tests;
 
-public sealed class RoomIsolationTests
+public sealed partial class RoomIsolationTests
 {
     private static readonly string OtherRoom = new('A', 64);
     private static readonly byte[] TestKey = Enumerable.Range(1, 32).Select(value => (byte)value).ToArray();
@@ -789,13 +789,18 @@ public sealed class RoomIsolationTests
 
     private static async Task<WebApplication> StartHostAsync(string path, TestClock clock,
         AmbiguousEnvironment failure, CancellationToken token, bool enabled = true, int participantCapacity = 30,
-        string? key = null, bool allowNewRooms = true, int publicReserve = 0, int roomCapacity = 10)
+        string? key = null, bool allowNewRooms = true, int publicReserve = 0, int roomCapacity = 10,
+        bool chat = false, bool enforceLimits = false, int connectionCapacity = 40)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton<TimeProvider>(clock);
-        builder.Services.AddSingleton(new CollaborationCapacity { Participants = participantCapacity, PublicParticipantReserve = publicReserve });
+        builder.Services.AddSingleton(new CollaborationCapacity { Participants = participantCapacity,
+            PublicParticipantReserve = publicReserve, Connections = connectionCapacity });
+        builder.Services.AddSingleton<CollaborationLimits>();
+        builder.Services.AddSingleton(new ChatOptions { Enabled = chat });
+        builder.Services.AddSingleton<ChatService>();
         builder.Configuration["TemporaryRooms:Key"] = key ?? Convert.ToBase64String(TestKey);
         builder.Services.AddSingleton(new TemporaryRoomOptions { Enabled = enabled, AllowNewRooms = allowNewRooms, Rooms = roomCapacity });
         builder.Services.AddSingleton<TemporaryRooms>();
@@ -809,6 +814,7 @@ public sealed class RoomIsolationTests
         builder.Services.AddSingleton<RoomDirectory>();
         builder.Services.AddSignalR(options =>
         {
+            if (enforceLimits) options.AddFilter<CollaborationLimitFilter>();
             options.AddFilter<RoomInvocationOrder>();
             options.AddFilter<TestAdmission>();
         });
@@ -835,7 +841,7 @@ public sealed class RoomIsolationTests
         ManagementCredentialDigest = SHA256.HashData(Convert.FromHexString(ManagementCredential))
     };
 
-    private sealed class TestClock : TimeProvider
+    private class TestClock : TimeProvider
     {
         internal DateTimeOffset Now = new(2026, 12, 2, 12, 0, 0, TimeSpan.Zero);
         public override DateTimeOffset GetUtcNow() => Now;
@@ -878,10 +884,18 @@ public sealed class RoomIsolationTests
         internal string RoomToBlock = OtherRoom;
         internal int TemporaryRoomReads;
         internal int TotalReads;
+        internal int NonQueries;
         internal volatile bool FailVerification;
         private volatile bool _waitForReconciliation;
         internal TaskCompletionSource Reconciling { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource Resume { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command,
+            CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref NonQueries);
+            return ValueTask.FromResult(result);
+        }
 
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)

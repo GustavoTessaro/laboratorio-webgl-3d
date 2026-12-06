@@ -5,7 +5,8 @@ using Microsoft.AspNetCore.SignalR;
 
 namespace Laboratorio.Collaboration.Hubs;
 
-public sealed class LaboratoryHub(RoomDirectory rooms, TemporaryRooms temporary) : Hub
+public sealed partial class LaboratoryHub(RoomDirectory rooms, TemporaryRooms temporary,
+    ChatService chat, CollaborationLimits limits) : Hub
 {
     internal RoomContext Room { get; set; } = null!;
     private RoomStateStore store => Room.Store;
@@ -152,12 +153,16 @@ public sealed class LaboratoryHub(RoomDirectory rooms, TemporaryRooms temporary)
             var added = rooms.Admit(Context.ConnectionId, Room);
             try
             {
+                // Suspend the idle-chat deadline while a valid ingress is serialized with room lifecycle.
+                chat.SetDeadline(Room.Id, persistence.AbsoluteChatDeadline);
                 var snapshot = await persistence.JoinAsync(Context.ConnectionId, displayName, protocolVersion,
                     initialEntities, initialCreations);
                 await Groups.AddToGroupAsync(Context.ConnectionId, Room.Id, cancellation);
                 if (added)
                     await Clients.OthersInGroup(Room.Id).SendAsync("ParticipantJoined",
                         snapshot.Participants.Single(p => p.Id == Context.ConnectionId));
+                chat.SetDeadline(Room.Id, persistence.ChatDeadline);
+                limits.SetGlobalChat(Context.ConnectionId, limits.HasGlobalChat(Context.ConnectionId), true);
                 return snapshot with
                 {
                     Lighting = store.GetLighting(), Particles = store.GetParticles(),
@@ -171,6 +176,7 @@ public sealed class LaboratoryHub(RoomDirectory rooms, TemporaryRooms temporary)
                     rooms.Forget(Context.ConnectionId, Room);
                     store.Leave(Context.ConnectionId);
                     await persistence.RecordDepartureAsync();
+                    chat.SetDeadline(Room.Id, persistence.ChatDeadline);
                     await Groups.RemoveFromGroupAsync(Context.ConnectionId, Room.Id);
                 }
                 throw;
@@ -362,6 +368,7 @@ public sealed class LaboratoryHub(RoomDirectory rooms, TemporaryRooms temporary)
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
+        chat.Disconnect(Context.ConnectionId);
         using var use = rooms.ForConnection(Context.ConnectionId);
         if (use is not null)
         {
@@ -385,6 +392,7 @@ public sealed class LaboratoryHub(RoomDirectory rooms, TemporaryRooms temporary)
         if (participant is not null)
         {
             await persistence.RecordDepartureAsync();
+            chat.SetDeadline(Room.Id, persistence.ChatDeadline);
             await Clients.OthersInGroup(Room.Id)
                 .SendAsync("ParticipantLeft", participant.Id);
         }

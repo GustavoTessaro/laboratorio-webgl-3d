@@ -1,4 +1,5 @@
 using Laboratorio.Collaboration.Services;
+using Laboratorio.Collaboration.Contracts;
 using Microsoft.AspNetCore.SignalR;
 
 namespace Laboratorio.Collaboration.Hubs;
@@ -10,6 +11,14 @@ internal sealed class RoomInvocationOrder(RoomDirectory rooms) : IHubFilter
     {
         if (context.HubMethodName is nameof(LaboratoryHub.JoinRoom) or nameof(LaboratoryHub.JoinTemporaryRoom)
             or nameof(LaboratoryHub.CreateTemporaryRoom) or nameof(LaboratoryHub.CloseTemporaryRoom))
+            return await next(context);
+
+        // Global operations never open a room context or depend on persistence readiness.
+        if (context.HubMethodName == nameof(LaboratoryHub.JoinGlobalChat) ||
+            (context.HubMethodName is nameof(LaboratoryHub.GetChatHistory) or nameof(LaboratoryHub.LeaveChat) &&
+             context.HubMethodArguments[0] is ChatScope scope && scope != ChatScope.Room) ||
+            (context.HubMethodName == nameof(LaboratoryHub.SendChatMessage) &&
+             context.HubMethodArguments[0] is not ChatSendRequest { Scope: ChatScope.Room }))
             return await next(context);
 
         var id = context.Context.ConnectionId;
