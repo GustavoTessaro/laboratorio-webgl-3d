@@ -25,6 +25,9 @@
             Colaboração
           </button>
           <button class="collaboration-open" type="button" data-leave-room hidden>Sair da sala</button>
+          <button class="collaboration-open" id="chat-toggle" type="button" aria-controls="chat-panel"
+            aria-expanded="false" hidden>Chat <span data-chat-total hidden></span></button>
+          <span class="chat-announcement" role="status" data-chat-announcement></span>
           <span class="technology-badge">Three.js <span aria-hidden="true">·</span> WebGL</span>
         </div>
       </header>
@@ -139,6 +142,47 @@
       </dialog>
 
       <main class="workspace">
+        <aside class="chat-panel" id="chat-panel" aria-labelledby="chat-title" hidden>
+          <header class="chat-heading">
+            <h2 id="chat-title">Chat</h2>
+            <button class="object-action" type="button" data-chat-close>Recolher</button>
+          </header>
+          <div class="chat-tabs" role="tablist" aria-label="Canal de chat">
+            <button id="chat-global-tab" class="object-action" type="button" role="tab" aria-selected="true"
+              aria-controls="chat-content" data-chat-tab="0">Global <span data-chat-unread hidden></span></button>
+            <button id="chat-room-tab" class="object-action" type="button" role="tab" aria-selected="false"
+              aria-controls="chat-content" data-chat-tab="1" tabindex="-1" hidden>Sala <span data-chat-unread hidden></span></button>
+          </div>
+          <section class="chat-content" id="chat-content" role="tabpanel" aria-labelledby="chat-global-tab">
+            <p data-chat-room-name hidden></p>
+            <p class="chat-hint">Nomes de exibição não verificados. Histórico de até 100 mensagens, retidas por até 24 horas.</p>
+            <div class="chat-status">
+              <p data-chat-status role="status"></p>
+              <button class="object-action" type="button" data-chat-leave hidden>Sair do Global</button>
+            </div>
+            <form data-chat-join>
+              <label data-chat-name-label>Nome de exibição
+                <input type="text" name="chatName" autocomplete="nickname" maxlength="32">
+              </label>
+              <button class="object-action" type="submit" data-chat-connect>Conectar ao Global</button>
+            </form>
+            <div class="chat-history" tabindex="0" aria-label="Histórico de mensagens">
+              <button class="object-action" type="button" data-chat-older hidden>Carregar mensagens anteriores</button>
+              <p data-chat-empty hidden>Nenhuma mensagem neste canal.</p>
+              <ol data-chat-messages></ol>
+            </div>
+            <button class="object-action chat-new" type="button" data-chat-new hidden>Ver novas mensagens</button>
+            <form class="chat-compose" data-chat-compose hidden>
+              <label for="chat-text">Mensagem</label>
+              <textarea id="chat-text" rows="2" maxlength="1000" aria-describedby="chat-count"></textarea>
+              <div class="chat-actions">
+                <span id="chat-count"></span>
+                <button class="object-action" type="button" data-chat-discard hidden>Limpar rascunho</button>
+                <button class="object-action" type="submit" data-chat-send>Enviar</button>
+              </div>
+            </form>
+          </section>
+        </aside>
         <section class="scene-panel" aria-labelledby="scene-title">
           <div class="scene-heading">
             <div>

@@ -29,6 +29,9 @@ import { changeParticles, EMPTY_PARTICLES, sameParticleSettings } from './graphi
 import { createModelLibrary } from './graphics/model-assets.js';
 import { isCatalogModel, PRIVATE_MODEL } from './graphics/model-settings.js';
 import { bindModelControls } from './model-controls.js';
+import { fetchRoomAvailability } from './collaboration-availability.js';
+import { createChatSession } from './chat-session.js';
+import { bindChatPanel } from './chat-panel.js';
 
 const container = document.querySelector('#scene-container');
 const message = document.querySelector('#webgl-message');
@@ -102,6 +105,30 @@ try {
   let connectionAttemptId = 0;
   let unresolvedEnvironment = null;
   let environmentRetryAt = 0;
+  let transportTransition = Promise.resolve();
+  const chatSession = createChatSession({
+    async acquire() {
+      const { CollaborationClient } = await import('./collaboration.js');
+      await transportTransition;
+      signal.throwIfAborted();
+      return createCollaborationClient(CollaborationClient);
+    },
+    async release({ failed = false } = {}) {
+      if (roomRequested || (chatSession.wantsGlobal && !failed)) return;
+      const client = collaborationClient;
+      collaborationClient = null;
+      if (client) transportTransition = transportTransition.then(() => client.stop()).catch(() => {});
+      await transportTransition;
+    },
+  });
+  const chatPanel = bindChatPanel(document.querySelector('#chat-panel'), document.querySelector('#chat-toggle'),
+    chatSession, signal, { displayName: () => displayName });
+  async function availability(requestSignal) {
+    const state = await fetchRoomAvailability(AbortSignal.any([requestSignal, AbortSignal.timeout(5000)]));
+    if (!requestSignal.aborted) chatPanel.enable(state.chatEnabled);
+    return state;
+  }
+  void availability(signal).catch(() => {});
 
   const panel = createControlsPanel(document.querySelector('.controls-panel'), sceneControls, {
     getLock: (id) => editLocks.get(id),
@@ -368,10 +395,10 @@ try {
     lightingSession.leave();
     particleSession.leave();
     panel.dispose();
+    chatSession.dispose();
     sceneControls.dispose();
     modelLibrary.dispose();
     void collaborationClient?.stop().catch(() => {});
-    void creationClient?.stop().catch(() => {});
   };
 
   function setCollaborationStatus(state, text) {
@@ -387,6 +414,9 @@ try {
     importDialog.sync();
     collaborationOpenButton.hidden = state === 'connected';
     collaborationConnected = state === 'connected';
+    chatSession.setScene(activeRoom ? {
+      id: activeRoom.roomId, name: activeRoom.temporaryRoom?.name ?? 'Sala pública',
+    } : null, collaborationConnected);
     const buttonText = {
       connected: 'Conectado',
       connecting: 'Conectando à sala...',
@@ -773,6 +803,7 @@ try {
   function createCollaborationClient(CollaborationClient, temporaryInvite) {
     if (collaborationClient) return collaborationClient;
     const handlers = {
+      onTransportState: (state) => chatSession.transport(state),
       prepareRoomEvent(event, message, deliverySignal) {
         const entities = event === 'onEntityUpserted' ? [message] :
           (event === 'onSnapshot' || event === 'onEnvironment') ? message.entities : [];
@@ -971,10 +1002,7 @@ try {
       roomDialog.setInvitation(readTemporaryInvite(displayedInviteHash));
     }
     roomDialog.open();
-    void roomDialog.refreshAvailability(async (requestSignal) => {
-      const { fetchRoomAvailability } = await import('./collaboration.js');
-      return fetchRoomAvailability(requestSignal);
-    });
+    void roomDialog.refreshAvailability(availability);
   }
 
   collaborationOpenButton.addEventListener('click', openCollaboration, { signal });
@@ -1030,7 +1058,7 @@ try {
     } catch {
       endedScene = null;
     }
-    returnToLocal();
+    returnToLocal({ ended: true });
     roomEndNotice.textContent = (reason === 'closed' ? 'O criador encerrou a sala.' : 'A sala temporária expirou.') +
       ' A última cena confirmada está disponível no modo individual.' +
       (pending ? ' Alterações sem confirmação não foram recuperadas.' : '');
@@ -1038,11 +1066,11 @@ try {
     roomEndPanel.hidden = false;
   }
 
-  function returnToLocal() {
+  function returnToLocal({ ended = false } = {}) {
     if (roomRequested) setCollaborationStatus('leaving', 'Saindo da colaboração…');
     const client = collaborationClient;
-    collaborationClient = null;
-    const creating = creationClient;
+    const keepTransport = chatSession.wantsGlobal;
+    if (!keepTransport) collaborationClient = null;
     creationClient = null;
     const confirmedSettings = activeRoom ? [lightingSession.confirmed, particleSession.confirmed] : null;
     if (activeRoom) {
@@ -1079,9 +1107,16 @@ try {
     showCollaborationMessage('');
     serverEntities.clear();
     collaborationOpenButton.focus();
-    // Closing the transport releases server-side locks through OnDisconnectedAsync.
-    void client?.stop().catch(() => {});
-    void creating?.stop().catch(() => {});
+    if (client) {
+      // Serialize the next room admission with the previous departure on the shared connection.
+      transportTransition = transportTransition.then(async () => {
+        if (!keepTransport) await client.stop();
+        else {
+          try { await client.leaveScene({ ended }); }
+          catch { await client.stop(); }
+        }
+      }).catch(() => {});
+    }
   }
 
   collaborationForm.addEventListener('submit', async (event) => {
@@ -1131,14 +1166,12 @@ try {
     showCollaborationMessage('');
     try {
       const { CollaborationClient } = await import('./collaboration.js');
+      await transportTransition;
       if (!current()) return;
 
+      const client = createCollaborationClient(CollaborationClient);
       let target = null;
       if (!activeRoom) {
-        const previous = collaborationClient;
-        collaborationClient = null;
-        await previous?.stop();
-        if (!current()) return;
         if (choice.mode === 'join') target = { code: choice.code, roomId: choice.expectedRoomId };
         if (choice.mode === 'create') {
           const seedKey = seedDocument ? JSON.stringify(seedDocument) : '';
@@ -1150,21 +1183,20 @@ try {
           }
           const draft = creationAttempt;
           if (!draft.result) {
-            const creator = new CollaborationClient();
+            const creator = client;
             creationClient = creator;
             try {
               showCollaborationMessage('Criando sala temporária…');
               draft.result = await creator.createTemporaryRoom(draft.request);
             } finally {
               if (creationClient === creator) creationClient = null;
-              await creator.stop().catch(() => {});
             }
           }
           if (!current()) return;
           target = { code: draft.result.code, roomId: draft.result.roomId };
         }
+        client.setRoomTarget(target);
       }
-      const client = createCollaborationClient(CollaborationClient, target);
       const seed = target || activeRoom ? { snapshots: [], creations: [] } :
         initialRoomSeed(sceneControls.getSharedEntities(), provisionalCreations);
       await client.connect(displayName, seed.snapshots, seed.creations);

@@ -9,10 +9,10 @@ import { COLLABORATION_PROTOCOL_VERSION } from './collaboration-protocol.js';
 import { rememberManagement, managementFor } from './temporary-room-access.js';
 import { createRoomDelivery } from './room-delivery.js';
 import { classifyJoinFailure, recoverRoom, ROOM_RECOVERY_TIMEOUT, untilAborted } from './room-recovery.js';
+import { HUB_URL } from './collaboration-availability.js';
 
 export { COLLABORATION_PROTOCOL_VERSION, COLLABORATION_ROOM_ID } from './collaboration-protocol.js';
-const HUB_URL = import.meta.env?.VITE_COLLABORATION_URL?.trim()
-  || (import.meta.env?.DEV ? 'http://localhost:5080/hubs/laboratory' : null);
+export { fetchRoomAvailability } from './collaboration-availability.js';
 
 export class CollaborationClient {
   constructor(handlers = {}, { connection, retryDelays, wait, recoveryTimeoutMs = ROOM_RECOVERY_TIMEOUT,
@@ -34,6 +34,7 @@ export class CollaborationClient {
 
     this.handlers = handlers;
     this.joined = false;
+    this.sceneRequested = false;
     this.hydrating = false;
     this.recoveryOptions = { retryDelays, wait, recoveryTimeoutMs };
     this.recovery = null;
@@ -89,15 +90,18 @@ export class CollaborationClient {
     });
     this.connection.onreconnecting(() => {
       this.invalidateRoom();
-      this.handlers.onStatus?.('reconnecting', 'Reconectando à colaboração…');
+      this.handlers.onTransportState?.('reconnecting');
+      if (this.sceneRequested) this.handlers.onStatus?.('reconnecting', 'Reconectando à colaboração…');
     });
     this.connection.onreconnected(() => {
       if (this.connection.state !== HubConnectionState.Connected) return;
-      return this.recoverCurrentRoom(true).catch(() => {});
+      this.handlers.onTransportState?.('connected');
+      if (this.sceneRequested) return this.recoverCurrentRoom(true).catch(() => {});
     });
     this.connection.onclose(() => {
       this.invalidateRoom();
-      if (!this.stopping) {
+      this.handlers.onTransportState?.('disconnected');
+      if (!this.stopping && this.sceneRequested) {
         this.handlers.onStatus?.('unavailable', 'Não foi possível restabelecer a conexão. Tente novamente.');
       }
     });
@@ -178,6 +182,7 @@ export class CollaborationClient {
     if (this.connectPromise) return this.connectPromise;
     if (this.connected && this.lastSnapshot) return this.lastSnapshot;
 
+    this.sceneRequested = true;
     this.displayName = displayName;
     this.initialEntities = initialEntities;
     this.initialCreations = initialCreations;
@@ -273,7 +278,7 @@ export class CollaborationClient {
     if (this.connection.state === HubConnectionState.Disconnected) {
       this.handlers.onStatus?.('connecting', 'Conectando ao transporte…');
       try {
-        await this.connection.start();
+        await this.startTransport();
       } catch (error) {
         if (generation !== this.connectionGeneration) {
           throw new DOMException('A tentativa de conexão foi cancelada.', 'AbortError');
@@ -357,12 +362,44 @@ export class CollaborationClient {
 
   async createTemporaryRoom(request) {
     const generation = this.connectionGeneration;
-    if (this.connection.state === HubConnectionState.Disconnected) await this.connection.start();
+    await this.startTransport();
     if (generation !== this.connectionGeneration) throw new DOMException('Conexão encerrada.', 'AbortError');
     const result = await this.connection.invoke('CreateTemporaryRoom', COLLABORATION_PROTOCOL_VERSION, request);
     if (generation !== this.connectionGeneration) throw new DOMException('Conexão encerrada.', 'AbortError');
     rememberManagement(result.roomId, result.managementCredential);
     return result;
+  }
+
+  async startTransport() {
+    if (this.stopPromise) await this.stopPromise;
+    if (this.startPromise) return this.startPromise;
+    if (this.connection.state === HubConnectionState.Connected) return;
+    const attempt = this.connection.start();
+    this.startPromise = attempt;
+    try {
+      await attempt;
+      this.handlers.onTransportState?.('connected');
+    } finally {
+      if (this.startPromise === attempt) this.startPromise = null;
+    }
+  }
+
+  setRoomTarget(invite) {
+    this.temporaryInvite = invite ? Object.freeze({ ...invite }) : null;
+    this.admittedRoomId = invite?.roomId ?? null;
+    this.lastSnapshot = null;
+  }
+
+  async leaveScene({ ended = false } = {}) {
+    this.sceneRequested = false;
+    this.invalidateRoom();
+    this.setRoomTarget(null);
+    if (!ended && this.connection.state === HubConnectionState.Connected) {
+      try { await this.connection.invoke('LeaveRoom'); }
+      catch (error) {
+        if (!/\[ROOM:(validation|expired|closed)\]/.test(String(error?.message))) throw error;
+      }
+    }
   }
 
   authorizeTemporaryRoomClosure() {
@@ -394,6 +431,7 @@ export class CollaborationClient {
 
   async stop() {
     if (this.stopPromise) return this.stopPromise;
+    this.sceneRequested = false;
     this.stopping = true;
     this.invalidateRoom();
     const attempt = this.stopConnection();
@@ -438,17 +476,4 @@ export class CollaborationClient {
     window.clearInterval(this.renewalTimer);
     this.renewalTimer = null;
   }
-}
-
-export async function fetchRoomAvailability(signal) {
-  if (!HUB_URL) return { enabled: false };
-  const response = await fetch(new URL('/', HUB_URL), { signal, cache: 'no-store' });
-  if (!response.ok) throw new Error('Colaboração indisponível.');
-  const status = await response.json();
-  return {
-    enabled: status.protocolVersion === COLLABORATION_PROTOCOL_VERSION && status.temporaryRoomsEnabled === true,
-    creationPaused: status.temporaryRoomCreationEnabled === false,
-    capacity: status.temporaryRoomParticipantCapacity,
-    seedVersion: status.temporarySceneSeedVersion,
-  };
 }

@@ -15,7 +15,7 @@ Referências de trabalho: [PRD](prd-v2.2.md), [TDD](tdd-v2.2.md) e [histórico V
 | **V2.2-05 — Catálogo completo de exemplos Three.js · implementada** | V2.2-04 | Módulos por domínio em `src/education/`, referências gráficas compartilhadas e testes do catálogo. | 13 tópicos resolvidos. Variantes, parâmetros, unidades, URLs oficiais e seleção de dados verificados com Three.js r180. | P2 tamanho inicial do bundle e integração de estados futuros. Avançar com ligações aos controles e medição na V2.2-06. |
 | **V2.2-06 — Integração da ajuda contextual nos controles** | V2.2-03 a V2.2-05 | Módulos de controles, catálogo, `main.js`, HTML e CSS. | Acesso em todos os grupos previstos. Testar mudança de seleção, controles contínuos, parâmetros atuais e modo individual. Verificar ausência de atualização por quadro. | P2 perda de espaço útil ou atualizações redundantes. Avançar após testes de responsividade e foco. |
 | **V2.2-07 — Backend dos chats global e da sala · implementada** | V2.2-01 | Contratos, serviço de chat, hub, limites, diretório, DI e testes .NET. | Admissões distintas, contratos opcionais, envio autorizado, limites e histórico em memória. WebSockets, SSE e Long Polling exercitados em loopback. | Habilitação restrita a testes locais até a validação integrada. |
-| **V2.2-08 — Interface dos chats e layout responsivo** | V2.2-07 | `src/chat-session.js`, `src/chat-panel.js`, `collaboration.js`, `main.js`, HTML e CSS. | Abas, não lidas, envio, recolhimento e uso individual opcional com uma conexão por aba. Testar 320, 390, 768, 1024 e 1920 px, teclado e troca de sala. | P2 área de cena ou estado obsoleto. Avançar após verificar foco e ausência de conexões duplicadas. |
+| **V2.2-08 — Interface dos chats e layout responsivo · implementada** | V2.2-07 | Sessão de chat, painel, descoberta de capacidade, colaboração, HTML, CSS e testes. | Abas, não lidas, envio, recolhimento e uso individual opcional validados em Chrome com SignalR real. Uma conexão ativa por aba e cinco larguras verificadas. | V2.2-09 concentra o endurecimento de reconexão, retenção e limites. |
 | **V2.2-09 — Segurança, retenção e reconexão** | V2.2-07 e V2.2-08 | Serviço de histórico, ciclo de vida de salas, limites, cliente de chat e testes com relógio controlado. | Completar expiração, pruning automático, deduplicação, cursores, não lidas e revogação. Testar 101ª mensagem, fronteira de 24 horas, fim da sala, reinício, entrega atrasada, spam e IP compartilhado. | P1 vazamento ou carga sobre a colaboração. Manter chat desativado até calibração de limites e aprovação integrada. |
 | **V2.2-10 — Testes integrados e estabilização** | V2.2-02 a V2.2-09 | Suítes JS, .NET, SignalR e navegador, com resultados registrados neste plano. | Regressões V2.1.1, duas temporárias e sala pública, exportação e recuperação, três transportes e comparativo com e sem chat. Executar builds e suítes completas. | P1 regressão gráfica, de estado ou de capacidade. Avançar com riscos críticos resolvidos e critérios de piloto definidos. |
 | **V2.2-11 — Publicação e validação em produção** | V2.2-10 e autorização de publicação | Workflow coordenado existente, manifesto, saúde e configuração de habilitação. | Publicar pelo mesmo SHA, conferir protocolo, prontidão e dados públicos. Começar com chat desativado e habilitar apenas para piloto controlado autorizado. Verificar isolamento, exportação, retenção observável e transportes. | P1 incompatibilidade ou competição por recursos. Desativar chat se houver falha crítica e preservar salas e dados existentes. Sem migrations novas. |
@@ -164,3 +164,41 @@ O escopo usa `0` (Global) ou `1` (Sala). Rejeições do chat usam códigos `[CHA
 A confirmação da iluminação teve mediana de 5,73 ms sem envios simultâneos e 5,13 ms durante os envios, quatro amostras por condição. A diferença é inconclusiva em um ensaio curto e sujeito a aquecimento. O working set do processo foi de 81,3 para 100,8 MiB e a memória privada de 29,9 para 36,4 MiB entre a prontidão e o fim do piloto. Essas medidas incluem aquecimento do SignalR, colaboração gráfica e SQLite. Capacidade, caudas de latência e consumo no F1 seguem pendentes.
 
 Arquivos principais em `backend/Laboratorio.Collaboration/`: `Contracts/ChatContracts.cs`, `Services/ChatService.cs`, `Hubs/LaboratoryHub.Chat.cs`, `Hubs/LaboratoryHub.cs`, `Hubs/RoomInvocationOrder.cs`, `Hubs/CollaborationLimits.cs`, `Services/RoomDirectory.cs`, `Services/RoomStateStore.cs`, `Services/TemporaryRoomLifecycle.cs` e `Program.cs`. Testes em `ChatIntegrationTests.cs`, `RoomIsolationTests.cs` e `CollaborationLimitsTests.cs`, mais o script de piloto. Schema JSON 1 e as 11 migrations preservados. A V2.2-08 pode integrar o cliente. Reconciliação de não lidas, calibração de capacidade e endurecimento continuam nas etapas previstas.
+
+### V2.2-08 — Interface dos chats e layout responsivo
+
+- A interface usa `chatVersion: 1` do status para exibir o controle. A descoberta faz uma consulta inicial e aproveita a consulta existente ao abrir a colaboração. A inscrição só ocorre por ação explícita. `CollaborationClient` coordena o transporte SignalR compartilhado pelo chat Global, criação e admissão gráfica. A saída da cena usa `LeaveRoom` quando o Global continua ativo, com serialização da saída e do próximo ingresso. O servidor mantém autoridade sobre cotas e admissões.
+- O cliente mescla páginas e eventos por geração, sequência e inscrição. As 25 mensagens mais recentes carregadas são exibidas primeiro; mensagens anteriores retidas podem ser abertas mantendo a posição de leitura. O contador considera novas mensagens retidas e é atualizado conforme elas se tornam visíveis ou expiram. Eventos de outra inscrição são ignorados. O rascunho Global acompanha a aba. O rascunho Sala é descartado na troca ou encerramento. A expiração local usa a referência UTC do servidor, temporizador e revisão ao retomar a aba. A reconexão básica recupera o Global e recupera o chat da Sala após readmissão gráfica.
+- Mensagens e nomes são inseridos como texto. A própria mensagem é identificada pelo UUID de envio da aba. Enter envia, Shift+Enter insere quebra, e Enter durante composição IME fica com o editor. Para suportar esse fluxo, o backend passou a aceitar LF em mensagens e conserva a rejeição de LF em nomes e dos demais caracteres de controle. O envio incerto mantém o rascunho e impede uma repetição com o mesmo texto enquanto o resultado permanecer incerto.
+- O painel usa três colunas a partir de 1.000 px e uma gaveta nas larguras menores. Recolher restaura o espaço no desktop. O `ResizeObserver` existente recalcula o renderer e a câmera sobre o mesmo canvas. A gaveta usa o viewport visual, com botões de toque de pelo menos 44 px. A navegação usa abas acessíveis, Escape e restauração de foco.
+
+| Cenário | Evidência local |
+| --- | --- |
+| Individual | Global com três navegadores independentes. O tráfego do participante exclusivo não continha ingressos gráficos. |
+| Pública | Troca de mensagens de Sala, isolamento em relação ao Global e saída mantendo o mesmo transporte. |
+| Temporárias | Duas salas independentes. Mensagens Sala isoladas e mensagens Global compartilhadas. Convites, troca de sala, encerramento e reconexão verificados. Após perda controlada, foi observado um único transporte ativo. |
+| Histórico e teclado | 28 mensagens em uma temporária. O painel abriu 25 e revelou as anteriores mantendo a âncora de leitura. Anúncio de não lidas, Enter, Shift+Enter, evento de composição IME, Escape, foco e HTML literal verificados no Chrome. |
+| Cena e ajuda | Mesmo elemento canvas antes e depois de expandir e recolher. Objeto de Revolução e seu editor disponíveis, com ajuda de câmera e exemplo LatheGeometry abertos junto ao chat. |
+| Chat desativado | O botão permaneceu oculto. A sessão individual não abriu SignalR, e a sala pública continuou acessível. A ausência de `chatVersion` também é tratada como indisponibilidade pela descoberta. |
+
+| Viewport (px) | Canvas aberto (px) | Canvas recolhido (px) |
+| ---: | ---: | ---: |
+| 320 | 282 | 282 |
+| 390 | 337 | 337 |
+| 768 | 426 | 426 |
+| 1.024 | 349 | 579 |
+| 1.920 | 784 | 1.102 |
+
+Chrome headless com WebGL SwiftShader e SQLite descartável, sem rolagem horizontal nas cinco larguras. As imagens de 390 e 1.920 px foram capturadas fora do repositório. Dispositivos físicos, teclado virtual real, leitores de tela e GPU física seguem pendentes.
+
+| Build (kB bruto/gzip) | V2.2-07 | V2.2-08 | Diferença |
+| --- | ---: | ---: | ---: |
+| JS principal | 897,06 / 254,33 | 912,39 / 259,75 | +15,33 / +5,42 |
+| Colaboração sob demanda | 68,74 / 18,12 | 69,27 / 18,18 | +0,53 / +0,06 |
+| CSS | 24,83 / 5,81 | 27,51 / 6,47 | +2,68 / +0,66 |
+| HTML | 43,12 / 8,70 | 46,18 / 9,32 | +3,06 / +0,62 |
+| GLTFLoader | 44,80 / 13,22 | 44,81 / 13,22 | +0,01 / 0 |
+
+Passaram 153 testes JavaScript e 93 testes .NET, build Vite, build .NET Release e `git diff --check`. O relógio controlado cobre a fronteira de 24 horas sem reduzir a retenção real. Os testes também cobrem reconciliação de cursores, eventos obsoletos, 101ª mensagem, Unicode e confirmação incerta. Permanecem os avisos anteriores do Vite sobre tamanho de chunk e anotações PURE do SignalR.
+
+Arquivos criados: `src/chat-session.js`, `src/chat-panel.js`, `src/collaboration-availability.js` e `tests/chat-session.test.js`. Integrações em `index.html`, `src/style.css`, `src/main.js`, `src/collaboration.js` e `tests/collaboration-recovery.test.js`. Ajuste de LF em `ChatService.cs` e `ChatIntegrationTests.cs`. A V2.2-09 pode seguir com o endurecimento de reconexão e retenção. O protocolo 13, o schema JSON 1 e as 11 migrations permanecem vigentes. A disponibilidade do chat em produção segue desativada.

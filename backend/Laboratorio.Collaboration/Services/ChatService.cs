@@ -99,7 +99,7 @@ public sealed class ChatService : IDisposable
     {
         if (request is null || request.MessageId == Guid.Empty)
             throw Failure("validation", "Identificador de envio inválido.");
-        ValidateText(request.Text, 500);
+        ValidateText(request.Text, 500, allowLineFeed: true);
         var digest = SHA256.HashData(Utf8.GetBytes(request.Text));
         lock (_gate)
         {
@@ -318,14 +318,14 @@ public sealed class ChatService : IDisposable
         if (cursor is { Sequence: < 0 }) throw Failure("validation", "Cursor inválido.");
     }
 
-    private static void ValidateText(string? text, int maxScalars)
+    private static void ValidateText(string? text, int maxScalars, bool allowLineFeed = false)
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length > maxScalars * 2)
             throw Failure("validation", "Informe um texto válido dentro do limite.");
         try
         {
             if (Utf8.GetByteCount(text) <= 2000 && text.EnumerateRunes().Count() <= maxScalars &&
-                !text.EnumerateRunes().Any(rune => Rune.IsControl(rune) ||
+                !text.EnumerateRunes().Any(rune => (Rune.IsControl(rune) && !(allowLineFeed && rune.Value == '\n')) ||
                     rune.Value is 0x061C or 0x200E or 0x200F or >= 0x202A and <= 0x202E or >= 0x2066 and <= 0x2069))
                 return;
         }

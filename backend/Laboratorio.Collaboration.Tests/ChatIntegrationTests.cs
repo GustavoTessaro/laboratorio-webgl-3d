@@ -30,9 +30,9 @@ public sealed partial class RoomIsolationTests
             var global = await Subscribe(chatOnly, "JoinGlobalChat", "Ana", null!);
             Assert.Contains("[ROOM:validation]", (await chatOnly.Invoke("JoinRoomChat", [null!])).Error);
             Assert.Contains("[ROOM:validation]", (await chatOnly.Invoke("AcquireEditLock", "entity")).Error);
-            var request = new ChatSendRequest(ChatScope.Global, global, Guid.NewGuid(), "<b>texto</b>");
+            var request = new ChatSendRequest(ChatScope.Global, global, Guid.NewGuid(), "<b>texto</b>\nsegunda linha");
             Assert.Null((await chatOnly.Invoke("SendChatMessage", request)).Error);
-            Assert.Equal("<b>texto</b>", (await chatOnly.Event("ChatMessageReceived")).GetProperty("data").GetProperty("text").GetString());
+            Assert.Equal(request.Text, (await chatOnly.Event("ChatMessageReceived")).GetProperty("data").GetProperty("text").GetString());
             Assert.Null((await chatOnly.Invoke("GetChatHistory", ChatScope.Global, global, null!)).Error);
             Assert.Equal(sqlBefore, Volatile.Read(ref probe.Reads.TotalReads));
             Assert.Equal(writesBefore, Volatile.Read(ref probe.Reads.NonQueries));

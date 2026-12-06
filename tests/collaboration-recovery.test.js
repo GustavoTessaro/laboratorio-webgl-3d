@@ -42,6 +42,25 @@ class Transport {
   }
 }
 
+test('leaving the scene keeps the same transport and prevents an automatic graphic rejoin', async () => {
+  const connection = new Transport();
+  let starts = 0;
+  connection.start = async () => {
+    starts += 1;
+    connection.state = HubConnectionState.Connected;
+  };
+  const client = new CollaborationClient({}, { connection });
+  await Promise.all([client.startTransport(), client.connect('Ana', [])]);
+  assert.equal(starts, 1);
+  assert.equal(client.connected, true);
+  await client.leaveScene();
+  assert.equal(connection.state, HubConnectionState.Connected);
+  connection.lose();
+  await connection.restore();
+  assert.equal(client.connected, false);
+  assert.deepEqual(connection.calls.map(([method]) => method), ['JoinRoom', 'LeaveRoom']);
+});
+
 test('temporary invitations keep credentials out of URLs and produce a stable retry request', () => {
   const request = createTemporaryRoomRequest('Sala', 'Ana');
   assert.match(request.requestSecret, /^[0-9a-f]{64}$/);
