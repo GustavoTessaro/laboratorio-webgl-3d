@@ -3,7 +3,7 @@ namespace Laboratorio.Collaboration.Contracts;
 public enum ChatScope { Global, Room }
 
 public sealed record ChatCursor(Guid Generation, long Sequence);
-public sealed record ChatSendRequest(ChatScope Scope, Guid SubscriptionId, Guid MessageId, string Text)
+public sealed record ChatSendRequest(ChatScope Scope, Guid SubscriptionId, Guid MessageId, string Text, Guid Generation)
 {
     public override string ToString() => nameof(ChatSendRequest);
 }

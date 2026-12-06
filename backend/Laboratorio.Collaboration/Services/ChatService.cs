@@ -17,6 +17,10 @@ public sealed class ChatService : IDisposable
     private const string GlobalChannel = "";
     private static readonly TimeSpan Retention = TimeSpan.FromHours(24);
     private static readonly TimeSpan ReceiptLifetime = TimeSpan.FromMinutes(10);
+    // Even with the allowed clock skew and 30 messages/minute, at most 240 eligible IDs
+    // fit in the acceptance interval. A receipt cannot be evicted while its ID is reusable.
+    private static readonly TimeSpan OperationLifetime = TimeSpan.FromMinutes(7);
+    private static readonly TimeSpan OperationClockSkew = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan RateWindow = TimeSpan.FromMinutes(1);
     private static readonly UTF8Encoding Utf8 = new(false, true);
     private readonly object _gate = new();
@@ -27,6 +31,15 @@ public sealed class ChatService : IDisposable
     private readonly Dictionary<string, Channel> _channels = new(StringComparer.Ordinal);
     private readonly Queue<DateTimeOffset> _globalRate = new();
     private bool _disposed;
+    private DateTimeOffset _lastUtc;
+
+    // Invoked under _gate. A backward UTC adjustment must not reopen an observed window.
+    private DateTimeOffset UtcNow()
+    {
+        var now = _clock.GetUtcNow();
+        if (now > _lastUtc) _lastUtc = now;
+        return _lastUtc;
+    }
 
     public ChatService(ChatOptions options, TimeProvider clock, IHubContext<LaboratoryHub> hub)
     {
@@ -61,7 +74,7 @@ public sealed class ChatService : IDisposable
         ValidateCursor(cursor);
         lock (_gate)
         {
-            var now = _clock.GetUtcNow();
+            var now = UtcNow();
             if (roomDeadline <= now) throw Failure("expired", "A sala expirou.");
             var key = roomId ?? GlobalChannel;
             var scope = roomId is null ? ChatScope.Global : ChatScope.Room;
@@ -87,7 +100,7 @@ public sealed class ChatService : IDisposable
         ValidateCursor(cursor);
         lock (_gate)
         {
-            var now = _clock.GetUtcNow();
+            var now = UtcNow();
             var (channel, subscription) = Resolve(roomId, connection, scope, subscriptionId, now);
             Prune(channel, now);
             Schedule(now);
@@ -97,14 +110,16 @@ public sealed class ChatService : IDisposable
 
     internal ChatReceipt Send(string? roomId, string connection, ChatSendRequest request)
     {
-        if (request is null || request.MessageId == Guid.Empty)
+        if (request is null || request.MessageId.Version != 7 || request.Generation == Guid.Empty)
             throw Failure("validation", "Identificador de envio inválido.");
         ValidateText(request.Text, 500, allowLineFeed: true);
         var digest = SHA256.HashData(Utf8.GetBytes(request.Text));
         lock (_gate)
         {
-            var now = _clock.GetUtcNow();
+            var now = UtcNow();
             var (channel, subscription) = Resolve(roomId, connection, request.Scope, request.SubscriptionId, now);
+            if (channel.Generation != request.Generation)
+                throw Failure("generation", "O histórico mudou. O resultado do envio anterior permanece incerto.");
             Prune(channel, now);
             if (channel.Receipts.TryGetValue(request.MessageId, out var receipt))
             {
@@ -120,6 +135,7 @@ public sealed class ChatService : IDisposable
                     throw Failure("conflict", "O identificador de envio já foi utilizado.");
                 return new(request.MessageId, channel.Generation, retained.Sequence, true);
             }
+            ValidateOperationTime(request.MessageId, now);
             TrimRate(channel.Rate, now);
             TrimRate(_globalRate, now);
             if (channel.Rate.Count >= 30 || _globalRate.Count >= 120)
@@ -144,7 +160,7 @@ public sealed class ChatService : IDisposable
     {
         lock (_gate)
         {
-            var (channel, _) = Resolve(roomId, connection, scope, subscriptionId, _clock.GetUtcNow());
+            var (channel, _) = Resolve(roomId, connection, scope, subscriptionId, UtcNow());
             channel.Subscribers.Remove(connection, out var subscription);
             subscription!.Active = false;
         }
@@ -174,7 +190,7 @@ public sealed class ChatService : IDisposable
         {
             if (!_channels.TryGetValue(roomId, out var channel)) return;
             channel.Deadline = deadline;
-            Schedule(_clock.GetUtcNow());
+            Schedule(UtcNow());
         }
     }
 
@@ -185,7 +201,7 @@ public sealed class ChatService : IDisposable
             if (!_channels.Remove(roomId, out var channel)) return;
             foreach (var subscription in channel.Subscribers.Values) subscription.Active = false;
             Publish(channel, "ChatChannelInvalidated", new ChatInvalidation(channel.Generation, reason));
-            Schedule(_clock.GetUtcNow());
+            Schedule(UtcNow());
         }
     }
 
@@ -241,7 +257,7 @@ public sealed class ChatService : IDisposable
         lock (_gate)
         {
             if (_disposed) return;
-            var now = _clock.GetUtcNow();
+            var now = UtcNow();
             foreach (var (key, channel) in _channels.ToArray())
             {
                 if (channel.Deadline <= now) Retire(key, "expired");
@@ -315,7 +331,20 @@ public sealed class ChatService : IDisposable
 
     internal static void ValidateCursor(ChatCursor? cursor)
     {
-        if (cursor is { Sequence: < 0 }) throw Failure("validation", "Cursor inválido.");
+        if (cursor is { Sequence: < 0 } || cursor?.Generation == Guid.Empty)
+            throw Failure("validation", "Cursor inválido.");
+    }
+
+    private static void ValidateOperationTime(Guid id, DateTimeOffset now)
+    {
+        Span<byte> uuid = stackalloc byte[16];
+        id.TryWriteBytes(uuid, bigEndian: true, out _);
+        long milliseconds = 0;
+        foreach (var value in uuid[..6]) milliseconds = (milliseconds << 8) | value;
+        if ((uuid[8] & 0xc0) != 0x80 || milliseconds > (now + OperationClockSkew).ToUnixTimeMilliseconds())
+            throw Failure("validation", "Identificador de envio inválido.");
+        if (milliseconds <= (now - OperationLifetime).ToUnixTimeMilliseconds())
+            throw Failure("operationExpired", "A janela do envio terminou. O resultado anterior permanece incerto.");
     }
 
     private static void ValidateText(string? text, int maxScalars, bool allowLineFeed = false)

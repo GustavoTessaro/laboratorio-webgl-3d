@@ -36,6 +36,10 @@ internal sealed class RoomInvocationOrder(RoomDirectory rooms) : IHubFilter
                 await rooms.RetireAsync(room, error.Reason);
                 throw new HubException($"[ROOM:{error.Reason}] {error.Message}");
             }
+            // A potentially committed close must be resolved before serving room chat.
+            if (!room.Persistence.IsReady && context.HubMethodName is
+                nameof(LaboratoryHub.JoinRoomChat) or nameof(LaboratoryHub.SendChatMessage) or nameof(LaboratoryHub.GetChatHistory))
+                throw ChatService.Failure("transient", "A sala ainda está em recuperação.");
             ((LaboratoryHub)context.Hub).Room = room;
             return await next(context);
         }

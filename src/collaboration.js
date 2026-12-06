@@ -145,8 +145,11 @@ export class CollaborationClient {
       }
       const recoveredLater = ['transient', 'offline', 'timeout', 'ambiguous', 'rate'].includes(outcome);
       if (outcome !== 'cancelled') {
-        // Close an exhausted or rejected session so a later transport event cannot restart it.
-        await this.stop().catch(console.warn);
+        // Retire only the graphical admission when Global still owns the transport.
+        if (this.handlers.keepTransportAfterRoomFailure?.()) {
+          try { await this.leaveScene({ preserveTarget: true }); }
+          catch { await this.stop().catch(() => {}); }
+        } else await this.stop().catch(() => {});
         const detail = classifyRoomFailure(error).message;
         const message = ['protocol', 'capacity'].includes(outcome) ? detail :
           recoveredLater ? 'A recuperação automática foi encerrada. Tente novamente ou volte ao modo local.' :
@@ -390,10 +393,10 @@ export class CollaborationClient {
     this.lastSnapshot = null;
   }
 
-  async leaveScene({ ended = false } = {}) {
+  async leaveScene({ ended = false, preserveTarget = false } = {}) {
     this.sceneRequested = false;
     this.invalidateRoom();
-    this.setRoomTarget(null);
+    if (!preserveTarget) this.setRoomTarget(null);
     if (!ended && this.connection.state === HubConnectionState.Connected) {
       try { await this.connection.invoke('LeaveRoom'); }
       catch (error) {

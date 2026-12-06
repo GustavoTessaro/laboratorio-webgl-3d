@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chatTextStats, createChatSession, GLOBAL_CHAT, ROOM_CHAT } from '../src/chat-session.js';
+import { chatTextStats, createChatOperationId, createChatSession, GLOBAL_CHAT, ROOM_CHAT } from '../src/chat-session.js';
 
 const baseline = Date.UTC(2026, 11, 6, 12);
 const boundary = (generation, firstRetainedSequence, lastSequence, time = baseline) => ({
@@ -23,17 +23,19 @@ function fixture(invoke) {
     invoke,
   } };
   let clock = baseline;
+  let wall = baseline;
   let timeout;
   let delay;
   const chat = createChatSession({
-    acquire: async () => client, release: async () => {}, now: () => clock,
+    acquire: async () => client, release: async () => {}, now: () => clock, wallNow: () => wall,
     makeId: () => 'my-operation', setTimer: (callback, ms) => { timeout = callback; delay = ms; },
     clearTimer: () => { timeout = null; },
   });
   return {
     chat, fire: (type, scope, subscriptionId, data) => handlers.get(type)({ scope, subscriptionId, data }),
     get delay() { return delay; },
-    advance(ms) { clock += ms; timeout?.(); },
+    advance(ms, runTimer = true) { clock += ms; wall += ms; if (runTimer) timeout?.(); },
+    adjustWall(ms) { wall += ms; },
   };
 }
 
@@ -44,6 +46,98 @@ test('chat counts Unicode scalars and UTF-8 bytes and accepts LF but rejects con
   for (const text of ['\u0085', '\u202eabc', 'a\tb', '\ud800', '\u00a0\n']) {
     assert.equal(chatTextStats(text).valid, false);
   }
+});
+
+test('operation IDs encode server-estimated UTC as RFC 9562 UUIDv7', () => {
+  const id = createChatOperationId(baseline);
+  assert.match(id, /^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
+  assert.equal(Number.parseInt(id.replaceAll('-', '').slice(0, 12), 16), baseline);
+  assert.notEqual(createChatOperationId(baseline), id);
+});
+
+test('expiry remains monotonic across stale history pages, wall-clock changes and offline suspension', async () => {
+  const generation = 'g', id = 'active';
+  const f = fixture(async () => page(id, boundary(generation, 1, 1), [message(generation, 1)]));
+  await f.chat.connect(GLOBAL_CHAT, 'Ana');
+  f.adjustWall(72 * 3_600_000);
+  f.chat.resume();
+  assert.equal(f.chat.messages(GLOBAL_CHAT).length, 1);
+  f.adjustWall(-72 * 3_600_000);
+  f.advance(86_399_999, false);
+  f.fire('ChatRetentionAdvanced', GLOBAL_CHAT, id, boundary(generation, 1, 1));
+  assert.equal(f.chat.messages(GLOBAL_CHAT).length, 1);
+  f.chat.transport('disconnected');
+  f.chat.suspend();
+  f.adjustWall(60_000);
+  f.chat.resume();
+  assert.equal(f.chat.messages(GLOBAL_CHAT).length, 0);
+  f.chat.transport('connected');
+  await flush();
+  assert.equal(f.chat.messages(GLOBAL_CHAT).length, 0);
+});
+
+test('a live sequence gap requests the missing page once and does not count duplicate deliveries', async () => {
+  const generation = 'g', id = 'active';
+  let reads = 0;
+  const { chat, fire } = fixture(async (method, ...args) => {
+    if (method === 'JoinGlobalChat') return page(id, boundary(generation, 1, 1), [message(generation, 1)]);
+    reads += 1;
+    assert.deepEqual(args[2], { generation, sequence: 1 });
+    return page(id, boundary(generation, 1, 3), [message(generation, 2), message(generation, 3)]);
+  });
+  await chat.connect(GLOBAL_CHAT, 'Ana');
+  fire('ChatMessageReceived', GLOBAL_CHAT, id, message(generation, 3));
+  fire('ChatMessageReceived', GLOBAL_CHAT, id, message(generation, 3));
+  await flush();
+  assert.equal(reads, 1);
+  assert.deepEqual(chat.messages(GLOBAL_CHAT).map(item => item.sequence), [1, 2, 3]);
+  assert.deepEqual([...chat.state(GLOBAL_CHAT).unread].sort(), [2, 3]);
+});
+
+test('voluntary Global leave cancels recovery even when the transport is lost during revocation', async () => {
+  let joins = 0;
+  let rejectLeave;
+  const { chat } = fixture(async (method) => {
+    if (method === 'JoinGlobalChat') {
+      joins += 1;
+      return page('g1', boundary('g', 1, 0));
+    }
+    assert.equal(method, 'LeaveChat');
+    return new Promise((_, reject) => { rejectLeave = reject; });
+  });
+  await chat.connect(GLOBAL_CHAT, 'Ana');
+  chat.setDraft(GLOBAL_CHAT, 'preservar');
+  const leaving = chat.leaveGlobal();
+  chat.transport('reconnecting');
+  chat.transport('connected');
+  rejectLeave(Error('disconnected'));
+  await leaving;
+  assert.equal(joins, 1);
+  assert.equal(chat.wantsGlobal, false);
+  assert.equal(chat.state(GLOBAL_CHAT).draft, 'preservar');
+});
+
+test('restarting a generation replaces history and late acknowledgments cannot clear a different generation draft', async () => {
+  let joins = 0;
+  let confirm;
+  const { chat, fire } = fixture(async (method) => {
+    if (method !== 'JoinGlobalChat') return new Promise(resolve => { confirm = resolve; });
+    joins += 1;
+    const generation = `gen-${joins}`;
+    return page(`sub-${joins}`, boundary(generation, 1, 1), [message(generation, 1)], false, joins > 1);
+  });
+  await chat.connect(GLOBAL_CHAT, 'Ana');
+  chat.setDraft(GLOBAL_CHAT, 'envio anterior');
+  const sending = chat.send(GLOBAL_CHAT);
+  chat.transport('reconnecting');
+  chat.transport('connected');
+  await flush();
+  confirm({ id: 'my-operation', generation: 'gen-1' });
+  await sending;
+  fire('ChatMessageReceived', GLOBAL_CHAT, 'sub-1', message('gen-1', 2));
+  assert.deepEqual(chat.messages(GLOBAL_CHAT).map(item => item.id), ['gen-2:1']);
+  assert.equal(chat.state(GLOBAL_CHAT).draft, 'envio anterior');
+  assert.match(chat.state(GLOBAL_CHAT).error, /incerta/);
 });
 
 test('chat deduplicates events concurrent with join and pages, orders messages and reconciles unread at retention', async () => {

@@ -30,7 +30,7 @@ public sealed partial class RoomIsolationTests
             var global = await Subscribe(chatOnly, "JoinGlobalChat", "Ana", null!);
             Assert.Contains("[ROOM:validation]", (await chatOnly.Invoke("JoinRoomChat", [null!])).Error);
             Assert.Contains("[ROOM:validation]", (await chatOnly.Invoke("AcquireEditLock", "entity")).Error);
-            var request = new ChatSendRequest(ChatScope.Global, global, Guid.NewGuid(), "<b>texto</b>\nsegunda linha");
+            var request = new ChatSendRequest(ChatScope.Global, global, Guid.CreateVersion7(clock.Now), "<b>texto</b>\nsegunda linha", chatOnly.ChatGenerations[global]);
             Assert.Null((await chatOnly.Invoke("SendChatMessage", request)).Error);
             Assert.Equal(request.Text, (await chatOnly.Event("ChatMessageReceived")).GetProperty("data").GetProperty("text").GetString());
             Assert.Null((await chatOnly.Invoke("GetChatHistory", ChatScope.Global, global, null!)).Error);
@@ -42,7 +42,7 @@ public sealed partial class RoomIsolationTests
             Assert.Contains("[CHAT:subscription]", (await scene.Invoke("GetChatHistory", ChatScope.Room, global, null!)).Error);
             Assert.Contains("[CHAT:validation]", (await scene.Invoke("GetChatHistory", 50, global, null!)).Error);
             Assert.Null((await scene.Invoke("SendChatMessage",
-                new ChatSendRequest(ChatScope.Room, publicRoom, Guid.NewGuid(), "pública"))).Error);
+                new ChatSendRequest(ChatScope.Room, publicRoom, Guid.CreateVersion7(clock.Now), "pública", scene.ChatGenerations[publicRoom]))).Error);
             Assert.Equal("Bruno", (await scene.Event("ChatMessageReceived")).GetProperty("data").GetProperty("displayName").GetString());
             Assert.Null((await scene.Invoke("LeaveRoom")).Error);
             Assert.Equal("left", (await scene.Event("ChatChannelInvalidated")).GetProperty("data").GetProperty("reason").GetString());
@@ -50,6 +50,81 @@ public sealed partial class RoomIsolationTests
             Assert.Null((await chatOnly.Invoke("LeaveChat", ChatScope.Global, global)).Error);
             Assert.Contains("[CHAT:subscription]", (await chatOnly.Invoke("SendChatMessage", request)).Error);
             Assert.Null((await chatOnly.Join("Ana")).Error);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task ClosingRoomRejectsConcurrentSendsAndNewChatSubscriptions()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"lab-chat-{Guid.NewGuid():N}.db");
+        var clock = new TestClock();
+        var probe = new AmbiguousEnvironment();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        var token = timeout.Token;
+        try
+        {
+            await using var host = await StartHostAsync(path, clock, probe, token, chat: true, enforceLimits: true);
+            await using var creator = await Client.ConnectAsync(Endpoint(host), "", token);
+            await using var writer = await Client.ConnectAsync(Endpoint(host), "", token);
+            await using var reader = await Client.ConnectAsync(Endpoint(host), "", token);
+            var setup = await creator.Invoke("CreateTemporaryRoom", 13, NewRequest(clock, "Fechamento"));
+            var room = setup.Result.GetProperty("roomId").GetString()!;
+            var code = setup.Result.GetProperty("code").GetString()!;
+            foreach (var (client, name) in new[] { (creator, "Ana"), (writer, "Bia"), (reader, "Caio") })
+                Assert.Null((await client.Invoke("JoinTemporaryRoom", 13, new JoinTemporaryRoomRequest(code, name))).Error);
+            var subscribed = await Subscribe(writer, "JoinRoomChat", [null!]);
+            var global = await Subscribe(reader, "JoinGlobalChat", "Caio", null!);
+            probe.Reads.HoldChatRoomClose = true;
+            try
+            {
+                var closing = creator.Invoke("CloseTemporaryRoom", room, setup.Result.GetProperty("managementCredential").GetString()!);
+                await probe.Reads.ChatRoomClosing.Task.WaitAsync(token);
+                var outgoing = writer.Invoke("SendChatMessage", new ChatSendRequest(ChatScope.Room, subscribed,
+                    Guid.CreateVersion7(clock.Now), "envio concorrente", writer.ChatGenerations[subscribed]));
+                Assert.Null((await reader.Invoke("SendChatMessage", new ChatSendRequest(ChatScope.Global, global,
+                    Guid.CreateVersion7(clock.Now), "canal independente", reader.ChatGenerations[global]))).Error);
+                var joining = reader.Invoke("JoinRoomChat", [null!]);
+                probe.Reads.AllowChatRoomClose.TrySetResult();
+                Assert.Null((await closing).Error);
+                Assert.Contains("[ROOM:", (await outgoing).Error);
+                Assert.Contains("[ROOM:", (await joining).Error);
+                Assert.Equal("closed", (await writer.Event("ChatChannelInvalidated")).GetProperty("data").GetProperty("reason").GetString());
+            }
+            finally { probe.Reads.AllowChatRoomClose.TrySetResult(); }
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task ChatReconnectDeduplicatesAfterCommitWithoutReadingTheOriginalConfirmation()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"lab-chat-{Guid.NewGuid():N}.db");
+        var clock = new TestClock();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        var token = timeout.Token;
+        try
+        {
+            await using var host = await StartHostAsync(path, clock, new(), token, chat: true, enforceLimits: true);
+            await using var sender = await Client.ConnectAsync(Endpoint(host), "", token);
+            await using var observer = await Client.ConnectAsync(Endpoint(host), "", token);
+            var sentBy = await Subscribe(sender, "JoinGlobalChat", "Ana", null!);
+            var watchedBy = await Subscribe(observer, "JoinGlobalChat", "Bia", null!);
+            var request = new ChatSendRequest(ChatScope.Global, sentBy, Guid.CreateVersion7(clock.Now),
+                "entrega antes da confirmação", sender.ChatGenerations[sentBy]);
+            await sender.SendWithoutReadingConfirmation("SendChatMessage", request);
+            var message = (await observer.Event("ChatMessageReceived")).GetProperty("data");
+            Assert.Equal(request.MessageId, message.GetProperty("id").GetGuid());
+            await sender.CloseAsync();
+
+            await using var resumed = await Client.ConnectAsync(Endpoint(host), "", token);
+            var resumedId = await Subscribe(resumed, "JoinGlobalChat", "Ana", new ChatCursor(request.Generation, 0));
+            var replay = await resumed.Invoke("SendChatMessage", request with { SubscriptionId = resumedId });
+            Assert.Null(replay.Error);
+            Assert.True(replay.Result.GetProperty("duplicate").GetBoolean());
+            Assert.Equal(1, replay.Result.GetProperty("sequence").GetInt64());
+            var history = await observer.Invoke("GetChatHistory", ChatScope.Global, watchedBy, null!);
+            Assert.Single(history.Result.GetProperty("messages").EnumerateArray());
         }
         finally { File.Delete(path); }
     }
@@ -66,7 +141,7 @@ public sealed partial class RoomIsolationTests
             await using var host = await StartHostAsync(path, clock, new(), token, chat: true, enforceLimits: true);
             await using var client = await Client.ConnectAsync(Endpoint(host), "", token);
             var id = await Subscribe(client, "JoinGlobalChat", "Ana", null!);
-            var request = new ChatSendRequest(ChatScope.Global, id, Guid.NewGuid(), "Expiração");
+            var request = new ChatSendRequest(ChatScope.Global, id, Guid.CreateVersion7(clock.Now), "Expiração", client.ChatGenerations[id]);
             Assert.Null((await client.Invoke("SendChatMessage", request)).Error);
             var start = clock.Now;
             clock.RunDue(start.AddMinutes(10));
@@ -140,16 +215,16 @@ public sealed partial class RoomIsolationTests
                 var sender = clients[index];
                 var subscription = joins[index].Result.GetProperty("subscriptionId").GetGuid();
                 var maxText = string.Concat(Enumerable.Repeat("😀", 500));
-                var message = new ChatSendRequest(ChatScope.Global, subscription, Guid.NewGuid(), maxText);
+                var message = new ChatSendRequest(ChatScope.Global, subscription, Guid.CreateVersion7(clock.Now), maxText, joins[index].Result.GetProperty("boundary").GetProperty("generation").GetGuid());
                 Assert.Null((await sender.Invoke("SendChatMessage", message)).Error);
                 Assert.Contains("[CHAT:validation]", (await sender.Invoke("SendChatMessage",
                     message with { Text = maxText + "x" })).Error);
                 Assert.Contains("[CHAT:validation]", (await sender.Invoke("SendChatMessage",
                     message with { Text = "\u202Etexto" })).Error);
                 Assert.Contains("[CHAT:rate:", (await sender.Invoke("SendChatMessage",
-                    message with { MessageId = Guid.NewGuid() })).Error);
+                    message with { MessageId = Guid.CreateVersion7(clock.Now) })).Error);
                 clock.Now = clock.Now.AddSeconds(3);
-                Assert.Null((await sender.Invoke("SendChatMessage", message with { MessageId = Guid.NewGuid() })).Error);
+                Assert.Null((await sender.Invoke("SendChatMessage", message with { MessageId = Guid.CreateVersion7(clock.Now) })).Error);
 
                 clock.Now = clock.Now.AddSeconds(18);
                 var peers = clients.Where((_, i) => joins[i].Error is null).ToArray();
@@ -158,12 +233,12 @@ public sealed partial class RoomIsolationTests
                     peers[0].Invoke("SendChatMessage", message with
                     {
                         SubscriptionId = submissions[0].Result.GetProperty("subscriptionId").GetGuid(),
-                        MessageId = Guid.NewGuid()
+                        MessageId = Guid.CreateVersion7(clock.Now)
                     }),
                     peers[1].Invoke("SendChatMessage", message with
                     {
                         SubscriptionId = submissions[1].Result.GetProperty("subscriptionId").GetGuid(),
-                        MessageId = Guid.NewGuid()
+                        MessageId = Guid.CreateVersion7(clock.Now)
                     }),
                     peers[2].Invoke("GetChatHistory", ChatScope.Global, submissions[2].Result.GetProperty("subscriptionId").GetGuid(), null!));
                 Assert.All(twoSendsAndRead, response => Assert.Null(response.Error));
@@ -192,12 +267,12 @@ public sealed partial class RoomIsolationTests
             {
                 await using var client = await Client.ConnectAsync(Endpoint(host), "", token);
                 var subscription = await Subscribe(client, "JoinGlobalChat", "Ana", null!);
-                var first = new ChatSendRequest(ChatScope.Global, subscription, Guid.NewGuid(), "primeira");
+                var first = new ChatSendRequest(ChatScope.Global, subscription, Guid.CreateVersion7(clock.Now), "primeira", client.ChatGenerations[subscription]);
                 var start = clock.Now;
                 for (var i = 1; i <= 101; i++)
                 {
                     clock.Now = start.AddSeconds(i * 3);
-                    var request = i == 1 ? first : first with { MessageId = Guid.NewGuid(), Text = $"mensagem {i}" };
+                    var request = i == 1 ? first : first with { MessageId = Guid.CreateVersion7(clock.Now), Text = $"mensagem {i}" };
                     var sent = await client.Invoke("SendChatMessage", request);
                     Assert.Null(sent.Error);
                     Assert.Equal(i, sent.Result.GetProperty("sequence").GetInt64());
@@ -215,6 +290,11 @@ public sealed partial class RoomIsolationTests
                 var next = await client.Invoke("GetChatHistory", ChatScope.Global, subscription, new ChatCursor(generation, 26));
                 Assert.Equal(27, next.Result.GetProperty("messages")[0].GetProperty("sequence").GetInt64());
 
+                clock.Now = start.AddMinutes(11);
+                Assert.Contains("[CHAT:operationExpired]", (await client.Invoke("SendChatMessage", first)).Error);
+                Assert.Contains("[CHAT:generation]", (await client.Invoke("SendChatMessage",
+                    first with { MessageId = Guid.CreateVersion7(clock.Now), Generation = Guid.NewGuid() })).Error);
+
                 var expiry = start.AddSeconds(6).AddHours(24);
                 clock.Now = expiry.AddTicks(-1);
                 var before = await client.Invoke("GetChatHistory", ChatScope.Global, subscription, null!);
@@ -229,6 +309,9 @@ public sealed partial class RoomIsolationTests
             Assert.True(history.Result.GetProperty("truncated").GetBoolean());
             Assert.Empty(history.Result.GetProperty("messages").EnumerateArray());
             Assert.NotEqual(generation, history.Result.GetProperty("boundary").GetProperty("generation").GetGuid());
+            var stale = new ChatSendRequest(ChatScope.Global, history.Result.GetProperty("subscriptionId").GetGuid(),
+                Guid.CreateVersion7(clock.Now), "operação anterior", generation);
+            Assert.Contains("[CHAT:generation]", (await afterRestart.Invoke("SendChatMessage", stale)).Error);
         }
         finally { File.Delete(path); }
     }
@@ -255,7 +338,7 @@ public sealed partial class RoomIsolationTests
                 new JoinTemporaryRoomRequest(b.Result.GetProperty("code").GetString()!, "Bruno"))).Error);
             var aChat = await Subscribe(first, "JoinRoomChat", [null!]);
             var bChat = await Subscribe(second, "JoinRoomChat", [null!]);
-            var message = new ChatSendRequest(ChatScope.Room, aChat, Guid.NewGuid(), "isolada");
+            var message = new ChatSendRequest(ChatScope.Room, aChat, Guid.CreateVersion7(clock.Now), "isolada", first.ChatGenerations[aChat]);
             Assert.Null((await first.Invoke("SendChatMessage", message)).Error);
             Assert.Contains("[CHAT:subscription]", (await second.Invoke("SendChatMessage", message)).Error);
             Assert.Empty((await second.Invoke("GetChatHistory", ChatScope.Room, bChat, null!))
@@ -277,6 +360,8 @@ public sealed partial class RoomIsolationTests
     {
         var response = await client.Invoke(method, args);
         Assert.Null(response.Error);
-        return response.Result.GetProperty("subscriptionId").GetGuid();
+        var subscription = response.Result.GetProperty("subscriptionId").GetGuid();
+        client.ChatGenerations[subscription] = response.Result.GetProperty("boundary").GetProperty("generation").GetGuid();
+        return subscription;
     }
 }

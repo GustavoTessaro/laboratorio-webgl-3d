@@ -885,16 +885,25 @@ public sealed partial class RoomIsolationTests
         internal int TemporaryRoomReads;
         internal int TotalReads;
         internal int NonQueries;
+        internal volatile bool HoldChatRoomClose;
+        internal TaskCompletionSource ChatRoomClosing { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource AllowChatRoomClose { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal volatile bool FailVerification;
         private volatile bool _waitForReconciliation;
         internal TaskCompletionSource Reconciling { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource Resume { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command,
+        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
             Interlocked.Increment(ref NonQueries);
-            return ValueTask.FromResult(result);
+            if (HoldChatRoomClose && command.CommandText.StartsWith("UPDATE", StringComparison.Ordinal) &&
+                command.CommandText.Contains("SET \"ClosedAtUtc\""))
+            {
+                ChatRoomClosing.TrySetResult();
+                await AllowChatRoomClose.Task.WaitAsync(cancellationToken);
+            }
+            return result;
         }
 
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
@@ -943,6 +952,7 @@ public sealed partial class RoomIsolationTests
         private readonly Queue<string> _messages = new();
         private int _invocation;
         internal List<JsonElement> Events { get; } = [];
+        internal Dictionary<Guid, Guid> ChatGenerations { get; } = new();
         internal string ConnectionId { get; private set; } = "";
         private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -984,6 +994,9 @@ public sealed partial class RoomIsolationTests
                     message.TryGetProperty("error", out var error) ? error.GetString() : null);
             }
         }
+
+        internal Task SendWithoutReadingConfirmation(string target, params object[] arguments) =>
+            Send(new { type = 1, invocationId = (++_invocation).ToString(), target, arguments });
 
         internal async Task<JsonElement> Event(string target)
         {

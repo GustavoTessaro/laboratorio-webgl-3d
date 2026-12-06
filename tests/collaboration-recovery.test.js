@@ -61,6 +61,18 @@ test('leaving the scene keeps the same transport and prevents an automatic graph
   assert.deepEqual(connection.calls.map(([method]) => method), ['JoinRoom', 'LeaveRoom']);
 });
 
+test('a rejected graphic recovery releases the scene while preserving the connected Global transport', async () => {
+  const connection = new Transport();
+  const client = new CollaborationClient({ keepTransportAfterRoomFailure: () => true }, { connection });
+  await client.connect('Ana', []);
+  connection.replies.push(() => { throw new Error('[ROOM:validation] Ingresso rejeitado.'); });
+  connection.lose();
+  await connection.restore();
+  assert.equal(connection.state, HubConnectionState.Connected);
+  assert.equal(client.connected, false);
+  assert.deepEqual(connection.calls.map(([method]) => method), ['JoinRoom', 'JoinRoom', 'LeaveRoom']);
+});
+
 test('temporary invitations keep credentials out of URLs and produce a stable retry request', () => {
   const request = createTemporaryRoomRequest('Sala', 'Ana');
   assert.match(request.requestSecret, /^[0-9a-f]{64}$/);

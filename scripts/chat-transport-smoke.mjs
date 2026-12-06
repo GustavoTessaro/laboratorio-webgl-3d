@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
 import { HubConnectionBuilder, HttpTransportType, LogLevel } from '@microsoft/signalr';
+import { createChatOperationId } from '../src/chat-session.js';
 
 const address = new URL(process.argv[2] ?? 'http://127.0.0.1:5080');
 assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(address.hostname), 'Use um backend local descartável.');
@@ -9,6 +9,8 @@ assert.equal(status.chatVersion, 1);
 assert.equal(status.protocolVersion, 13);
 const global = 0;
 const room = 1;
+const pilot = process.argv.includes('--pilot');
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const transports = ['WebSockets', 'ServerSentEvents', 'LongPolling'];
 const clients = transports.map(transport => new HubConnectionBuilder()
   .withUrl(new URL('/hubs/laboratory', address).href, { transport: HttpTransportType[transport] })
@@ -16,6 +18,11 @@ const clients = transports.map(transport => new HubConnectionBuilder()
   .build());
 
 const pending = new Map();
+const stats = values => {
+  const sorted = [...values].sort((a, b) => a - b);
+  const percentile = p => sorted[Math.ceil(sorted.length * p) - 1];
+  return { count: sorted.length, p50: percentile(.5), p95: percentile(.95) };
+};
 function awaitDelivery(id, receivers) {
   let resolveDelivery;
   const promise = new Promise(resolve => { resolveDelivery = resolve; });
@@ -52,13 +59,23 @@ try {
     assert.equal(confirmed.settings.ambient.intensity, intensity);
     samples.push(performance.now() - start);
   };
-  for (let i = 0; i < 4; i++) await timeLighting(1 + i / 10, editsAlone);
+  // Warm EF, JSON serialization and the transports outside the measured samples.
+  if (pilot) {
+    await timeLighting(.85, []);
+    await delay(1100);
+  }
+  const editCount = pilot ? 24 : 4;
+  for (let i = 0; i < editCount; i++) {
+    await timeLighting(i % 2 ? .9 : 1, editsAlone);
+    if (pilot) await delay(1100);
+  }
   const send = async (sender, scope, subscriptions, receivers) => {
-    const messageId = randomUUID();
+    const messageId = createChatOperationId(Date.now());
     const delivery = awaitDelivery(messageId, receivers);
     try {
       const sent = await clients[sender].invoke('SendChatMessage', {
-        scope, subscriptionId: subscriptions[sender].subscriptionId, messageId, text: 'Medição local'
+        scope, subscriptionId: subscriptions[sender].subscriptionId, messageId,
+        generation: subscriptions[sender].boundary.generation, text: 'Medição local'
       });
       const ack = performance.now() - delivery.start;
       assert.equal(sent.id, messageId);
@@ -69,17 +86,47 @@ try {
       delivery.cancel();
     }
   };
-  for (let i = 0; i < 4; i++) {
-    const work = [timeLighting(1.5 + i / 10, editsWithChat)];
-    work.push(i < 3 ? send(i, global, globals, [0, 1, 2]) : send(1, room, rooms, [0, 1]));
+  for (let i = 0; i < editCount; i++) {
+    const work = [timeLighting(i % 2 ? 1.25 : 1.5, editsWithChat)];
+    if (pilot) {
+      const sender = i % 3;
+      work.push(send(sender, global, globals, [0, 1, 2]));
+      work.push(send(sender === 2 ? i % 2 : 1 - sender, room, rooms, [0, 1]));
+    } else work.push(i < 3 ? send(i, global, globals, [0, 1, 2]) : send(1, room, rooms, [0, 1]));
     await Promise.all(work);
+    if (pilot) await delay(2550);
   }
   const retained = await clients[2].invoke('GetChatHistory', global, globals[2].subscriptionId, null);
   const roomRetained = await clients[1].invoke('GetChatHistory', room, rooms[1].subscriptionId, null);
-  assert.equal(retained.messages.length, 3);
-  assert.equal(roomRetained.messages.length, 1);
-  console.log(JSON.stringify({ latency, editsAlone, editsWithChat, globalRetained: retained.messages.length,
-    roomRetained: roomRetained.messages.length }));
+  assert.equal(retained.messages.length, pilot ? editCount : 3);
+  assert.equal(roomRetained.messages.length, pilot ? editCount : 1);
+  if (pilot) {
+    // Disconnect each client deliberately, reconnect on the same transport and recover a missed event by cursor.
+    for (const [index, client] of clients.entries()) {
+      const previous = await client.invoke('GetChatHistory', global, globals[index].subscriptionId, null);
+      const cursor = { generation: previous.boundary.generation, sequence: previous.boundary.lastSequence };
+      await client.stop();
+      const peer = (index + 1) % clients.length;
+      await send(peer, global, globals, [peer, (index + 2) % clients.length]);
+      await client.start();
+      globals[index] = await client.invoke('JoinGlobalChat', `Cliente ${index + 1}`, cursor);
+      assert.equal(globals[index].truncated, false);
+      assert.deepEqual(globals[index].messages.map(message => message.sequence), [cursor.sequence + 1]);
+    }
+  }
+  const samples = pilot ? latency.slice(0, editCount * 2) : latency;
+  console.log(JSON.stringify({
+    confirmation: stats(samples.map(sample => sample.ack)),
+    distribution: stats(samples.map(sample => sample.received)),
+    transports: Object.fromEntries(transports.map(transport => {
+      const selected = samples.filter(sample => sample.transport === transport);
+      return [transport, { confirmation: stats(selected.map(sample => sample.ack)),
+        distribution: stats(selected.map(sample => sample.received)) }];
+    })),
+    editsAlone: stats(editsAlone), editsWithChat: stats(editsWithChat),
+    globalRetained: retained.messages.length, roomRetained: roomRetained.messages.length,
+    recoveredTransports: pilot ? transports.length : 0,
+  }));
 } finally {
   await Promise.allSettled(clients.map(client => client.stop()));
 }

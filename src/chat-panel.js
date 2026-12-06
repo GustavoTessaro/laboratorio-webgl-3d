@@ -154,14 +154,14 @@ export function bindChatPanel(root, toggle, session, signal, { displayName = () 
     nameLabel.hidden = active !== GLOBAL_CHAT;
     join.disabled = reconnecting;
     setText(join, active === GLOBAL_CHAT ? 'Conectar ao Global' : 'Entrar no chat da sala');
-    leave.hidden = active !== GLOBAL_CHAT || !state.wanted || state.status === 'connecting';
+    leave.hidden = active !== GLOBAL_CHAT || (!state.wanted && !state.subscriptionId) || state.status === 'connecting';
     leave.disabled = state.status === 'leaving';
     compose.hidden = !canCompose;
     text.disabled = state.status === 'leaving';
     older.hidden = !session.canLoadOlder(active);
     older.disabled = state.loading;
     setText(older, state.visible < state.messages.size ? 'Carregar mensagens anteriores' : 'Carregar mais do histórico');
-    if (!root.hidden) renderMessages(state, anchor ?? {});
+    renderMessages(state, anchor ?? {});
     empty.hidden = !state.subscriptionId || Boolean(state.messages.size);
     const label = { idle: '', connecting: 'Conectando…', reconnecting: 'Reconectando…',
       connected: 'Conectado', leaving: 'Saindo…', error: '' }[state.status];
@@ -253,7 +253,15 @@ export function bindChatPanel(root, toggle, session, signal, { displayName = () 
     if (!send.disabled && !composing) void session.send(active);
   });
   listen(discard, 'click', () => { session.discardDraft(active); text.focus(); });
-  listen(document, 'visibilitychange', () => { if (!document.hidden) session.refresh(); });
+  listen(document, 'visibilitychange', () => {
+    if (document.hidden) session.suspend();
+    else session.resume();
+  });
+  listen(document, 'freeze', () => session.suspend());
+  listen(document, 'resume', () => session.resume());
+  listen(window, 'pagehide', () => session.suspend());
+  listen(window, 'pageshow', () => session.resume());
+  listen(window, 'focus', () => { if (!document.hidden) session.resume(); });
   listen(window, 'scroll', () => { if (!root.hidden) markVisible(); });
   if (window.visualViewport) {
     const resize = () => {

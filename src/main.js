@@ -107,6 +107,7 @@ try {
   let environmentRetryAt = 0;
   let transportTransition = Promise.resolve();
   const chatSession = createChatSession({
+    onDisabled: () => chatPanel.enable(false),
     async acquire() {
       const { CollaborationClient } = await import('./collaboration.js');
       await transportTransition;
@@ -416,7 +417,7 @@ try {
     collaborationConnected = state === 'connected';
     chatSession.setScene(activeRoom ? {
       id: activeRoom.roomId, name: activeRoom.temporaryRoom?.name ?? 'Sala pública',
-    } : null, collaborationConnected);
+    } : null, collaborationConnected, state === 'error');
     const buttonText = {
       connected: 'Conectado',
       connecting: 'Conectando à sala...',
@@ -803,6 +804,7 @@ try {
   function createCollaborationClient(CollaborationClient, temporaryInvite) {
     if (collaborationClient) return collaborationClient;
     const handlers = {
+      keepTransportAfterRoomFailure: () => chatSession.wantsGlobal,
       onTransportState: (state) => chatSession.transport(state),
       prepareRoomEvent(event, message, deliverySignal) {
         const entities = event === 'onEntityUpserted' ? [message] :
