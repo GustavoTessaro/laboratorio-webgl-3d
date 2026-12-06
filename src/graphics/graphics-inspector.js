@@ -81,6 +81,7 @@ export function createGraphicsInspector(scene, {
     setOverlay: helpers.setEnabled,
     setSampleHandler(handler = () => {}) { onSample = handler; },
     beforeRender(selected) {
+      if (!open) return;
       entity = selected;
       helpers.update(selected?.model ? null : selected?.mesh);
     },

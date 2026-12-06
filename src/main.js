@@ -135,6 +135,14 @@ try {
     getLock: (id) => editLocks.get(id),
     isLocked: isLockedByAnother,
     canDragPoints: () => !roomRequested || collaborationConnected,
+    onCategoryLeaving(category) {
+      sceneControls.cancelTransformEdit();
+      if (category === 'environment') {
+        lightingControls.cancel();
+        particleControls.cancel();
+      }
+    },
+    onCategoryChange: () => syncInspectorVisibility(),
     beginPointEdit,
     getConfirmedEntity: (id) => roomRequested ? serverEntities.get(id) ?? null : undefined,
     readRoomContext(id, scope) {
@@ -235,7 +243,9 @@ try {
   const modelControls = bindModelControls(document.querySelector('[data-model-import]'), {
     scene: sceneControls, library: modelLibrary, allowsPrivate, onExampleChange: () => panel.refreshEducation('models'),
   }, signal);
-  bindInspectorControls(document.querySelector('[data-graphics-inspector]'), sceneControls.inspector, signal);
+  const syncInspectorVisibility = bindInspectorControls(
+    document.querySelector('[data-graphics-inspector]'), sceneControls.inspector, signal,
+  );
   const environmentControls = bindEnvironmentControls(document.querySelector('[data-environments]'), {
     load: loadEnvironment,
     onSelection: () => panel.refreshEducation('scene'),
@@ -247,6 +257,7 @@ try {
   }, signal);
 
   const roomPanel = bindRoomPanel(document.querySelector('.participants-controls'), {
+    warning: document.querySelector('[data-room-expiration-warning]'),
     onManagementChange(authorized) {
       manager = authorized;
       environmentControls.setCanReplace(!activeRoom?.temporaryRoom || manager);

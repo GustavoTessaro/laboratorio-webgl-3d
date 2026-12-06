@@ -9,6 +9,7 @@ class Control extends EventTarget {
   disabled = false;
   children = [];
   setAttribute(name, value) { this.attributes.set(name, value); }
+  getAttribute(name) { return this.attributes.get(name); }
   replaceChildren(...children) { this.children = children; }
   append(...children) { this.children.push(...children); }
 }
@@ -36,9 +37,12 @@ test('the panel cancels a local color preview on a foreign lock and removes list
   const committed = [];
   let locked = false;
   let editable;
-  const panel = createControlsPanel({
-    querySelector, querySelectorAll: () => [], ownerDocument,
-  }, {
+  const tab = Object.assign(new Control(), { parentElement: new Control() });
+  tab.dataset.controlTab = 'scene';
+  tab.setAttribute('aria-selected', 'true');
+  const panel = createControlsPanel(Object.assign(new EventTarget(), {
+    querySelector, querySelectorAll: (selector) => selector === '[data-control-tab]' ? [tab] : [], ownerDocument,
+  }), {
     getSelectedEntity: () => entity,
     capacityUsed: () => 1,
     setSelectedEntityEditable(value) { editable = value; },
@@ -56,6 +60,10 @@ test('the panel cancels a local color preview on a foreign lock and removes list
   };
 
   panel.syncSelectedEntity();
+  assert.equal(querySelector('[data-control-selection]').textContent, 'Nenhum objeto');
+  entity.name = 'Meu cubo';
+  panel.syncSelectedEntity();
+  assert.equal(querySelector('[data-control-selection]').textContent, 'Meu cubo');
   preview('#ff0000');
   assert.equal(visualColor, '#ff0000');
   locked = true;

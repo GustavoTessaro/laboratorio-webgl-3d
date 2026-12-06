@@ -18,11 +18,10 @@ function geometryHint(type) {
 const numberFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
 
 export function bindGeometryControls(root, scene, signal, {
-  canDragPoints = () => true, beginPointEdit = () => null, onChange = () => {},
+  canDragPoints = () => true, beginPointEdit = () => null, onChange = () => {}, onAdvancedAdded = () => {},
 } = {}) {
   const document = root.ownerDocument;
   const add = root.querySelector('#add-object-shape');
-  const panel = root.querySelector('[data-geometry-panel]');
   const shape = root.querySelector('#object-shape');
   const fields = root.querySelector('[data-geometry-fields]');
   const reset = root.querySelector('[data-reset-geometry]');
@@ -205,7 +204,7 @@ export function bindGeometryControls(root, scene, signal, {
   root.querySelector('[data-add-object]').addEventListener('click', () => {
     try {
       const entity = scene.createEntity(add.value);
-      if (entity.geometrySpec.model) panel.open = true;
+      if (entity.geometrySpec.model) onAdvancedAdded();
     }
     catch (error) {
       const status = root.querySelector('#object-action-message');

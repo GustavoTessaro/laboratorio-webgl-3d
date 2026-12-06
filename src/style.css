@@ -23,7 +23,6 @@
 }
 
 body {
-  min-width: 320px;
   min-height: 100vh;
   margin: 0;
 }
@@ -271,7 +270,7 @@ a {
   display: none;
 }
 
-.active-room .room-expiration-warning,
+.room-expiration-warning,
 .room-end-notice {
   padding: 8px 12px;
   border-left: 3px solid #efbd62;
@@ -307,24 +306,24 @@ a {
   min-height: auto;
 }
 
-.active-room .room-expiration-warning[data-minutes='5'],
-.active-room .room-expiration-warning[data-minutes='1'] {
+.room-expiration-warning[data-minutes='5'],
+.room-expiration-warning[data-minutes='1'] {
   border-left-color: #ff8b7b;
   background: #3a211f;
   color: #ffd7cc;
   font-weight: 600;
 }
 
-.active-room .room-expiration-warning p {
+.room-expiration-warning p {
   color: inherit;
 }
 
-.active-room .room-expiration-warning[data-minutes='15'] {
+.room-expiration-warning[data-minutes='15'] {
   border-left-width: 4px;
   font-weight: 600;
 }
 
-.active-room .room-expiration-warning[data-minutes='1'] {
+.room-expiration-warning[data-minutes='1'] {
   border-left-width: 5px;
   outline: 1px solid #ff8b7b;
 }
@@ -518,14 +517,112 @@ h1 {
 }
 
 .controls-panel {
+  display: flex;
+  flex-direction: column;
   align-self: stretch;
+  min-width: 0;
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
   padding: 23px 20px 18px;
   border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--surface);
+}
+
+.controls-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 10px;
+}
+
+.controls-tabs button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 2px;
+  border: 1px solid #30394b;
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: #c7cedb;
+  font-size: 11px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.controls-tabs button:hover {
+  border-color: #6576a6;
+}
+
+.controls-tabs button[aria-selected='true'] {
+  border-color: #8ea7f5;
+  box-shadow: inset 0 -2px #8ea7f5;
+  background: #293456;
+  color: #f1f4ff;
+  font-weight: 700;
+}
+
+.controls-tabs button:focus-visible,
+.controls-scroll summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.controls-tabs svg {
+  width: 16px;
+  height: 16px;
+}
+
+.controls-selection {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+  margin: 9px 0 5px;
+  color: #aeb8cb;
+  font-size: 11px;
+}
+
+.controls-selection strong {
+  min-width: 0;
+  color: #edf0f7;
+  overflow-wrap: anywhere;
+}
+
+.controls-panel > :not(.controls-scroll) {
+  flex-shrink: 0;
+}
+
+.controls-panel .room-expiration-warning {
+  font-size: 11px;
+}
+
+.controls-panel .room-expiration-warning p {
+  margin: 0 0 4px;
+}
+
+.controls-scroll {
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #596782 #202633;
+  scrollbar-width: thin;
+  padding: 0 4px;
+}
+
+.controls-scroll [role='tabpanel'] {
+  min-width: 0;
+}
+
+.controls-scroll [role='tabpanel'][hidden] {
+  display: none;
+}
+
+.controls-scroll .control-category[open] > summary {
+  color: #edf0ff;
 }
 
 .panel-heading {
@@ -556,10 +653,6 @@ h1 {
   margin-bottom: 0;
   font-size: 17px;
   font-weight: 600;
-}
-
-.scene-objects-controls {
-  padding: 19px 0 0;
 }
 
 .add-object-options {
@@ -907,7 +1000,7 @@ h1 {
     padding: 0.75rem;
   }
 
-  body:has(.education-help[open]) .controls-panel::after {
+  body:has(.education-help[open]) .controls-scroll::after {
     content: '';
     display: block;
     height: 40dvh;
@@ -1745,8 +1838,11 @@ h1 {
   .controls-panel {
     max-height: 70vh;
     max-height: 70svh;
-    overscroll-behavior: auto;
     padding: 18px;
+  }
+
+  .controls-scroll {
+    overscroll-behavior: auto;
   }
 
   .panel-footer {

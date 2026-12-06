@@ -130,7 +130,9 @@ export function bindRoomDialog(dialog, signal) {
   };
 }
 
-export function bindRoomPanel(root, { onManagementChange, onExpired, onCloseRoom }, signal) {
+export function bindRoomPanel(root, {
+  onManagementChange, onExpired, onCloseRoom, warning = root.querySelector('[data-room-expiration-warning]'),
+}, signal) {
   const panel = root.querySelector('[data-active-room]');
   const temporary = root.querySelector('[data-active-temporary]');
   const name = root.querySelector('[data-active-room-name]');
@@ -139,7 +141,6 @@ export function bindRoomPanel(root, { onManagementChange, onExpired, onCloseRoom
   const occupancy = root.querySelector('[data-room-occupancy]');
   const management = root.querySelector('[data-room-management]');
   const feedback = root.querySelector('[data-room-copy-message]');
-  const warning = root.querySelector('[data-room-expiration-warning]');
   const warningText = warning.querySelector('[data-room-expiration-text]');
   const close = root.querySelector('[data-close-temporary-room]');
   const list = root.querySelector('#participant-list');

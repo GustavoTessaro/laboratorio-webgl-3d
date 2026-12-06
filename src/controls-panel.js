@@ -7,16 +7,28 @@ import { bindCameraControls } from './camera-controls.js';
 import { bindTrajectoryControls } from './trajectory-controls.js';
 import { bindEducationHelp } from './education/help-panel.js';
 import { createEducationContext } from './education/control-context.js';
+import { bindControlNavigation } from './control-navigation.js';
 
 export function createControlsPanel(root, sceneControls, {
   getLock, isLocked, onDelete, canDragPoints, beginPointEdit, getConfirmedEntity, readRoomContext,
+  onCategoryLeaving, onCategoryChange,
 }) {
   const lifetime = new AbortController();
   const { signal } = lifetime;
   const dialog = root.ownerDocument.querySelector?.('#education-help');
+  const navigation = bindControlNavigation(root, {
+    signal,
+    beforeChange(category) {
+      cancelLocalInputs();
+      onCategoryLeaving?.(category);
+    },
+    onChange: onCategoryChange,
+  });
+  const selectedName = root.querySelector('[data-control-selection]');
   let colorDraft;
   const help = dialog && bindEducationHelp(dialog, root, {
     signal,
+    focusFallback: navigation.focus,
     readContext: createEducationContext(sceneControls, {
       getConfirmedEntity, readRoomContext, getColorDraft: (entity) => entity && colorGesture.entity === entity ? colorDraft : undefined,
     }),
@@ -25,6 +37,7 @@ export function createControlsPanel(root, sceneControls, {
   const refreshAppearanceEducation = () => refreshEducation('materials', 'textures', 'shaders');
   const geometryControls = bindGeometryControls(root, sceneControls, signal, {
     canDragPoints, beginPointEdit, onChange: () => refreshEducation('geometry', 'inspection'),
+    onAdvancedAdded: () => navigation.show('object', 'geometry'),
   });
   const materialControls = bindMaterialControls(root, sceneControls, signal, syncSelectedEntity, refreshAppearanceEducation);
   const cameraControls = bindCameraControls(root, sceneControls, signal, refreshEducation);
@@ -86,6 +99,8 @@ export function createControlsPanel(root, sceneControls, {
 
   function syncSelectedEntity() {
     const entity = sceneControls.getSelectedEntity();
+    const name = entity?.name ?? 'Nenhum objeto';
+    if (selectedName.textContent !== name) selectedName.textContent = name;
     const hasSelection = Boolean(entity);
     cameraControls.syncSelection(hasSelection);
     const lockedByAnotherParticipant = Boolean(entity && isLocked(entity.id));
@@ -175,8 +190,10 @@ export function createControlsPanel(root, sceneControls, {
   }
 
   function focusAfterDelete(id) {
-    if (!deleteObjectButton.disabled && sceneControls.getSelectedEntity()?.id === id) deleteObjectButton.focus();
-    else objects.focus(id);
+    if (!deleteObjectButton.disabled && deleteObjectButton.getClientRects().length &&
+        sceneControls.getSelectedEntity()?.id === id) deleteObjectButton.focus();
+    else if (root.querySelector('#scene-object-list').getClientRects().length) objects.focus(id);
+    else navigation.focus();
   }
 
   transformModeButtons.forEach((button) => {

@@ -17,7 +17,7 @@ export function exampleTokens(source) {
 }
 
 export function bindEducationHelp(dialog, triggerRoot, {
-  readContext, signal, catalog = educationCatalog,
+  readContext, signal, catalog = educationCatalog, focusFallback,
   copyText = (text) => dialog.ownerDocument.defaultView.navigator.clipboard.writeText(text),
 }) {
   const document = dialog.ownerDocument;
@@ -80,15 +80,18 @@ export function bindEducationHelp(dialog, triggerRoot, {
     const previousTrigger = trigger;
     trigger = topic = previousKey = undefined;
     previousTrigger?.setAttribute('aria-expanded', 'false');
-    if (previousTrigger?.getClientRects?.().length === 0) {
+    if (previousTrigger?.closest('[hidden]')) {
+      focusFallback?.();
+    } else if (previousTrigger?.getClientRects?.().length === 0) {
       const groupSelector = 'details, .education-anchor';
       for (let group = previousTrigger.closest(groupSelector); group; group = group.parentElement?.closest(groupSelector)) {
         const summary = group.querySelector(':scope > summary, :scope > details > summary');
         if (summary?.getClientRects().length) {
           summary.focus({ preventScroll: true });
-          break;
+          return;
         }
       }
+      focusFallback?.();
     } else previousTrigger?.focus({ preventScroll: true });
   }
 

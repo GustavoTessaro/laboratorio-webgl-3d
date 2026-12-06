@@ -19,7 +19,7 @@ Referências de trabalho: [PRD](prd-v2.2.md), [TDD](tdd-v2.2.md) e [histórico V
 | **V2.2-09 — Segurança, retenção e reconexão · implementada** | V2.2-07 e V2.2-08 | Contrato opcional de envio, serviço de histórico, filtro SignalR, cliente e testes de relógio controlado. | Deduplicação limitada à geração, fronteira de 24 horas, 101ª mensagem, fechamento concorrente, retomada e paginação verificados. Piloto local com três transportes. | Ativação depende de validação integrada e publicação coordenada. |
 | **V2.2-09.1 — Auditoria técnica complementar · concluída** | V2.2-09 | Inventário de textos, controles, modelos, composição de pose e contratos. | Auditoria de leitura aprovada, com matrizes de controles e compatibilidade e critérios para expansão. | A V2.2-10 fica temporariamente suspensa. |
 | **V2.2-09.1A — Consolidação documental · concluída** | V2.2-09.1 aprovada | PRD, TDD e plano V2.2. | Registrar decisões, ordem, critérios e contingência de demonstração. Conferir diff e status. | Preservar a base demonstrável e limitar a etapa aos documentos. |
-| **V2.2-09.2A — Reorganização dos controles** | V2.2-09.1A | HTML, CSS, painel, editores e inspetor. | Seis categorias, seleção persistente, uma seção principal por categoria, estados e rolagens preservados. Testar foco, cinco larguras, reaberturas, ajuda, chat e canvas. | P1 perda de acesso ou listeners duplicados. Manter elementos montados e preparar chaves dos novos rótulos para i18n. |
+| **V2.2-09.2A — Reorganização dos controles · implementada** | V2.2-09.1A | HTML, CSS, navegação, controles e inspetor. | Seis categorias, seleção persistente, seções exclusivas e rolagem por categoria. Validado em cinco larguras e duas sessões SignalR locais. | A V2.2-09.2B pode começar com as chaves estáveis já disponíveis. |
 | **V2.2-09.2B — Infraestrutura i18n** | V2.2-09.2A | Catálogos locais, seletor, formatadores, códigos de erro e invalidação. | Alternar idioma sem recarga, confirmar preferência e fallback, preservar valores canônicos e invalidar textos e atributos dependentes. Testar durante chat, edição, diálogo e ajuda. | P1 alteração de contrato por localização. Preservar códigos e testar clientes anteriores. |
 | **V2.2-09.2C — Traduções completas** | V2.2-09.2B | Interface, backend voltado ao usuário, catálogos e os 13 tópicos existentes. | Paridade em pt-BR, en-US, es, fr e de, sem chaves visíveis ou trechos inesperados no idioma de fallback. Revisar termos e exemplos. O 14º tópico nasce localizado na V2.2-09.4B. | P2 conteúdo técnico impreciso ou controles truncados. Registrar revisão efetivamente executada. |
 | **V2.2-09.3A — Personalização básica dos modelos** | V2.2-09.2C | Registro de entidades, assets e controles de aparência. | Tint, opacidade e wireframe no modelo inteiro, restauração e duplicação com aparência independente. Testar duas instâncias, hierarquias e descarte. | P1 mutação de recursos compartilhados. Manter exercícios locais até a integração compartilhada. |
@@ -269,3 +269,44 @@ Ordem definitiva: **09.2A → 09.2B → 09.2C → 09.3A → 09.3B → 09.4A → 
 - **Apresentação de 11/12/2026.** Preservar uma revisão funcional conhecida, com build local verificado, cenas de demonstração compatíveis e roteiro ensaiado em modo individual. Manter essa revisão e os arquivos de cena disponíveis como contingência. Incluir incrementos na demonstração somente após validação do cenário. Se colaboração, migration, GPU ou infraestrutura estiverem indisponíveis, apresentar a base offline. O prazo acadêmico não autoriza publicar incrementos sem validação.
 
 Esta consolidação altera somente os três documentos V2.2. As validações da expansão são previstas, e as evidências anteriores continuam registradas com as condições sob as quais foram obtidas.
+
+### V2.2-09.2A — Navegação dos controles
+
+As abas de duas linhas ficam fora da região rolável. Há uma única categoria visível, seleção persistente, foco visível, rótulos e ícones. O teclado usa setas, Home e End. Os grupos principais usam a exclusividade nativa de `details` por categoria. Os subgrupos permanecem montados e as posições de rolagem são restauradas por categoria. Rótulos novos têm chaves estáveis para a i18n. As barras de rolagem usam as cores do tema.
+
+Somente a criação explícita de Revolução ou Extrusão aciona a abertura contextual de Objeto → Geometria, com foco no título da seção. A troca de categoria e o fechamento de uma seção principal usam os cancelamentos de prévia já existentes. A ajuda retorna o foco à aba ativa quando o acionador original está oculto. Avisos de expiração da sala e a ação de exportação permanecem fora da área rolável, acessíveis de qualquer categoria.
+
+| Categoria | Controles |
+| --- | --- |
+| Cena | Lista, seleção, capacidade e adição de objetos. Arquivos JSON, modelos públicos e particulares, participantes, lotação, convites, prazo e gestão da sala. |
+| Objeto | Duplicar, excluir, copiar e aplicar propriedades. Posicionamento, gizmos, coordenadas, geometria, Revolução e Extrusão, aparência, materiais, texturas, UV e shaders. |
+| Ambiente | Presets e demonstrações, iluminação, sombras, piso, grade, auxiliares e partículas. |
+| Movimento | Rotação automática, trajetórias e editores planares. |
+| Câmera | Projeção, FOV, zoom, vistas, enquadramento, posição, alvo, eixos e restauração. |
+| Inspetor | Geometria, hierarquia, limites, auxiliares, transformação base e visual, matrizes, métricas e histórico de quadros. |
+
+| Viewport (px) | Canvas antes (px) | Canvas depois (px) | Extensão da rolagem dos controles antes → depois (px) |
+| ---: | ---: | ---: | ---: |
+| 320 | 282 × 305 | 267 × 305 | 649 → 16 |
+| 390 | 337 × 301 | 337 × 301 | 660 → 12 |
+| 768 | 427 × 585 | 427 × 585 | 619 → 0 |
+| 1.024 | 580 × 581 | 580 × 581 | 580 → 0 |
+| 1.920 | 1.102 × 577 | 1.102 × 577 | 580 → 0 |
+
+Medições em Chrome headless no Windows com SwiftShader, altura de viewport de 850 px e chat recolhido. A coluna de rolagem compara o painel inicial completo da base com a categoria Cena inicial. A 320 px, a remoção da largura mínima corrige um excedente horizontal de 15 px causado pela barra de rolagem vertical. A área do canvas passa a caber integralmente na página. No painel novo, seções longas continuam roláveis, com as abas fixas e restauração da posição. Nenhuma das cinco larguras exibiu rolagem horizontal no documento ou no painel.
+
+| Saída Vite (kB bruto/gzip) | Antes | Depois | Diferença |
+| --- | ---: | ---: | ---: |
+| JS principal | 914,41 / 260,52 | 916,68 / 261,39 | +2,27 / +0,87 |
+| Colaboração | 69,43 / 18,23 | 69,43 / 18,22 | 0 / −0,01 |
+| CSS | 27,51 / 6,47 | 28,81 / 6,71 | +1,30 / +0,24 |
+| HTML | 46,18 / 9,33 | 53,49 / 10,20 | +7,31 / +0,87 |
+| GLTFLoader | 44,81 / 13,22 | 44,81 / 13,22 | 0 / 0 |
+
+Em janelas de 1,5 s, o gráfico do inspetor foi redesenhado sete vezes enquanto ativo em ambas as revisões. A base fez oito redesenhos quando o inspetor permaneceu expandido fora da área visível do painel. A versão nova fez zero ao mudar para Câmera e retomou a amostragem ao voltar. Essa medição conta trabalho do inspetor e não estima ganho geral de FPS.
+
+O ensaio em Chrome verificou a identidade do canvas, órbita, navegação por teclado, arrastes de quatro editores, subgrupos, rolagem, partículas, ajuda e restauração de foco. A categoria Cena abriu os diálogos de importação e exportação e carregou um GLB do catálogo. Em duas sessões com SignalR real e SQLite descartável, uma mudança de cor foi confirmada na outra sessão sem trocar sua categoria Ambiente. As sessões trocaram mensagens no Global e no chat da sala pública usando uma conexão ativa por sessão. O ensaio também gerou seis capturas desktop e exemplos móveis em 320 e 390 px fora do repositório.
+
+Passaram 161 testes JavaScript e 95 testes .NET, os builds de produção e `git diff --check`. `git status --short` foi conferido. Os testes cobrem distribuição, restauração de rolagem, montagem, seleção, foco e suspensão das amostragens. Dispositivos físicos, leitores de tela e medições em GPU física seguem pendentes. Os avisos conhecidos do Vite foram preservados.
+
+Arquivos de produção alterados neste incremento: `index.html`, `src/style.css`, `src/control-navigation.js`, `src/controls-panel.js`, `src/geometry-controls.js`, `src/education/help-panel.js`, `src/inspector-controls.js`, `src/graphics/graphics-inspector.js`, `src/main.js` e `src/room-ui.js`. Testes em `tests/control-navigation.test.js`, `controls-panel.test.js`, `education.test.js` e `graphics-inspector.test.js`. Pacote 2.1.1, protocolo 13, schema JSON 1 e 11 migrations preservados. O chat permanece desativado por padrão. A V2.2-09.2B pode começar.

@@ -229,6 +229,15 @@ test('the inspector separates authored and rendered poses, and samples without a
   assert.equal(frames[1].facts, null);
   assert.equal(frames[1].counters.objects, 0);
   assert.deepEqual(frames[1].view.elements, frames[0].view.elements);
+  inspector.setOpen(false);
+  time = 1_200;
+  inspector.beforeRender(null);
+  inspector.afterRender(camera);
+  assert.equal(frames.length, 2);
+  inspector.setOpen(true);
+  inspector.beforeRender(null);
+  inspector.afterRender(camera);
+  assert.equal(frames.length, 3);
   assert.equal(readRendererCounters(undefined, {}).calls, null);
   inspector.dispose();
 });

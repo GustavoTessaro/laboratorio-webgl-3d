@@ -196,10 +196,13 @@ export function bindInspectorControls(root, inspector, signal) {
     display(performance.frame, history.frameMs);
     drawHistory(canvas, history);
   });
-  root.addEventListener('toggle', () => inspector.setOpen(root.open), { signal });
+  const category = root.closest('[data-control-panel]');
+  const syncVisibility = () => inspector.setOpen(root.open && !category?.hidden);
+  root.addEventListener('toggle', syncVisibility, { signal });
   signal.addEventListener('abort', () => {
     inspector.setOpen(false);
     inspector.setSampleHandler();
   }, { once: true });
-  inspector.setOpen(root.open);
+  syncVisibility();
+  return syncVisibility;
 }

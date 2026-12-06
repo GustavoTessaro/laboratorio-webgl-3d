@@ -105,7 +105,9 @@ test('one help panel renders text safely, deduplicates refreshes, copies and res
   };
   const trigger = document.createElement('button');
   trigger.dataset.educationTopic = 'demo';
-  trigger.closest = () => trigger;
+  let hidden = false;
+  trigger.closest = (selector) => selector === '[hidden]' ? (hidden ? trigger : null) : trigger;
+  const fallback = document.createElement('button');
   const triggerRoot = new EventTarget();
   let n = 1;
   let readCount = 0;
@@ -123,6 +125,7 @@ test('one help panel renders text safely, deduplicates refreshes, copies and res
   const lifetime = new AbortController();
   const panel = bindEducationHelp(dialog, triggerRoot, {
     readContext: () => ({}), signal: lifetime.signal, catalog, copyText: async (code) => { copy.push(code); },
+    focusFallback: () => fallback.focus(),
   });
   panel.refresh();
   assert.equal(readCount, 0);
@@ -149,5 +152,9 @@ test('one help panel renders text safely, deduplicates refreshes, copies and res
   assert.equal(dialog.open, false);
   assert.equal(document.activeElement, trigger);
   assert.equal(trigger.attributes.get('aria-expanded'), 'false');
+  triggerRoot.dispatchEvent(click);
+  hidden = true;
+  dialog.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key: 'Escape' }));
+  assert.equal(document.activeElement, fallback);
   lifetime.abort();
 });
