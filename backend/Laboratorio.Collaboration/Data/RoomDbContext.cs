@@ -63,6 +63,8 @@ public sealed class RoomDbContext(DbContextOptions<RoomDbContext> options) : DbC
             entity.Property(item => item.MaterialSettingsJson).HasMaxLength(1024);
             entity.Property(item => item.AnimationAxis).HasMaxLength(1).IsRequired();
             entity.Property(item => item.TrajectoryJson).HasMaxLength(2048);
+            entity.Property(item => item.ModelAppearanceJson).HasMaxLength(2048);
+            entity.Property(item => item.PhysicsJson).HasMaxLength(256);
             entity.Property(item => item.LastEditor).HasMaxLength(32);
             entity.HasOne<RoomRecord>()
                 .WithMany()
@@ -123,5 +125,7 @@ public sealed class RoomEntityRecord
     public string AnimationAxis { get; set; } = string.Empty;
     public double AnimationSpeed { get; set; }
     public string? TrajectoryJson { get; set; }
+    public string? ModelAppearanceJson { get; set; }
+    public string? PhysicsJson { get; set; }
     public string? LastEditor { get; set; }
 }

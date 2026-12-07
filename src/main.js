@@ -26,6 +26,7 @@ import { bindInspectorControls } from './inspector-controls.js';
 import { bindEnvironmentControls } from './environment-controls.js';
 import { ENVIRONMENT_VERSION, prepareEnvironment } from './graphics/environment-presets.js';
 import { sameTrajectory } from './graphics/trajectory-settings.js';
+import { sameModelAppearance, samePhysics } from './graphics/extended-entity-settings.js';
 import { changeParticles, EMPTY_PARTICLES, sameParticleSettings } from './graphics/particle-settings.js';
 import { createModelLibrary } from './graphics/model-assets.js';
 import { isCatalogModel, PRIVATE_MODEL } from './graphics/model-settings.js';
@@ -54,6 +55,8 @@ function sameEntityState(first, second) {
   return ['id', 'name', 'type', 'color', 'materialMode'].every((key) => first[key] === second[key]) &&
     sameGeometryParameters(first.geometryParameters, second.geometryParameters) &&
     sameTrajectory(first.trajectory, second.trajectory) &&
+    sameModelAppearance(first.modelAppearance, second.modelAppearance) &&
+    samePhysics(first.physics, second.physics) &&
     sameMaterialSettings(first.materialSettings, second.materialSettings) &&
     ['position', 'rotation', 'scale'].every((key) =>
       ['x', 'y', 'z'].every((axis) => first[key][axis] === second[key][axis]),
@@ -88,6 +91,11 @@ try {
   });
   const activeEdits = new Map();
   const editJournal = createEntityEditJournal(sameEntityState);
+  const roomAppearanceTextures = new Set();
+  const releaseRoomAppearance = [];
+  signal.addEventListener('abort', () => {
+    for (const release of releaseRoomAppearance.splice(0)) release();
+  }, { once: true });
   const retryTimers = new Map();
   const previews = createTransformPreviews((entity, isCurrent) => {
     const before = activeEdits.get(entity.id)?.before;
@@ -291,8 +299,6 @@ try {
     canImport: () => !roomRequested,
     backup: (trigger) => {
       const source = currentExportSource();
-      if (source.localPhysics) return 'physics.exportBlocked';
-      if (source.localPublicAppearance) return false;
       exportDialog.open(source, trigger);
       return true;
     },
@@ -311,17 +317,12 @@ try {
   }, signal);
 
   function currentExportSource() {
-    const localPublicAppearance = !activeRoom && sceneControls.hasLocalPublicAppearance();
-    const localPhysics = !activeRoom && sceneControls.hasLocalPhysics();
     return {
-      entities: activeRoom ? [...serverEntities.values()] :
-        localPublicAppearance || localPhysics ? [] : sceneControls.getSharedEntities(),
+      entities: activeRoom ? [...serverEntities.values()] : sceneControls.getSharedEntities(),
       lighting: lightingSession.confirmed,
       particles: particleSession.confirmed,
       privateNames: sceneControls.getPrivateModelNames(),
-      localPublicAppearance,
-      localPhysics,
-      pending: Boolean(activeRoom && hasPendingRoomOperations()),
+      pending: Boolean(activeRoom ? hasPendingRoomOperations() : sceneControls.hasAppearanceDraft()),
       suggestedName: activeRoom?.temporaryRoom?.name ?? (activeRoom ? 'sala-publica' : 'laboratorio-webgl-3d'),
     };
   }
@@ -827,6 +828,8 @@ try {
     modelControls.cancel('models.cancel');
     for (const id of activeEdits.keys()) cancelContinuousEdit(id);
     cancelLocalInputs();
+    const sameRoom = activeRoom?.roomId === snapshot.roomId;
+    sceneControls.applySharedSnapshot(snapshot.entities, sameRoom);
     serverEntities.clear();
     for (const entity of snapshot.entities) {
       serverEntities.set(entity.id, entity);
@@ -838,7 +841,6 @@ try {
     for (const participant of snapshot.participants) participants.set(participant.id, participant);
     editLocks.clear();
     for (const lock of snapshot.locks) editLocks.set(lock.entityId, lock);
-    sceneControls.applySharedSnapshot(snapshot.entities);
     lightingControls.cancel();
     const ready = Boolean(collaborationClient?.connected);
     lightingSession.resume(snapshot.lighting, ready);
@@ -859,9 +861,28 @@ try {
       prepareRoomEvent(event, message, deliverySignal) {
         const entities = event === 'onEntityUpserted' ? [message] :
           (event === 'onSnapshot' || event === 'onEnvironment') ? message.entities : [];
-        return prepareCatalogModels(entities, modelLibrary, isCatalogModel, deliverySignal);
+        if (!entities.length) return;
+        const epoch = roomEpoch;
+        const models = prepareCatalogModels(entities, modelLibrary, isCatalogModel, deliverySignal);
+        const pending = entities.filter(entity => {
+          const id = entity.modelAppearance?.material?.textureId;
+          return id && !roomAppearanceTextures.has(id);
+        });
+        if (!pending.length) return models;
+        return Promise.resolve(models).then(async () => {
+          const release = await sceneControls.prepareAppearanceTextures(pending, deliverySignal);
+          if (!release) return;
+          if (deliverySignal.aborted || signal.aborted || roomEpoch !== epoch) {
+            release();
+            return;
+          }
+          for (const entity of pending) roomAppearanceTextures.add(entity.modelAppearance.material.textureId);
+          releaseRoomAppearance.push(release);
+        });
       },
-      onRoomLoadError(error) { showOperation(backendErrorKey(error)); },
+      onRoomLoadError(error) {
+        showOperation(error instanceof GraphicValidationError ? error.key : backendErrorKey(error), error.values);
+      },
       onStatus: setCollaborationStatus,
       onSnapshot: applyRoomSnapshot,
       onRoomEnded: finishTemporaryRoom,
@@ -1130,9 +1151,12 @@ try {
     const confirmedSettings = activeRoom ? [lightingSession.confirmed, particleSession.confirmed] : null;
     if (activeRoom) {
       cancelLocalInputs();
+      sceneControls.cancelAppearanceDrafts();
       sceneControls.cancelTransformEdit();
-      sceneControls.applySharedSnapshot([...serverEntities.values()]);
+      sceneControls.applySharedSnapshot([...serverEntities.values()], true);
     }
+    roomAppearanceTextures.clear();
+    for (const release of releaseRoomAppearance.splice(0)) release();
     activeRoom = null;
     roomPanel.setRoom(null);
     roomDialog.setLocked(false);
@@ -1177,12 +1201,8 @@ try {
   collaborationForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (connectionAttemptInProgress) return;
-    if (sceneControls.hasLocalPhysics()) {
-      showOperation('physics.roomBlocked');
-      return;
-    }
-    if (sceneControls.hasLocalPublicAppearance()) {
-      showOperation('modelAppearance.roomBlocked');
+    if (sceneControls.hasAppearanceDraft()) {
+      showOperation('modelAppearance.loading');
       return;
     }
 

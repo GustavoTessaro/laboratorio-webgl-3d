@@ -15,6 +15,9 @@ internal static class EntityEditIntent
         var geometry = MergeGroup("geometria", (before.Type, before.Name, before.GeometryParameters),
             (after.Type, after.Name, after.GeometryParameters), (confirmed.Type, confirmed.Name, confirmed.GeometryParameters),
             modelingPreview);
+        var motion = MergeGroup("trajetória e gravidade", (before.Trajectory, before.Physics),
+            (after.Trajectory, after.Physics), (confirmed.Trajectory, confirmed.Physics),
+            trajectoryPreview && before.Physics == after.Physics);
         return confirmed with
         {
             Type = geometry.Type,
@@ -27,7 +30,9 @@ internal static class EntityEditIntent
             MaterialMode = MergeGroup("modo de exibição", before.MaterialMode, after.MaterialMode, confirmed.MaterialMode),
             MaterialSettings = MergeGroup("material, textura ou shader", before.MaterialSettings, after.MaterialSettings, confirmed.MaterialSettings),
             Animation = MergeGroup("rotação automática", before.Animation, after.Animation, confirmed.Animation),
-            Trajectory = MergeGroup("trajetória", before.Trajectory, after.Trajectory, confirmed.Trajectory, trajectoryPreview)
+            Trajectory = motion.Trajectory,
+            Physics = motion.Physics,
+            ModelAppearance = MergeGroup("aparência do modelo", before.ModelAppearance, after.ModelAppearance, confirmed.ModelAppearance)
         };
 
         T MergeGroup<T>(string label, T baseline, T requested, T current, bool allowPreview = false)

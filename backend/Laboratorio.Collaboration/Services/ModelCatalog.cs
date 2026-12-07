@@ -20,10 +20,11 @@ internal static class ModelCatalog
 
     public static void ValidateBudget(IEnumerable<EntityDto> entities)
     {
-        var models = entities.Select(entity => Find(entity?.Type)).OfType<Entry>().ToArray();
-        if (models.Length > Data.Limits.SceneModels || models.Sum(model => model.Vertices) > Data.Limits.SceneVertices ||
-            models.Sum(model => model.Triangles) > Data.Limits.SceneTriangles ||
-            models.Sum(model => model.Pixels) > Data.Limits.ScenePixels)
+        var models = entities.Where(entity => Find(entity?.Type) is not null).ToArray();
+        if (models.Length > Data.Limits.SceneModels || models.Sum(model => Find(model.Type)!.Vertices) > Data.Limits.SceneVertices ||
+            models.Sum(model => Find(model.Type)!.Triangles) > Data.Limits.SceneTriangles ||
+            models.Sum(model => Find(model.Type)!.Pixels +
+                (model.ModelAppearance?.Material?.TextureId is null ? 0 : 512 * 512)) > Data.Limits.ScenePixels)
             throw new InvalidOperationException("O orçamento de modelos 3D da sala foi excedido.");
     }
 }

@@ -42,7 +42,7 @@ export function bindPhysicsControls(root, scene, signal, onChange) {
   }
 
   function edit(patch) {
-    if (!entity || locked || !scene.canEditModelAppearance()) return;
+    if (!entity || locked || !scene.canEditModelAppearance(entity.id)) return;
     error = null;
     try {
       const replaceTrajectory = Boolean(patch?.enabled && entity.trajectory?.enabled);
@@ -110,7 +110,7 @@ export function bindPhysicsControls(root, scene, signal, onChange) {
 
   function updateStatus() {
     const settings = entity?.physics ?? DEFAULT_PHYSICS;
-    const available = scene.canEditModelAppearance();
+    const available = scene.canEditModelAppearance(entity?.id);
     const wave = entity?.materialSettings?.kind === 'shader' && entity.materialSettings.shader?.id === 'wave';
     const disabled = !entity || !available || locked || Boolean(entity.editingTransform);
     const view = physicsPresentation(settings, entity?.physicsState, available, wave);

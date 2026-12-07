@@ -146,7 +146,8 @@ app.MapGet("/", () => Results.Ok(new
     room = "laboratorio-principal",
     temporaryRoomsEnabled = temporaryService.IsEnabled,
     temporaryRoomCreationEnabled = temporaryService.AcceptsNewRooms,
-    temporarySceneSeedVersion = 1,
+    temporarySceneSeedVersion = SceneSeed.CurrentSchema,
+    sceneSchemaVersion = SceneSeed.CurrentSchema,
     temporaryRoomParticipantCapacity = temporaryRooms.ParticipantsPerRoom,
     chatVersion = chatOptions.Enabled ? 1 : (int?)null,
 }));

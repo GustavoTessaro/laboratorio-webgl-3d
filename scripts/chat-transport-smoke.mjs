@@ -1,12 +1,13 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 import { HubConnectionBuilder, HttpTransportType, LogLevel } from '@microsoft/signalr';
 import { createChatOperationId } from '../src/chat-session.js';
+import { COLLABORATION_PROTOCOL_VERSION } from '../src/collaboration-protocol.js';
 
 const address = new URL(process.argv[2] ?? 'http://127.0.0.1:5080');
 assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(address.hostname), 'Use um backend local descartável.');
 const status = await (await fetch(new URL('/', address))).json();
 assert.equal(status.chatVersion, 1);
-assert.equal(status.protocolVersion, 13);
+assert.equal(status.protocolVersion, COLLABORATION_PROTOCOL_VERSION);
 const global = 0;
 const room = 1;
 const pilot = process.argv.includes('--pilot');
@@ -47,8 +48,8 @@ try {
   const globals = await Promise.all(clients.map((client, index) =>
     client.invoke('JoinGlobalChat', `Cliente ${index + 1}`, null)));
   await assert.rejects(clients[2].invoke('AcquireEditLock', 'not-admitted'), /ROOM:validation/);
-  await clients[0].invoke('JoinRoom', 'WebSockets', 13, [], []);
-  await clients[1].invoke('JoinRoom', 'SSE', 13, [], []);
+  await clients[0].invoke('JoinRoom', 'WebSockets', COLLABORATION_PROTOCOL_VERSION, [], []);
+  await clients[1].invoke('JoinRoom', 'SSE', COLLABORATION_PROTOCOL_VERSION, [], []);
   const rooms = await Promise.all(clients.slice(0, 2).map(client => client.invoke('JoinRoomChat', null)));
   const editsAlone = [];
   const editsWithChat = [];

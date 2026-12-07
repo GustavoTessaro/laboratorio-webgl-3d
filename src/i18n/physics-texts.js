@@ -83,3 +83,16 @@ Object.assign(physicsTexts, {
     'Exemple pédagogique avec une boîte fixe. Le laboratoire limite aussi les sous-pas, résout le contact, tient compte de l’orientation et détecte le repos. La simulation couvre le sol, sans collisions entre objets, empilement ni dynamique complète des corps rigides.',
     'Lehrbeispiel mit fester Box. Das Labor begrenzt auch Teilschritte, löst Kontakte auf, berücksichtigt die Ausrichtung und erkennt Ruhe. Die Simulation behandelt den Boden ohne Objektkollisionen, Stapeln oder vollständige Starrkörperdynamik.'],
 });
+
+Object.assign(physicsTexts, {
+  sharedConfiguration: ['A configuração confirmada pode ser compartilhada. Cada navegador inicia, pausa e calcula sua própria queda.',
+    'Confirmed settings can be shared. Each browser starts, pauses and computes its own fall.',
+    'La configuración confirmada se puede compartir. Cada navegador inicia, pausa y calcula su propia caída.',
+    'Les paramètres confirmés peuvent être partagés. Chaque navigateur démarre, suspend et calcule sa propre chute.',
+    'Bestätigte Einstellungen lassen sich teilen. Jeder Browser startet, pausiert und berechnet den Fall selbst.'],
+  sharedAppearance: ['A aparência dos modelos de catálogo pode ser compartilhada e salva. Os arquivos particulares ficam no navegador.',
+    'Catalog model appearance can be shared and saved. Private files remain in the browser.',
+    'La apariencia de los modelos del catálogo se puede compartir y guardar. Los archivos privados quedan en el navegador.',
+    'L’apparence des modèles du catalogue peut être partagée et enregistrée. Les fichiers privés restent dans le navigateur.',
+    'Das Aussehen von Katalogmodellen lässt sich teilen und speichern. Private Dateien bleiben im Browser.'],
+});

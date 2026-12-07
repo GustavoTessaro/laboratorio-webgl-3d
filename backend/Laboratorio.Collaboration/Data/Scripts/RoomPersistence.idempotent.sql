@@ -386,3 +386,17 @@ END;
 
 COMMIT;
 GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261207075217_AddModelAppearanceAndPhysics'
+)
+BEGIN
+    ALTER TABLE [RoomEntities] ADD [ModelAppearanceJson] nvarchar(2048) NULL, [PhysicsJson] nvarchar(256) NULL;
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261207075217_AddModelAppearanceAndPhysics', N'10.0.9');
+END;
+
+COMMIT;
+GO

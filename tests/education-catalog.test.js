@@ -166,7 +166,7 @@ test('catalog models and environments use approved references and exclude privat
   for (const { id, name } of environments) {
     const entry = lesson('scene', { environmentId: id, roomId: secret });
     assert.ok(entry.title.includes(name));
-    assert.match(entry.code, /schemaVersion: 1/);
+    assert.match(entry.code, /schemaVersion: 2/);
     assert.ok(!JSON.stringify(entry).includes('arquivo-secreto'));
   }
   const topic = educationCatalog.resolve('inspection');

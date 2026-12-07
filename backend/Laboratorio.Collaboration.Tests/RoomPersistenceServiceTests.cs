@@ -116,8 +116,10 @@ public sealed class RoomPersistenceServiceTests
         Assert.Equal(replace.OperationId, (await database.EnvironmentReceipts.SingleAsync()).OperationId);
     }
 
-    [Fact]
-    public async Task TemporaryRoomMigrationPreservesExistingEntitiesAndReceipts()
+    [Theory]
+    [InlineData("20261201211751_AddEntityCreationReceipts", false)]
+    [InlineData("20261203031148_AddTemporaryRoomCreationSceneHash", true)]
+    public async Task MigrationPreservesExistingEntitiesAndReceipts(string migration, bool roomScoped)
     {
         await using var connection = await OpenDatabaseAsync();
         var factory = CreateFactory(connection);
@@ -125,17 +127,24 @@ public sealed class RoomPersistenceServiceTests
         var environmentId = Guid.NewGuid();
         await using (var legacy = factory.CreateDbContext())
         {
-            await legacy.GetService<IMigrator>().MigrateAsync("20261201211751_AddEntityCreationReceipts");
+            await legacy.GetService<IMigrator>().MigrateAsync(migration);
             await legacy.Database.ExecuteSqlInterpolatedAsync($"""INSERT INTO Rooms (RoomId, UpdatedAtUtc) VALUES ({CollaborationProtocol.RoomId}, {DateTime.UtcNow})""");
-            legacy.RoomEntities.Add(new RoomEntityRecord {
-                RoomId = CollaborationProtocol.RoomId, Id = entity.Id, Name = entity.Name, Type = entity.Type,
-                Color = entity.Color, MaterialMode = entity.MaterialMode, PositionY = .75,
-                ScaleX = 1, ScaleY = 1, ScaleZ = 1, AnimationAxis = "y",
-            });
             await legacy.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO EnvironmentReceipts (OperationId, Mode, EnvironmentId, CatalogVersion)
-                VALUES ({environmentId}, 'replace', 'empty-scene', 1)
+                INSERT INTO RoomEntities (RoomId, Id, Name, Type, Color, MaterialMode, PositionX, PositionY, PositionZ,
+                    RotationX, RotationY, RotationZ, ScaleX, ScaleY, ScaleZ, AnimationEnabled, AnimationAxis, AnimationSpeed)
+                VALUES ({CollaborationProtocol.RoomId}, {entity.Id}, {entity.Name}, {entity.Type}, {entity.Color},
+                    {entity.MaterialMode}, 0, 0.75, 0, 0, 0, 0, 1, 1, 1, 0, 'y', 45)
                 """);
+            if (roomScoped)
+                await legacy.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO RoomEnvironmentReceipts (RoomId, OperationId, Mode, EnvironmentId, CatalogVersion)
+                    VALUES ({CollaborationProtocol.RoomId}, {environmentId}, 'replace', 'empty-scene', 1)
+                    """);
+            else
+                await legacy.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO EnvironmentReceipts (OperationId, Mode, EnvironmentId, CatalogVersion)
+                    VALUES ({environmentId}, 'replace', 'empty-scene', 1)
+                    """);
             legacy.EntityCreationReceipts.Add(new EntityCreationReceipt
             {
                 RoomId = CollaborationProtocol.RoomId, OperationId = environmentId, EntityId = entity.Id,
@@ -147,6 +156,8 @@ public sealed class RoomPersistenceServiceTests
         await StartAndWaitAsync(service);
         var scene = await service.JoinAsync("ana", "Ana", CollaborationProtocol.Version, []);
         Assert.Equal(entity.Id, Assert.Single(scene.Entities).Id);
+        Assert.Null(Assert.Single(scene.Entities).Physics);
+        Assert.Null(Assert.Single(scene.Entities).ModelAppearance);
         Assert.Null(await service.ApplyEnvironmentAsync("ana",
             new EnvironmentCommandDto("empty-scene", "replace", environmentId, 1)));
         Assert.Equal(entity.Id, Assert.Single((await service.JoinAsync("ana", "Ana", CollaborationProtocol.Version, [])).Entities).Id);

@@ -91,8 +91,9 @@ test('registry keeps gravity local and separate from the base, including pause, 
   registry.selectEntity(other.id);
   for (let i = 0; i < 60; i++) registry.updateAnimations(1 / 60);
   assert.ok(entity.mesh.position.y < authored.position.y);
-  assert.deepEqual(registry.serializeEntity(entity.id), authored);
-  assert.equal(changes, 0);
+  const configured = registry.readPhysics(entity.id).settings;
+  assert.deepEqual(registry.serializeEntity(entity.id), { ...authored, physics: configured });
+  assert.equal(changes, 1);
   registry.physicsCommand(entity.id, 'pause');
   const paused = registry.readPhysics(entity.id);
   registry.updateAnimations(1 / 30);
@@ -105,16 +106,16 @@ test('registry keeps gravity local and separate from the base, including pause, 
   assert.deepEqual(registry.readPhysics(duplicate.id).state, createPhysicsState());
   registry.physicsCommand(entity.id, 'reset');
   assert.equal(entity.mesh.position.y, authored.position.y);
-  assert.throws(() => registry.getSharedEntities(), { key: 'physics.roomBlocked' });
-  assert.throws(() => registry.setPrivateModelsVisible(false), { key: 'physics.roomBlocked' });
-  assert.throws(() => createSceneExport({ entities: [], localPhysics: true }), { key: 'physics.exportBlocked' });
+  const document = createSceneExport({ entities: registry.getSharedEntities(), particles: {} });
+  assert.deepEqual(document.scene.objects.find(item => item.id === entity.id).physics, configured);
+  assert.equal(document.scene.objects.find(item => item.id === entity.id).position.y, authored.position.y);
   registry.removeEntity(entity.id);
   assert.equal(entity.physicsState, null);
   assert.equal(registry.readPhysics(entity.id), null);
   registry.removeEntity(duplicate.id);
   registry.setPrivateModelsVisible(false);
   const shared = registry.createEntity('box');
-  assert.equal(registry.setPhysics(shared.id, { enabled: true }), false);
+  assert.equal(registry.setPhysics(shared.id, { enabled: true }), true);
   registry.dispose();
 });
 

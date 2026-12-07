@@ -1,4 +1,4 @@
-using System.Net.WebSockets;
+﻿using System.Net.WebSockets;
 using System.Data.Common;
 using System.Text;
 using System.Text.Json;
@@ -43,7 +43,7 @@ public sealed partial class RoomIsolationTests
                 await using var app = await StartHostAsync(path, clock, new(), token, key: invalid);
                 await using var client = await Client.ConnectAsync(Endpoint(app), "", token);
                 Assert.False(app.Services.GetRequiredService<TemporaryRooms>().IsEnabled);
-                Assert.Contains("[ROOM:validation]", (await client.Invoke("CreateTemporaryRoom", 13, NewRequest(clock, "Sala"))).Error);
+                Assert.Contains("[ROOM:validation]", (await client.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, NewRequest(clock, "Sala"))).Error);
                 Assert.Null((await client.Join("Pública")).Error);
             }
             var intent = NewRequest(clock, "Em uso");
@@ -52,7 +52,7 @@ public sealed partial class RoomIsolationTests
             await using (var app = await StartHostAsync(path, clock, new(), token))
             {
                 await using var client = await Client.ConnectAsync(Endpoint(app), "", token);
-                var created = await client.Invoke("CreateTemporaryRoom", 13, intent);
+                var created = await client.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, intent);
                 Assert.Null(created.Error);
                 code = created.Result.GetProperty("code").GetString()!;
                 roomId = created.Result.GetProperty("roomId").GetString()!;
@@ -60,11 +60,11 @@ public sealed partial class RoomIsolationTests
             await using (var draining = await StartHostAsync(path, clock, new(), token, allowNewRooms: false))
             {
                 await using var client = await Client.ConnectAsync(Endpoint(draining), "", token);
-                Assert.Contains("suspensa", (await client.Invoke("CreateTemporaryRoom", 13, NewRequest(clock, "Nova"))).Error);
-                var replay = await client.Invoke("CreateTemporaryRoom", 13, intent);
+                Assert.Contains("suspensa", (await client.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, NewRequest(clock, "Nova"))).Error);
+                var replay = await client.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, intent);
                 Assert.Null(replay.Error);
                 Assert.True(roomId == replay.Result.GetProperty("roomId").GetString());
-                Assert.Null((await client.Invoke("JoinTemporaryRoom", 13,
+                Assert.Null((await client.Invoke("JoinTemporaryRoom", CollaborationProtocol.Version,
                     new { code, displayName = "Ana", expectedRoomId = roomId })).Error);
             }
             clock.Now = clock.Now.AddHours(25);
@@ -75,10 +75,10 @@ public sealed partial class RoomIsolationTests
                 await using var db = await factory.CreateDbContextAsync(token);
                 Assert.True(await TemporaryRoomCleanup.DeleteExpiredAsync(db, roomId, clock.Now.UtcDateTime, token));
                 await using var client = await Client.ConnectAsync(Endpoint(rotated), "", token);
-                Assert.Contains("[ROOM:expired]", (await client.Invoke("JoinTemporaryRoom", 13,
+                Assert.Contains("[ROOM:expired]", (await client.Invoke("JoinTemporaryRoom", CollaborationProtocol.Version,
                     new { code, displayName = "Ana", expectedRoomId = roomId })).Error);
-                Assert.Contains("[ROOM:validation]", (await client.Invoke("CreateTemporaryRoom", 13, intent)).Error);
-                var fresh = await client.Invoke("CreateTemporaryRoom", 13,
+                Assert.Contains("[ROOM:validation]", (await client.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, intent)).Error);
+                var fresh = await client.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version,
                     intent with { Name = "Nova", IssuedAtUnixSeconds = clock.Now.ToUnixTimeSeconds() });
                 Assert.Null(fresh.Error);
                 Assert.True(roomId != fresh.Result.GetProperty("roomId").GetString());
@@ -103,10 +103,10 @@ public sealed partial class RoomIsolationTests
             await using var app = await StartHostAsync(path, clock, new(), token, participantCapacity: 2, publicReserve: 1);
             await using var a = await Client.ConnectAsync(Endpoint(app), "", token);
             await using var b = await Client.ConnectAsync(Endpoint(app), "", token);
-            var created = await a.Invoke("CreateTemporaryRoom", 13, NewRequest(clock, "Reserva"));
+            var created = await a.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, NewRequest(clock, "Reserva"));
             Assert.Null(created.Error);
             var invitation = new { code = created.Result.GetProperty("code").GetString(), displayName = "Aluno" };
-            var joins = await Task.WhenAll(a.Invoke("JoinTemporaryRoom", 13, invitation), b.Invoke("JoinTemporaryRoom", 13, invitation));
+            var joins = await Task.WhenAll(a.Invoke("JoinTemporaryRoom", CollaborationProtocol.Version, invitation), b.Invoke("JoinTemporaryRoom", CollaborationProtocol.Version, invitation));
             Assert.Single(joins, join => join.Error is null);
             Assert.Contains("[ROOM:capacity]", Assert.Single(joins, join => join.Error is not null).Error);
             Assert.Null((await (joins[0].Error is null ? b : a).Join("Pública")).Error);
@@ -137,10 +137,10 @@ public sealed partial class RoomIsolationTests
                 Assert.Null((await client.Join("Ana")).Error);
             else
             {
-                var created = (await client.Invoke("CreateTemporaryRoom", 13, NewRequest(clock, "Recibos"))).Result;
+                var created = (await client.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, NewRequest(clock, "Recibos"))).Result;
                 roomId = created.GetProperty("roomId").GetString()!;
                 var code = created.GetProperty("code").GetString();
-                Assert.Null((await client.Invoke("JoinTemporaryRoom", 13, new { code, displayName = "Ana" })).Error);
+                Assert.Null((await client.Invoke("JoinTemporaryRoom", CollaborationProtocol.Version, new { code, displayName = "Ana" })).Error);
             }
             var entity = new EntityCreationDto(Guid.NewGuid(), NewEntity("Confirmado"));
             var environment = new EnvironmentCommandDto("geometry-lab", "add", Guid.NewGuid(), 1);
@@ -208,8 +208,8 @@ public sealed partial class RoomIsolationTests
             await using var b = await Client.ConnectAsync(Endpoint(app), "", token);
             await using var publicClient = await Client.ConnectAsync(Endpoint(app), "", token);
             Assert.Null((await publicClient.Join("Pública")).Error);
-            var invites = await Task.WhenAll(a.Invoke("CreateTemporaryRoom", 13, NewRequest(clock, "A")),
-                b.Invoke("CreateTemporaryRoom", 13, NewRequest(clock, "B")));
+            var invites = await Task.WhenAll(a.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, NewRequest(clock, "A")),
+                b.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, NewRequest(clock, "B")));
             Assert.All(invites, invite => Assert.Null(invite.Error));
             var idA = await JoinAndClose(a, invites[0].Result);
             var idB = await JoinAndClose(b, invites[1].Result);
@@ -221,16 +221,16 @@ public sealed partial class RoomIsolationTests
             var cleanup = ActivatorUtilities.CreateInstance<RoomStorageCleanup>(app.Services);
             await cleanup.CleanBatchAsync(token);
             var fresh = NewRequest(clock, "Livre");
-            Assert.Contains("[ROOM:capacity]", (await a.Invoke("CreateTemporaryRoom", 13, fresh)).Error);
+            Assert.Contains("[ROOM:capacity]", (await a.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, fresh)).Error);
             clock.Now = clock.Now.AddMinutes(12);
             await cleanup.CleanBatchAsync(token);
-            Assert.Null((await a.Invoke("CreateTemporaryRoom", 13, NewRequest(clock, "Livre"))).Error);
+            Assert.Null((await a.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, NewRequest(clock, "Livre"))).Error);
             Assert.Null((await publicClient.Join("Pública")).Error);
 
             async Task<string> JoinAndClose(Client client, JsonElement invite)
             {
                 var id = invite.GetProperty("roomId").GetString()!;
-                Assert.Null((await client.Invoke("JoinTemporaryRoom", 13,
+                Assert.Null((await client.Invoke("JoinTemporaryRoom", CollaborationProtocol.Version,
                     new { code = invite.GetProperty("code").GetString(), displayName = "Aluno" })).Error);
                 Assert.Null((await client.Invoke("CloseTemporaryRoom", id,
                     invite.GetProperty("managementCredential").GetString()!)).Error);
@@ -256,8 +256,8 @@ public sealed partial class RoomIsolationTests
             await using (var disabled = await StartHostAsync(path, clock, new(), token, enabled: false))
             {
                 await using var client = await Client.ConnectAsync(Endpoint(disabled), "", token);
-                Assert.Contains("desativadas", (await client.Invoke("JoinTemporaryRoom", 13, new { code = "ABCDEFGH" })).Error);
-                Assert.Contains("desativadas", (await client.Invoke("CreateTemporaryRoom", 13, new { })).Error);
+                Assert.Contains("desativadas", (await client.Invoke("JoinTemporaryRoom", CollaborationProtocol.Version, new { code = "ABCDEFGH" })).Error);
+                Assert.Contains("desativadas", (await client.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, new { })).Error);
                 Assert.Contains("[ROOM:protocol]", (await client.Invoke("JoinRoom", "Ana", 12,
                     Array.Empty<EntityDto>(), Array.Empty<InitialCreationDto>())).Error);
                 Assert.Null((await client.Join("Ana")).Error);
@@ -289,9 +289,9 @@ public sealed partial class RoomIsolationTests
 
                 var creator = await Open();
                 var peer = await Open();
-                Assert.Contains("[ROOM:validation]", (await creator.Invoke("CreateTemporaryRoom", 13, Request(" "))).Error);
-                var same = await Task.WhenAll(creator.Invoke("CreateTemporaryRoom", 13, original),
-                    peer.Invoke("CreateTemporaryRoom", 13, original));
+                Assert.Contains("[ROOM:validation]", (await creator.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, Request(" "))).Error);
+                var same = await Task.WhenAll(creator.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, original),
+                    peer.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, original));
                 Assert.All(same, response => Assert.Null(response.Error));
                 first = same[0].Result;
                 Assert.Equal(first.GetRawText(), same[1].Result.GetRawText());
@@ -305,29 +305,29 @@ public sealed partial class RoomIsolationTests
 
                 var secondIntent = Request("Segunda");
                 failure.CreationCommit.Armed = true;
-                Assert.Contains("[ROOM:ambiguous]", (await peer.Invoke("CreateTemporaryRoom", 13, secondIntent)).Error);
-                var second = (await peer.Invoke("CreateTemporaryRoom", 13, secondIntent)).Result;
+                Assert.Contains("[ROOM:ambiguous]", (await peer.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, secondIntent)).Error);
+                var second = (await peer.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, secondIntent)).Result;
                 Assert.NotEqual(code, second.GetProperty("code").GetString());
-                Assert.Contains("[ROOM:validation]", (await peer.Invoke("JoinTemporaryRoom", 13,
+                Assert.Contains("[ROOM:validation]", (await peer.Invoke("JoinTemporaryRoom", CollaborationProtocol.Version,
                     new { code = "00000000", displayName = "Bia" })).Error);
-                var admitted = await creator.Invoke("JoinTemporaryRoom", 13, new { code, displayName = "Ana" });
+                var admitted = await creator.Invoke("JoinTemporaryRoom", CollaborationProtocol.Version, new { code, displayName = "Ana" });
                 Assert.Null(admitted.Error);
                 Assert.Equal(oldId, admitted.Result.GetProperty("roomId").GetString());
                 Assert.DoesNotContain(credential, admitted.Result.GetRawText());
                 Assert.DoesNotContain("\"code\"", admitted.Result.GetRawText());
                 Assert.Empty(admitted.Result.GetProperty("entities").EnumerateArray());
                 Assert.Contains("[ROOM:validation]", (await creator.Join("Ana")).Error);
-                Assert.Contains("[ROOM:validation]", (await creator.Invoke("JoinTemporaryRoom", 13,
+                Assert.Contains("[ROOM:validation]", (await creator.Invoke("JoinTemporaryRoom", CollaborationProtocol.Version,
                     new { code = second.GetProperty("code").GetString(), displayName = "Ana" })).Error);
 
-                Assert.Null((await peer.Invoke("JoinTemporaryRoom", 13, new { code, displayName = "Bia" })).Error);
+                Assert.Null((await peer.Invoke("JoinTemporaryRoom", CollaborationProtocol.Version, new { code, displayName = "Bia" })).Error);
                 var env = new EnvironmentCommandDto("empty-scene", "replace", Guid.NewGuid(), 1);
                 Assert.Contains("[ROOM:validation]", (await peer.Invoke("ApplyEnvironment", env)).Error);
                 Assert.Contains("[ROOM:validation]", (await peer.Invoke("ApplyEnvironment",
                     env with { ManagementCredential = second.GetProperty("managementCredential").GetString() })).Error);
                 Assert.Contains("[ROOM:validation]", (await peer.Invoke("AuthorizeTemporaryRoomClosure", new string('0', 64))).Error);
                 Assert.Null((await creator.Invoke("AuthorizeTemporaryRoomClosure", credential)).Error);
-                var authorizedPresence = (await peer.Invoke("JoinTemporaryRoom", 13,
+                var authorizedPresence = (await peer.Invoke("JoinTemporaryRoom", CollaborationProtocol.Version,
                     new { code, displayName = "Bia" })).Result.GetProperty("participants").EnumerateArray().ToArray();
                 Assert.True(Assert.Single(authorizedPresence, participant =>
                     participant.GetProperty("name").GetString() == "Ana").GetProperty("isCreator").GetBoolean());
@@ -337,19 +337,19 @@ public sealed partial class RoomIsolationTests
 
                 var extra = new List<Client>();
                 for (var index = 0; index < 9; index++) extra.Add(await Open());
-                var joins = await Task.WhenAll(extra.Select((client, index) => client.Invoke("JoinTemporaryRoom", 13,
+                var joins = await Task.WhenAll(extra.Select((client, index) => client.Invoke("JoinTemporaryRoom", CollaborationProtocol.Version,
                     new { code, displayName = $"Extra {index}" })));
                 Assert.Equal(8, joins.Count(result => result.Error is null));
                 Assert.Contains("[ROOM:capacity]", Assert.Single(joins, result => result.Error is not null).Error);
                 var otherCandidate = await Open();
                 var rejected = extra[Array.FindIndex(joins, result => result.Error is not null)];
                 var finalSlot = await Task.WhenAll(rejected.Join("Pública"),
-                    otherCandidate.Invoke("JoinTemporaryRoom", 13,
+                    otherCandidate.Invoke("JoinTemporaryRoom", CollaborationProtocol.Version,
                         new { code = second.GetProperty("code").GetString(), displayName = "Outra sala" }));
                 Assert.Contains("[ROOM:capacity]", Assert.Single(finalSlot, result => result.Error is not null).Error);
                 Assert.Single(finalSlot, result => result.Error is null);
                 var creations = await Task.WhenAll(extra.Select((client, index) =>
-                    client.Invoke("CreateTemporaryRoom", 13, Request($"Sala {index}"))));
+                    client.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, Request($"Sala {index}"))));
                 Assert.Equal(8, creations.Count(result => result.Error is null));
                 Assert.Contains("[ROOM:capacity]", Assert.Single(creations, result => result.Error is not null).Error);
                 foreach (var client in clients) await client.DisposeAsync();
@@ -359,10 +359,10 @@ public sealed partial class RoomIsolationTests
             await using (var app = await StartHostAsync(path, clock, new(), token))
             {
                 await using var resumed = await Client.ConnectAsync(Endpoint(app), "", token);
-                var replay = await resumed.Invoke("CreateTemporaryRoom", 13, original);
+                var replay = await resumed.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, original);
                 Assert.Null(replay.Error);
                 Assert.Equal(first.GetRawText(), replay.Result.GetRawText());
-                Assert.Null((await resumed.Invoke("JoinTemporaryRoom", 13,
+                Assert.Null((await resumed.Invoke("JoinTemporaryRoom", CollaborationProtocol.Version,
                     new { code, displayName = "Ana", expectedRoomId = oldId })).Error);
                 await resumed.CloseAsync();
 
@@ -373,7 +373,7 @@ public sealed partial class RoomIsolationTests
                 Assert.NotNull(old.ManagementCredentialDigest);
                 clock.Now = clock.Now.AddHours(24);
                 await using var other = await Client.ConnectAsync(Endpoint(app), "", token);
-                Assert.Contains("[ROOM:expired]", (await other.Invoke("JoinTemporaryRoom", 13,
+                Assert.Contains("[ROOM:expired]", (await other.Invoke("JoinTemporaryRoom", CollaborationProtocol.Version,
                     new { code, displayName = "Ana", expectedRoomId = oldId })).Error);
                 Assert.True(await TemporaryRoomCleanup.DeleteExpiredAsync(db, oldId, clock.Now.UtcDateTime, token));
                 var replacementId = new string('F', 64);
@@ -384,11 +384,11 @@ public sealed partial class RoomIsolationTests
                     ExpiresAtUtc = clock.Now.UtcDateTime.AddHours(24), AccessCodeDigest = old.AccessCodeDigest
                 });
                 await db.SaveChangesAsync(token);
-                Assert.Contains("[ROOM:expired]", (await other.Invoke("JoinTemporaryRoom", 13,
+                Assert.Contains("[ROOM:expired]", (await other.Invoke("JoinTemporaryRoom", CollaborationProtocol.Version,
                     new { code, displayName = "Ana", expectedRoomId = oldId })).Error);
-                Assert.Equal(replacementId, (await other.Invoke("JoinTemporaryRoom", 13,
+                Assert.Equal(replacementId, (await other.Invoke("JoinTemporaryRoom", CollaborationProtocol.Version,
                     new { code, displayName = "Ana" })).Result.GetProperty("roomId").GetString());
-                Assert.Contains("[ROOM:validation]", (await other.Invoke("CreateTemporaryRoom", 13, original)).Error);
+                Assert.Contains("[ROOM:validation]", (await other.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, original)).Error);
             }
         }
         finally
@@ -442,23 +442,23 @@ public sealed partial class RoomIsolationTests
                 await using var client = await Client.ConnectAsync(Endpoint(app), "", token);
                 await using var db = await app.Services.GetRequiredService<IDbContextFactory<RoomDbContext>>()
                     .CreateDbContextAsync(token);
-                Assert.Contains("[ROOM:validation]", (await client.Invoke("CreateTemporaryRoom", 13,
+                Assert.Contains("[ROOM:validation]", (await client.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version,
                     request with { Scene = Seed(type: "local-model") })).Error);
-                Assert.Contains("[ROOM:validation]", (await client.Invoke("CreateTemporaryRoom", 13,
+                Assert.Contains("[ROOM:validation]", (await client.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version,
                     request with { Scene = Seed(color: "https://invalid.test") })).Error);
                 Assert.Empty(await db.Rooms.ToArrayAsync(token));
                 failure.Armed = true;
-                Assert.Contains("[ROOM:ambiguous]", (await client.Invoke("CreateTemporaryRoom", 13, request)).Error);
+                Assert.Contains("[ROOM:ambiguous]", (await client.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, request)).Error);
                 Assert.Empty(await db.Rooms.ToArrayAsync(token));
                 Assert.Empty(await db.RoomEntities.ToArrayAsync(token));
                 failure.CreationCommit.Armed = true;
-                Assert.Contains("[ROOM:ambiguous]", (await client.Invoke("CreateTemporaryRoom", 13, request)).Error);
-                var retry = await client.Invoke("CreateTemporaryRoom", 13, request);
+                Assert.Contains("[ROOM:ambiguous]", (await client.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, request)).Error);
+                var retry = await client.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, request);
                 Assert.Null(retry.Error);
                 created = retry.Result;
                 Assert.Single(await db.Rooms.ToArrayAsync(token));
                 Assert.Single(await db.RoomEntities.ToArrayAsync(token));
-                Assert.Contains("[ROOM:validation]", (await client.Invoke("CreateTemporaryRoom", 13,
+                Assert.Contains("[ROOM:validation]", (await client.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version,
                     request with { Scene = Seed("#ffffff") })).Error);
                 await client.CloseAsync();
                 await app.StopAsync(token);
@@ -466,7 +466,7 @@ public sealed partial class RoomIsolationTests
             await using var restarted = await StartHostAsync(path, clock, new(), token);
             await using var resumed = await Client.ConnectAsync(Endpoint(restarted), "", token);
             await using var publicClient = await Client.ConnectAsync(Endpoint(restarted), "", token);
-            var recovered = await resumed.Invoke("JoinTemporaryRoom", 13, new
+            var recovered = await resumed.Invoke("JoinTemporaryRoom", CollaborationProtocol.Version, new
             {
                 code = created.GetProperty("code").GetString(), displayName = "Ana", expectedRoomId = Id(created)
             });
@@ -496,12 +496,12 @@ public sealed partial class RoomIsolationTests
             new(name, "Ana", Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), clock.Now.ToUnixTimeSeconds());
         async Task<JsonElement> Create(Client client, CreateTemporaryRoomRequest request)
         {
-            var response = await client.Invoke("CreateTemporaryRoom", 13, request);
+            var response = await client.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, request);
             Assert.Null(response.Error);
             return response.Result;
         }
         Task<(JsonElement Result, string? Error)> Enter(Client client, JsonElement room, string name) =>
-            client.Invoke("JoinTemporaryRoom", 13, new
+            client.Invoke("JoinTemporaryRoom", CollaborationProtocol.Version, new
             {
                 code = room.GetProperty("code").GetString(), displayName = name,
                 expectedRoomId = room.GetProperty("roomId").GetString()
@@ -552,7 +552,7 @@ public sealed partial class RoomIsolationTests
                 Assert.Equal("closed", (await peer.Event("TemporaryRoomEnded")).GetProperty("reason").GetString());
                 Assert.Null((await owner.Invoke("CloseTemporaryRoom", Id(closed), manager)).Error);
                 Assert.Contains("[ROOM:closed]", (await Enter(peer, closed, "Bia")).Error);
-                Assert.Contains("[ROOM:closed]", (await owner.Invoke("CreateTemporaryRoom", 13, initial)).Error);
+                Assert.Contains("[ROOM:closed]", (await owner.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, initial)).Error);
                 var factory = app.Services.GetRequiredService<IDbContextFactory<RoomDbContext>>();
                 await using var db = await factory.CreateDbContextAsync(token);
                 Assert.True(await db.RoomEntities.AnyAsync(record => record.Id == entity.Id, token));
@@ -594,7 +594,7 @@ public sealed partial class RoomIsolationTests
             await storageCleanup.CleanBatchAsync(token);
             Assert.False(await after.Rooms.AnyAsync(room => room.RoomId == Id(closed), token));
             Assert.False(await TemporaryRoomCleanup.DeleteExpiredAsync(after, Id(closed), clock.Now.UtcDateTime, token));
-            Assert.Contains("[ROOM:validation]", (await returning.Invoke("CreateTemporaryRoom", 13, initial)).Error);
+            Assert.Contains("[ROOM:validation]", (await returning.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, initial)).Error);
             clock.Now = clock.Now.AddMinutes(2);
             Assert.Null((await returning.Invoke("RenewEditLock", "absent")).Error);
             await returning.CloseAsync();
@@ -648,7 +648,7 @@ public sealed partial class RoomIsolationTests
             var address = app.Urls.Single().Replace("http://", "ws://");
             await using var client = await Client.ConnectAsync(address, "", token);
             var entities = Enumerable.Range(0, RoomLimits.Entities).Select(index => NewEntity($"Objeto {index}")).ToArray();
-            var joined = await client.Invoke("JoinRoom", "Ana", 13, entities, Array.Empty<InitialCreationDto>());
+            var joined = await client.Invoke("JoinRoom", "Ana", CollaborationProtocol.Version, entities, Array.Empty<InitialCreationDto>());
             Assert.Null(joined.Error);
             Assert.Equal(RoomLimits.Entities, joined.Result.GetProperty("entities").GetArrayLength());
 

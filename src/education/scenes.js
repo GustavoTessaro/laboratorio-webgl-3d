@@ -32,7 +32,7 @@ export const sceneTopic = {
         { label: t('education.scene.format'), value: SCENE_FORMAT },
         { label: t('education.scene.schema'), value: SCENE_SCHEMA_VERSION },
       ],
-      notes: t('education.scene.notes'),
+      notes: [t('education.scene.notes'), t('physics.sharedConfiguration')].join(' '),
       code: [
         importThree, '', 'let cena = new THREE.Scene();',
         `const grade = new THREE.GridHelper(${WORKSPACE_SIZE}, 40);`,

@@ -15,6 +15,7 @@ import { isCatalogModel, modelCatalog, modelLimits, PRIVATE_MODEL, validateModel
 import { createModelAppearance } from './model-appearance.js';
 import { advanceGravity, createPhysicsState, DEFAULT_PHYSICS, normalizePhysics, resetPhysicsState } from './gravity.js';
 import { readLocalBounds } from './visual-bounds.js';
+import { readExtendedEntity, sameModelAppearance, samePhysics } from './extended-entity-settings.js';
 
 const INITIAL_ROTATION_SPEED = 45;
 const INITIAL_ROTATION_AXIS = 'y';
@@ -72,6 +73,10 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
       scale: { x: transform.scale.x, y: transform.scale.y, z: transform.scale.z },
       animation: { ...entity.animation },
       trajectory: entity.trajectory,
+      ...(entity.privateModel ? {} : {
+        modelAppearance: entity.modelAppearance?.settings ?? null,
+        physics: entity.physics === DEFAULT_PHYSICS ? null : entity.physics,
+      }),
       lastEditor: entity.lastEditor ?? null,
     };
   }
@@ -368,7 +373,7 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     const catalogModel = isCatalogModel(type);
     if (privateModel && !privateVisible) throw new Error('Arquivos particulares estão disponíveis somente no modo local.');
     const asset = privateModel ? position?.modelAsset : catalogModel ? models?.get(type) : null;
-    const physics = !authoritative && privateVisible ? normalizePhysics(position?.physics) : DEFAULT_PHYSICS;
+    const physics = normalizePhysics(position?.physics);
     const initialTrajectory = normalizeTrajectory(position?.trajectory);
     if (physics.enabled && initialTrajectory?.enabled) {
       throw new GraphicValidationError('physics.trajectory', 'Gravity and trajectory are mutually exclusive.');
@@ -415,20 +420,18 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     };
     if (asset) {
       entity.materialSettings = null;
+      entity.checkAppearancePixels = pixels => checkModelPixels(entity, pixels);
       entity.modelAppearance = createModelAppearance(mesh, { pool: texturePool, compile: compileModelShader,
-        checkPixels(pixels) {
-          let total = pixels + (entities.has(id) ? 0 : asset.info.pixels);
-          for (const item of entities.values()) {
-            total += (item.model?.info.pixels ?? 0) + (item.id === id ? 0 : item.modelAppearance?.pixels ?? 0);
-          }
-          if (total > modelLimits.scenePixels) {
-            throw new GraphicValidationError('validation.modelBudget', 'Orçamento de texturas da cena excedido.');
-          }
-        },
+        checkPixels: pixels => entity.checkAppearancePixels(pixels),
       });
       try {
-        if (!authoritative && privateVisible && position?.modelAppearance) {
-          entity.modelAppearance.apply(position.modelAppearance, position.modelTexture);
+        if (position?.modelAppearance) {
+          const pending = entity.modelAppearance.apply(position.modelAppearance,
+            position.modelTexture ?? texturePool.peek?.(position.modelAppearance.material?.textureId));
+          if (pending instanceof Promise) {
+            pending.catch(() => {});
+            throw new GraphicValidationError('modelAppearance.textureFailed', 'Model texture must be prepared before insertion.');
+          }
         }
       } catch (error) { releaseMesh(entity); throw error; }
     }
@@ -530,7 +533,7 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     const entity = getEntity(id);
     if (!entity) return false;
     if (entity.model) {
-      if (!privateVisible || !entity.modelAppearance.compatible()) return false;
+      if (!canEditModelAppearance(id) || !entity.modelAppearance.compatible()) return false;
       copiedProperties = { modelAppearance: entity.modelAppearance.settings, physics: entity.physics };
       return true;
     }
@@ -542,7 +545,7 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
       scale: validTransforms.get(id).scale.clone(),
       animation: { ...entity.animation },
       trajectory: entity.trajectory,
-      physics: privateVisible ? entity.physics : DEFAULT_PHYSICS,
+      physics: entity.physics,
     };
     return true;
   }
@@ -550,7 +553,7 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
   function applyCopiedProperties(id) {
     const entity = getEntity(id);
     if (!canApplyCopiedProperties(id)) return false;
-    const copiedPhysics = privateVisible ? copiedProperties.physics : DEFAULT_PHYSICS;
+    const copiedPhysics = copiedProperties.physics;
     if (copiedPhysics.enabled && physicsFrozen(entity)) return false;
     if (entity.model) {
       if (copiedPhysics.enabled && entity.trajectory?.enabled) {
@@ -558,13 +561,19 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
       }
       const originalPhysics = entity.physics;
       const originalTrajectory = entity.trajectory;
-      const current = () => privateVisible && getEntity(id) === entity && !physicsFrozen(entity) &&
+      const current = () => canEditModelAppearance(id) && getEntity(id) === entity && !physicsFrozen(entity) &&
         entity.physics === originalPhysics && entity.trajectory === originalTrajectory;
       if (!current()) return false;
       const finish = applied => {
-        if (applied && current() && !setPhysics(id, copiedPhysics) && copiedPhysics.enabled) physicsCommand(id, 'reset');
+        if (applied && current()) {
+          const before = { ...serializeEntity(entity), modelAppearance: originalAppearance };
+          commitPhysics(entity, copiedPhysics);
+          applyVisualPose(entity);
+          onEntityChanged(serializeEntity(entity), before);
+        }
         return applied;
       };
+      const originalAppearance = entity.modelAppearance.settings;
       const result = entity.modelAppearance.apply(copiedProperties.modelAppearance, undefined, current) ?? true;
       return result instanceof Promise ? result.then(finish) : finish(result);
     }
@@ -599,10 +608,7 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     entity.animation = { ...copiedProperties.animation };
     entity.trajectory = copiedProperties.trajectory;
     entity.trajectoryMotion = entity.trajectory?.enabled ? createTrajectoryMotion(entity.trajectory) : null;
-    if (privateVisible) {
-      entity.physics = copiedPhysics;
-      entity.physicsState = copiedPhysics.enabled ? createPhysicsState() : null;
-    }
+    commitPhysics(entity, copiedPhysics);
     constrainEntityScale(entity);
     applyVisualPose(entity);
     onSelectionChange(entity);
@@ -646,15 +652,31 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
 
   function setModelAppearance(id, settings) {
     const entity = getEntity(id);
-    if (!privateVisible || !entity?.modelAppearance) return false;
-    return entity.modelAppearance.apply(settings) ?? true;
+    if (!canEditModelAppearance(id) || !entity?.modelAppearance) return false;
+    const beforeAppearance = entity.modelAppearance.settings;
+    const individual = privateVisible;
+    const current = () => getEntity(id) === entity && canEditModelAppearance(id) &&
+      individual === privateVisible && sameModelAppearance(entity.modelAppearance.settings, beforeAppearance);
+    const finish = applied => {
+      if (applied && getEntity(id) === entity && !sameModelAppearance(beforeAppearance, entity.modelAppearance.settings)) {
+        const snapshot = serializeEntity(entity);
+        onEntityChanged(snapshot, { ...snapshot, modelAppearance: beforeAppearance });
+      }
+      return applied;
+    };
+    const result = entity.modelAppearance.apply(settings, undefined, current) ?? true;
+    return result instanceof Promise ? result.then(finish) : finish(result);
+  }
+
+  function canEditModelAppearance(id) {
+    return privateVisible || Boolean(id && getEntity(id) && !getEntity(id).privateModel);
   }
 
   function canApplyCopiedProperties(id) {
     const entity = getEntity(id);
     if (!entity || !copiedProperties) return false;
     const fromModel = Object.hasOwn(copiedProperties, 'modelAppearance');
-    return entity.model ? fromModel && privateVisible && entity.modelAppearance.compatible() : !fromModel;
+    return entity.model ? fromModel && canEditModelAppearance(id) && entity.modelAppearance.compatible() : !fromModel;
   }
 
   function releaseMesh(entity) {
@@ -775,7 +797,7 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
 
   function setPhysics(id, input, { replaceTrajectory = false } = {}) {
     const entity = getEntity(id);
-    if (!entity || !privateVisible || physicsFrozen(entity)) return false;
+    if (!entity || !canEditModelAppearance(id) || physicsFrozen(entity)) return false;
     const settings = normalizePhysics(input);
     if (settings.enabled) {
       requirePhysicsMaterial(entity.materialSettings);
@@ -784,23 +806,27 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
       }
     }
     if (Object.keys(settings).every(key => settings[key] === entity.physics[key])) return false;
-    const before = settings.enabled && entity.trajectory?.enabled ? serializeEntity(entity) : null;
-    if (before) {
+    const before = serializeEntity(entity);
+    if (settings.enabled && entity.trajectory?.enabled) {
       entity.trajectory = Object.freeze({ ...entity.trajectory, enabled: false });
       entity.trajectoryMotion = null;
       entity.rotationPhase = 0;
     }
+    commitPhysics(entity, settings);
+    applyVisualPose(entity);
+    onEntityChanged(serializeEntity(entity), before);
+    return true;
+  }
+
+  function commitPhysics(entity, settings) {
     entity.physics = settings;
     entity.physicsState = settings.enabled ? createPhysicsState() : null;
-    applyVisualPose(entity);
-    if (before) onEntityChanged(serializeEntity(entity), before);
-    return true;
   }
 
   function physicsCommand(id, command) {
     const entity = getEntity(id);
     const state = entity?.physicsState;
-    if (!privateVisible || !state || physicsFrozen(entity)) return false;
+    if (!state || physicsFrozen(entity)) return false;
     if (command === 'reset') resetPhysicsState(state);
     else if (command === 'pause' && ['running', 'resting'].includes(state.status)) state.status = 'paused';
     else if (command === 'play' && ['ready', 'paused'].includes(state.status)) state.status = 'running';
@@ -1006,6 +1032,7 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
         animation: snapshot.animation,
         trajectory: snapshot.trajectory,
         geometryParameters: snapshot.geometryParameters,
+        ...readExtendedEntity(snapshot),
       }, true);
       const entity = getEntity(snapshot.id);
       entity.lastEditor = snapshot.lastEditor ?? null;
@@ -1031,15 +1058,21 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
         animation: snapshot.animation,
         trajectory: snapshot.trajectory,
         geometryParameters: snapshot.geometryParameters,
+        ...readExtendedEntity(snapshot),
         lastEditor: snapshot.lastEditor,
       }, true);
       entity = getEntity(snapshot.id);
     } else {
       const trajectory = normalizeTrajectory(snapshot.trajectory);
-      if (entity.physics?.enabled) {
-        if (trajectory?.enabled) throw new GraphicValidationError('physics.trajectory', 'Gravity and trajectory are mutually exclusive.');
-        requirePhysicsMaterial(snapshot.materialSettings);
+      const { physics, modelAppearance } = readExtendedEntity({ ...snapshot, trajectory });
+      if (entity.model && !sameModelAppearance(entity.modelAppearance.settings, modelAppearance)) {
+        const pending = entity.modelAppearance.apply(modelAppearance, texturePool.peek?.(modelAppearance?.material?.textureId));
+        if (pending instanceof Promise) {
+          entity.modelAppearance.cancelPending();
+          throw new GraphicValidationError('modelAppearance.textureFailed', 'Model texture was not prepared.');
+        }
       }
+      if (!samePhysics(entity.physics, physics)) commitPhysics(entity, normalizePhysics(physics));
       entity.remoteTransformPreview = null;
       const base = validTransforms.get(entity.id);
       const previousMotion = entity.trajectoryPreview ?? entity.trajectoryMotion;
@@ -1098,17 +1131,20 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     return entity;
   }
 
-  function replaceEntitiesAtomically(snapshots) {
-    const staging = createEntityRegistry(new THREE.Scene(), texturePool, failedShaders, models);
+  function replaceEntitiesAtomically(snapshots, keepParked = false) {
+    const staging = createEntityRegistry(new THREE.Scene(), texturePool, failedShaders, models, compileModelShader);
     try {
       staging.replaceEntities(snapshots);
       const prepared = staging.takePreparedEntities();
       clearEntities();
-      for (const entity of parkedModels.values()) releaseMesh(entity);
-      parkedModels.clear();
+      if (!keepParked) {
+        for (const entity of parkedModels.values()) releaseMesh(entity);
+        parkedModels.clear();
+      }
       for (const [entity, transform] of prepared) {
         entities.set(entity.id, entity);
         validTransforms.set(entity.id, transform);
+        if (entity.model) entity.checkAppearancePixels = pixels => checkModelPixels(entity, pixels);
         scene.add(entity.mesh);
       }
       selectedEntityId = entities.keys().next().value ?? null;
@@ -1118,9 +1154,13 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     }
   }
 
-  async function importEntities(snapshots, signal) {
+  async function prepareAppearanceTextures(snapshots, signal, includeProcedural = false) {
     const releases = [];
-    const ids = new Set(snapshots.map(({ materialSettings }) => materialSettings?.textureId).filter(Boolean));
+    const ids = new Set(snapshots.flatMap(item => [
+      item.modelAppearance?.material?.textureId,
+      includeProcedural && item.materialSettings?.textureId,
+    ]).filter(Boolean));
+    if (!ids.size) return;
     let abort;
     try {
       signal.throwIfAborted();
@@ -1133,11 +1173,21 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
           reject(new Error('Não foi possível carregar uma textura da cena.'))));
       })))]);
       signal.throwIfAborted();
-      replaceEntitiesAtomically(snapshots);
+      return () => { for (const release of releases) release(); };
+    } catch (error) {
+      for (const release of releases) release();
+      throw error;
     } finally {
       if (abort) signal.removeEventListener('abort', abort);
-      for (const release of releases) release();
     }
+  }
+
+  async function importEntities(snapshots, signal) {
+    const release = await prepareAppearanceTextures(snapshots, signal, true);
+    try {
+      signal.throwIfAborted();
+      replaceEntitiesAtomically(snapshots);
+    } finally { release?.(); }
   }
 
   function removeRemoteEntity(id) {
@@ -1156,25 +1206,19 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
   }
 
   function getSharedEntities() {
-    if (hasLocalPhysics()) throw new GraphicValidationError('physics.roomBlocked', 'Gravity is local.');
-    if (hasLocalPublicAppearance()) {
-      throw new GraphicValidationError('modelAppearance.roomBlocked', 'A aparência personalizada é local.');
-    }
     return getEntities().filter((entity) => !entity.privateModel).map((entity) => serializeEntity(entity));
-  }
-
-  function hasLocalPhysics() {
-    for (const entity of entities.values()) if (entity.physics !== DEFAULT_PHYSICS) return true;
-    return false;
-  }
-
-  function hasLocalPublicAppearance() {
-    return [...entities.values()].some(entity => !entity.privateModel &&
-      (entity.modelAppearance?.settings || entity.modelAppearance?.pending));
   }
 
   function modelBudget(entity) {
     return { ...entity.model.info, pixels: entity.model.info.pixels + entity.modelAppearance.pixels };
+  }
+
+  function checkModelPixels(entity, pixels) {
+    const total = entity.model.info.pixels + pixels + getEntities().filter(item => item !== entity && item.model)
+      .reduce((sum, item) => sum + modelBudget(item).pixels, 0);
+    if (total > modelLimits.scenePixels) {
+      throw new GraphicValidationError('validation.modelBudget', 'Orçamento de texturas da cena excedido.');
+    }
   }
 
   function modelBudgets() {
@@ -1182,10 +1226,6 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
   }
 
   function setPrivateModelsVisible(visible) {
-    if (!visible && hasLocalPhysics()) throw new GraphicValidationError('physics.roomBlocked', 'Gravity is local.');
-    if (!visible && hasLocalPublicAppearance()) {
-      throw new GraphicValidationError('modelAppearance.roomBlocked', 'Restaure a aparência antes de mudar de sala.');
-    }
     if (privateVisible === visible && !visible) return parkedModels.size;
     privateVisible = visible;
     if (!visible) {
@@ -1256,15 +1296,18 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     applyCopiedProperties,
     canApplyCopiedProperties,
     setModelAppearance,
-    canEditModelAppearance: () => privateVisible,
-    hasLocalPublicAppearance,
-    hasLocalPhysics,
+    canEditModelAppearance,
+    prepareAppearanceTextures,
+    hasAppearanceDraft() { return [...entities.values()].some(entity => !entity.privateModel && entity.modelAppearance?.pending); },
+    cancelAppearanceDrafts() {
+      for (const entity of entities.values()) entity.modelAppearance?.cancelPending();
+    },
     setPhysics,
     setBaseComponent,
     physicsCommand,
     transitionToTrajectory(id, input) {
       const entity = getEntity(id);
-      return Boolean(privateVisible && entity && !physicsFrozen(entity) &&
+      return Boolean(canEditModelAppearance(id) && entity && !physicsFrozen(entity) &&
         setTrajectory(entity, input, false, false, true));
     },
     readPhysics(id) {
@@ -1351,6 +1394,13 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     },
     replaceEntities,
     replaceEntitiesAtomically,
+    reconcileEntities(snapshots) {
+      const ids = new Set(snapshots.map(entity => entity.id));
+      const selection = selectedEntityId;
+      for (const entity of entities.values()) if (!entity.privateModel && !ids.has(entity.id)) removeRemoteEntity(entity.id);
+      for (const snapshot of snapshots) applyEntitySnapshot(snapshot);
+      if (entities.has(selection)) selectEntity(selection);
+    },
     importEntities,
     takePreparedEntities() {
       const prepared = [...entities.values()].map((entity) => [entity, validTransforms.get(entity.id)]);

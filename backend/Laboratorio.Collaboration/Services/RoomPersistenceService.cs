@@ -779,6 +779,8 @@ public sealed partial class RoomPersistenceService(
         record.AnimationAxis = entity.Animation.Axis;
         record.AnimationSpeed = entity.Animation.Speed;
         record.TrajectoryJson = entity.Trajectory is null ? null : JsonSerializer.Serialize(entity.Trajectory);
+        record.ModelAppearanceJson = entity.ModelAppearance is null ? null : JsonSerializer.Serialize(entity.ModelAppearance);
+        record.PhysicsJson = entity.Physics is null ? null : JsonSerializer.Serialize(entity.Physics);
         record.LastEditor = entity.LastEditor;
     }
 
@@ -799,7 +801,9 @@ public sealed partial class RoomPersistenceService(
         record.MaterialSettingsJson is null
             ? null
             : JsonSerializer.Deserialize<MaterialSettingsDto>(record.MaterialSettingsJson),
-        record.TrajectoryJson is null ? null : JsonSerializer.Deserialize<TrajectoryDto>(record.TrajectoryJson));
+        record.TrajectoryJson is null ? null : JsonSerializer.Deserialize<TrajectoryDto>(record.TrajectoryJson),
+        record.ModelAppearanceJson is null ? null : JsonSerializer.Deserialize<ModelAppearanceDto>(record.ModelAppearanceJson),
+        record.PhysicsJson is null ? null : JsonSerializer.Deserialize<PhysicsDto>(record.PhysicsJson));
 
     private void ReplacePersistedEntities(IEnumerable<EntityDto> entities)
     {

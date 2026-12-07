@@ -28,7 +28,7 @@ export function bindModelAppearanceControls(root, scene, signal, onChange) {
     panel.hidden = !controller;
     procedural.hidden = Boolean(controller);
     if (!controller) return;
-    const local = scene.canEditModelAppearance();
+    const local = scene.canEditModelAppearance(entity.id);
     const compatible = controller.compatible();
     fields.disabled = !local || !compatible || locked || controller.pending;
     reset.disabled = !controller.settings;

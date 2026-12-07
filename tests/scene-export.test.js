@@ -20,7 +20,7 @@ const source = (entities = []) => ({ entities, lighting: DEFAULT_LIGHTING, parti
 test('scene format represents a valid empty scene and all fifteen procedural shapes plus catalog models', () => {
   const empty = createSceneExport(source());
   assert.equal(empty.format, SCENE_FORMAT);
-  assert.equal(empty.schemaVersion, 1);
+  assert.equal(empty.schemaVersion, 2);
   assert.deepEqual(empty.scene.objects, []);
   assert.deepEqual(empty.scene.particles, []);
 

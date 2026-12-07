@@ -71,6 +71,7 @@ export function textureUrl(id) {
 export function createTexturePool(loader = new THREE.TextureLoader()) {
   const sources = new Map();
   return {
+    peek(id) { return sources.get(id)?.original ?? null; },
     acquire(id, onReady) {
       let entry = sources.get(id);
       if (!entry) {

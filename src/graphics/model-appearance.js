@@ -1,10 +1,11 @@
 ﻿import { Color, DoubleSide, BackSide, FrontSide, MathUtils } from 'three';
 import { GraphicValidationError } from '../i18n/validation.js';
-import { createConventionalMaterial, normalizeMaterialSettings, TEXTURE_TRANSFORM } from './object-materials.js';
+import { createConventionalMaterial, TEXTURE_TRANSFORM } from './object-materials.js';
+import { normalizeModelAppearance } from './extended-entity-settings.js';
 import { advanceShaderTime, createPresetMaterial, updatePresetUniforms } from './shader-materials.js';
 import { modelLimits } from './model-settings.js';
 
-export const originalModelAppearance = Object.freeze({ tint: '#ffffff', opacity: 1, transparent: false, wireframe: false });
+export { originalModelAppearance } from './extended-entity-settings.js';
 const materialList = original => Array.isArray(original) ? Array.from(original) : [original];
 const supported = material => material?.isMaterial && material.color?.isColor &&
   Number.isFinite(material.opacity) && typeof material.transparent === 'boolean' && typeof material.wireframe === 'boolean';
@@ -146,18 +147,10 @@ export function createModelAppearance(root, { pool, compile, checkPixels } = {})
 
   function apply(value, inheritedMap, beforeTextureCommit) {
     cancelLoad?.();
+    value = normalizeModelAppearance(value);
     if (!value) { restore(); return; }
-    const { tint, opacity, transparent, wireframe, material } = value;
-    if (typeof tint !== 'string' || !/^#[0-9a-f]{6}$/i.test(tint) ||
-        !Number.isFinite(opacity) || opacity < 0 || opacity > 1 ||
-        typeof transparent !== 'boolean' || typeof wireframe !== 'boolean' || !valid) {
-      throw error('modelAppearance.incompatible');
-    }
-    const normalized = material && normalizeMaterialSettings({
-      ...material, kind: material.kind === 'original' ? 'standard' : material.kind,
-    });
-    const advanced = normalized ? Object.freeze({ ...normalized,
-      kind: material.kind, shader: normalized.kind === 'shader' ? normalized.shader : null }) : null;
+    if (!valid) throw error('modelAppearance.incompatible');
+    const advanced = value.material ?? null;
     const shader = advanced?.shader?.id;
     if (shader === 'wave') throw error('modelAppearance.waveBlocked');
     if ((advanced?.textureId || ['gradient', 'checker', 'lava'].includes(shader)) && !hasUV)
@@ -165,11 +158,6 @@ export function createModelAppearance(root, { pool, compile, checkPixels } = {})
     if (['hologram', 'fresnel'].includes(shader) && !hasNormals)
       throw error('modelAppearance.normalRequired');
     if (shader && advanced.textureId) throw error('modelAppearance.incompatible');
-    if ((!advanced || (advanced.kind === 'original' && !advanced.textureId)) &&
-        tint.toLowerCase() === originalModelAppearance.tint && opacity === 1 && !transparent && !wireframe) {
-      restore();
-      return;
-    }
     if (!advanced?.textureId) { install(value, advanced, null); return; }
     function use(texture, cleanup) {
       try {

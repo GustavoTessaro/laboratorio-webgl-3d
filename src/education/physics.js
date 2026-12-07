@@ -5,13 +5,14 @@ import { capture, importThree, localizedRows, official } from './example-values.
 export const physicsTopic = {
   id: 'physics',
   read({ entity }) {
-    return capture(entity?.physics ?? DEFAULT_PHYSICS, entity ? 'physics.local' : 'appearance.lesson.reference');
+    return capture(entity?.physics ?? DEFAULT_PHYSICS, entity ? 'physics.sharedConfiguration' : 'appearance.lesson.reference');
   },
   present({ value, source }) {
     const { enabled, gravity, restitution, floor } = value;
     return {
       title: t('physics.title'), source: t(source),
-      details: ['acceleration', 'euler', 'collision', 'pose'].map(key => t(`physics.lesson.${key}`)),
+      details: [...['acceleration', 'euler', 'collision', 'pose'].map(key => t(`physics.lesson.${key}`)),
+        t('physics.sharedConfiguration')],
       values: localizedRows(value, key => t(`physics.${key}`), { gravity: 'm/s²' }),
       notes: t('physics.lesson.notes'),
       code: [

@@ -143,7 +143,7 @@ export function createControlsPanel(root, sceneControls, {
     duplicateObjectButton.disabled = !hasSelection || lockedByAnotherParticipant || atCapacity();
     deleteObjectButton.disabled = !hasSelection || lockedByAnotherParticipant;
     copyPropertiesButton.disabled = !hasSelection || lockedByAnotherParticipant ||
-      Boolean(entity?.model && (!sceneControls.canEditModelAppearance() || !entity.modelAppearance.compatible()));
+      Boolean(entity?.model && (!sceneControls.canEditModelAppearance(entity.id) || !entity.modelAppearance.compatible()));
     applyPropertiesButton.disabled = !hasSelection ||
       lockedByAnotherParticipant ||
       !sceneControls.canApplyCopiedProperties(entity?.id);

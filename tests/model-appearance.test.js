@@ -85,7 +85,7 @@ test('an incompatible slot or failed clone leaves all mesh references unchanged'
   for (const resource of [geometry, original, opaque, failed]) resource.dispose();
 });
 
-test('model duplication and clipboard stay independent and local while preserving canonical data', () => {
+test('public model duplication and clipboard preserve canonical appearance without sharing material instances', () => {
   const scene = new THREE.Scene();
   const modelRoot = new THREE.Group();
   const geometry = new THREE.BoxGeometry();
@@ -103,12 +103,9 @@ test('model duplication and clipboard stay independent and local while preservin
     const original = registry.createEntity('model-arch', { x: 0, y: 3, z: 0 });
     const canonical = registry.serializeEntity(original.id);
     assert.equal(registry.setModelAppearance(original.id, customized), true);
-    assert.deepEqual(registry.serializeEntity(original.id), canonical);
-    assert.equal(registry.hasLocalPublicAppearance(), true);
-    assert.throws(() => registry.getSharedEntities(), { key: 'modelAppearance.roomBlocked' });
-    assert.throws(() => createSceneExport({ entities: [], localPublicAppearance: true }),
-      { key: 'modelAppearance.exportBlocked' });
-    assert.throws(() => registry.setPrivateModelsVisible(false), { key: 'modelAppearance.roomBlocked' });
+    assert.deepEqual(registry.serializeEntity(original.id), { ...canonical, modelAppearance: customized });
+    assert.deepEqual(createSceneExport({ entities: registry.getSharedEntities(), particles: {} })
+      .scene.objects[0].modelAppearance, customized);
     const duplicate = registry.duplicateEntity(original.id);
     assert.deepEqual(duplicate.modelAppearance.settings, customized);
     assert.notEqual(duplicate.mesh.children[0].material, original.mesh.children[0].material);
@@ -118,12 +115,13 @@ test('model duplication and clipboard stay independent and local while preservin
     assert.equal(registry.copyEntityProperties(duplicate.id), true);
     assert.equal(registry.applyCopiedProperties(original.id), true);
     assert.equal(original.mesh.children[0].material.opacity, 0.75);
-    assert.deepEqual(registry.serializeEntity(original.id), canonical);
+    assert.deepEqual(registry.serializeEntity(original.id), { ...canonical, modelAppearance: { ...customized, opacity: 0.75 } });
     assert.equal(registry.setModelAppearance(original.id, null), true);
     assert.equal(registry.setModelAppearance(duplicate.id, originalModelAppearance), true);
     registry.setPrivateModelsVisible(false);
-    assert.equal(registry.setModelAppearance(original.id, customized), false);
-    assert.equal(registry.copyEntityProperties(original.id), false);
+    assert.equal(registry.setModelAppearance(original.id, customized), true);
+    assert.equal(registry.copyEntityProperties(original.id), true);
+    registry.setModelAppearance(original.id, null);
     assert.deepEqual(registry.getSharedEntities()[0], canonical);
     assert.equal(original.mesh.children[0].material, material);
   } finally {

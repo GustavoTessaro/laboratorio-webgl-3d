@@ -6,6 +6,39 @@ namespace Laboratorio.Collaboration.Tests;
 public sealed class RoomStateStoreTests
 {
     [Fact]
+    public void ExtendedDescriptorsMergeIndependentEditsAndRejectConflictingMotion()
+    {
+        var baseline = CreateBox() with { Position = new(0, 4, 0) };
+        var store = new RoomStateStore();
+        store.Join("ana", "Ana", CollaborationProtocol.Version, [baseline]);
+        Assert.True(store.AcquireLock("ana", baseline.Id).Granted);
+        var physical = store.UpdateEntity("ana", baseline with { Physics = new(Enabled: true) }, before: baseline);
+        var merged = store.UpdateEntity("ana", baseline with { Color = "#001122" }, before: baseline);
+        Assert.Equal(physical.Physics, merged.Physics);
+        var conflict = Assert.Throws<InvalidOperationException>(() => store.UpdateEntity("ana",
+            baseline with { Trajectory = new(Enabled: true) }, before: baseline));
+        Assert.Equal("conflict", RoomOperationFailure.Code(conflict));
+        var trajectory = store.UpdateEntity("ana", merged with { Physics = null, Trajectory = new(Enabled: true) }, before: merged);
+        Assert.Null(trajectory.Physics);
+        Assert.True(trajectory.Trajectory?.Enabled);
+    }
+
+    [Fact]
+    public void CatalogModelOverridesCanonicalizeDefaultsAndRejectUnsupportedResources()
+    {
+        var baseline = CreateBox() with { Type = "model-arch", Position = new(0, 4, 0) };
+        var canonical = RoomStateStore.CanonicalizeEntity(baseline with { Physics = new(), ModelAppearance = new() });
+        Assert.Null(canonical.Physics);
+        Assert.Null(canonical.ModelAppearance);
+        var overrideModel = baseline with { ModelAppearance = new("#AA66FF", Material: new(Kind: "phong", TextureId: "wood")) };
+        Assert.Equal("#aa66ff", RoomStateStore.CanonicalizeEntity(overrideModel).ModelAppearance?.Tint);
+        Assert.Throws<InvalidOperationException>(() => RoomStateStore.CanonicalizeEntity(overrideModel with { Type = "local-model" }));
+        Assert.Throws<InvalidOperationException>(() => RoomStateStore.CanonicalizeEntity(baseline with
+            { ModelAppearance = new(Material: new(Kind: "shader", Shader: new("wave"))) }));
+        Assert.Throws<InvalidOperationException>(() => RoomStateStore.CanonicalizeEntity(baseline with
+            { Physics = new(Restitution: double.NaN) }));
+    }
+    [Fact]
     public void PreservesAnOversizedPersistedRoomButRejectsAnOversizedInitialSeed()
     {
         var store = new RoomStateStore();

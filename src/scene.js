@@ -345,12 +345,13 @@ export function createScene(container, {
     collaborationHandlers = handlers;
   }
 
-  function applySharedSnapshot(snapshots) {
+  function applySharedSnapshot(snapshots, reconcile = false) {
     transformEdit.cancel();
     applyingRemoteState = true;
     try {
       for (const entityId of presenceLabels.keys()) removePresenceLabel(entityId);
-      entityRegistry.replaceEntities(snapshots);
+      if (reconcile) entityRegistry.reconcileEntities(snapshots);
+      else entityRegistry.replaceEntitiesAtomically(snapshots, true);
       for (const snapshot of snapshots) {
         if (snapshot.lastEditor) updateEntityPresence(snapshot.id, null, snapshot.lastEditor);
       }

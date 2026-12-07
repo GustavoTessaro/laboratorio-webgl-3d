@@ -9,6 +9,7 @@ import { EMPTY_PARTICLES, changeParticles } from './graphics/particle-settings.j
 import { WORKSPACE_LIMIT, WORKSPACE_HEIGHT, BOUNDS_EPSILON } from './graphics/scene-assets.js';
 import { materialHalfSize, shaderDisplacement } from './graphics/shader-settings.js';
 import { normalizeTrajectory, trajectoryFits } from './graphics/trajectory-settings.js';
+import { readExtendedEntity } from './graphics/extended-entity-settings.js';
 import { MAX_ENTITIES } from './graphics/entity-capacity.js';
 import { SCENE_FORMAT, SCENE_SCHEMA_VERSION } from './scene-export.js';
 
@@ -59,8 +60,9 @@ function verifyBounds(entity, half, catalogModel) {
     throw new GraphicValidationError('validation.pathBounds', 'A trajetória ultrapassa os limites do cenário.');
 }
 
-function validateEntity(input) {
-  object(input, objectFields, 'objeto', objectFields);
+function validateEntity(input, schema) {
+  const keys = schema === 1 ? objectFields : [...objectFields, 'modelAppearance', 'physics'];
+  object(input, keys, 'objeto', objectFields);
   const { id, name, type, color, materialMode, animation, position, rotation, scale } = input;
   if (typeof id !== 'string' || !uuid.test(id) || typeof name !== 'string' || !name.trim() || name.length > 64 ||
       typeof type !== 'string' || typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color) ||
@@ -92,6 +94,7 @@ function validateEntity(input) {
     id: id.toLowerCase(), name, type, color: color.toLowerCase(), materialMode, position, rotation, scale, animation,
     trajectory, geometryParameters: spec?.overrides ?? null,
     materialSettings: sameMaterialSettings(material, null) ? null : material,
+    ...readExtendedEntity({ ...input, trajectory, materialSettings: material }),
   };
   verifyBounds(entity, half.clone(), catalogModel);
   return entity;
@@ -99,15 +102,17 @@ function validateEntity(input) {
 
 export function parseSceneDocument(raw) {
   object(raw, ['format', 'schemaVersion', 'scene'], 'arquivo', ['format', 'schemaVersion', 'scene']);
-  if (raw.format !== SCENE_FORMAT || raw.schemaVersion !== SCENE_SCHEMA_VERSION)
+  if (raw.format !== SCENE_FORMAT || ![1, SCENE_SCHEMA_VERSION].includes(raw.schemaVersion))
     throw new SceneFileError('files.incompatible');
   const { objects, lighting, particles } = object(raw.scene, ['objects', 'lighting', 'particles'], 'cena',
     ['objects', 'lighting', 'particles']);
   if (!Array.isArray(objects) || objects.length > MAX_ENTITIES) throw new GraphicValidationError('validation.objectLimit', `A cena aceita até ${MAX_ENTITIES} objetos.`, { limit: MAX_ENTITIES });
   if (!Array.isArray(particles) || particles.length > 4) throw new GraphicValidationError('validation.effectLimit', 'A cena aceita até quatro efeitos de partículas.', { limit: 4 });
-  const entities = objects.map(validateEntity);
+  const entities = objects.map(item => validateEntity(item, raw.schemaVersion));
   if (new Set(entities.map(({ id }) => id)).size !== entities.length) throw new GraphicValidationError('validation.duplicateIds', 'Há objetos com IDs duplicados.');
-  validateModelBudget(entities.filter(({ type }) => isCatalogModel(type)).map(({ type }) => modelCatalog[type]));
+  validateModelBudget(entities.filter(({ type }) => isCatalogModel(type)).map(({ type, modelAppearance }) => ({
+    ...modelCatalog[type], pixels: modelCatalog[type].pixels + (modelAppearance?.material?.textureId ? 512 * 512 : 0),
+  })));
   object(lighting, Object.keys(lightingCatalog), 'iluminação');
   let lights = DEFAULT_LIGHTING;
   for (const [group, patch] of Object.entries(lighting)) {

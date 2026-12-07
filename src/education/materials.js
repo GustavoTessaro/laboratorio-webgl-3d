@@ -36,7 +36,7 @@ export const materialTopic = {
         details: [t('modelAppearance.lesson'), t('modelAppearance.mapPolicy')],
         values: localizedRows({ ...settings, ...selectedFields(material ?? {}, kinds[material?.kind]?.[1] ?? []) },
           key => t(key === 'tint' ? 'modelAppearance.tint' : `appearance.${key}`)),
-        notes: t('modelAppearance.localOnly'),
+        notes: t('physics.sharedAppearance'),
         code: [
           importThree,
           `const ajustes = ${literal(settings)};`,

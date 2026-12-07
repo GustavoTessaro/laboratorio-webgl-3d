@@ -1,4 +1,4 @@
-using Laboratorio.Collaboration.Contracts;
+﻿using Laboratorio.Collaboration.Contracts;
 using Laboratorio.Collaboration.Services;
 
 namespace Laboratorio.Collaboration.Tests;
@@ -68,11 +68,11 @@ public sealed partial class RoomIsolationTests
             await using var creator = await Client.ConnectAsync(Endpoint(host), "", token);
             await using var writer = await Client.ConnectAsync(Endpoint(host), "", token);
             await using var reader = await Client.ConnectAsync(Endpoint(host), "", token);
-            var setup = await creator.Invoke("CreateTemporaryRoom", 13, NewRequest(clock, "Fechamento"));
+            var setup = await creator.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, NewRequest(clock, "Fechamento"));
             var room = setup.Result.GetProperty("roomId").GetString()!;
             var code = setup.Result.GetProperty("code").GetString()!;
             foreach (var (client, name) in new[] { (creator, "Ana"), (writer, "Bia"), (reader, "Caio") })
-                Assert.Null((await client.Invoke("JoinTemporaryRoom", 13, new JoinTemporaryRoomRequest(code, name))).Error);
+                Assert.Null((await client.Invoke("JoinTemporaryRoom", CollaborationProtocol.Version, new JoinTemporaryRoomRequest(code, name))).Error);
             var subscribed = await Subscribe(writer, "JoinRoomChat", [null!]);
             var global = await Subscribe(reader, "JoinGlobalChat", "Caio", null!);
             probe.Reads.HoldChatRoomClose = true;
@@ -328,13 +328,13 @@ public sealed partial class RoomIsolationTests
             await using var host = await StartHostAsync(path, clock, new(), token, chat: true, enforceLimits: true);
             await using var first = await Client.ConnectAsync(Endpoint(host), "", token);
             await using var second = await Client.ConnectAsync(Endpoint(host), "", token);
-            var a = await first.Invoke("CreateTemporaryRoom", 13, NewRequest(clock, "Primeira"));
-            var b = await second.Invoke("CreateTemporaryRoom", 13, NewRequest(clock, "Segunda"));
+            var a = await first.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, NewRequest(clock, "Primeira"));
+            var b = await second.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, NewRequest(clock, "Segunda"));
             Assert.Null(a.Error);
             Assert.Null(b.Error);
-            Assert.Null((await first.Invoke("JoinTemporaryRoom", 13,
+            Assert.Null((await first.Invoke("JoinTemporaryRoom", CollaborationProtocol.Version,
                 new JoinTemporaryRoomRequest(a.Result.GetProperty("code").GetString()!, "Ana"))).Error);
-            Assert.Null((await second.Invoke("JoinTemporaryRoom", 13,
+            Assert.Null((await second.Invoke("JoinTemporaryRoom", CollaborationProtocol.Version,
                 new JoinTemporaryRoomRequest(b.Result.GetProperty("code").GetString()!, "Bruno"))).Error);
             var aChat = await Subscribe(first, "JoinRoomChat", [null!]);
             var bChat = await Subscribe(second, "JoinRoomChat", [null!]);

@@ -23,7 +23,18 @@ public sealed record EntityDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     MaterialSettingsDto? MaterialSettings = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    TrajectoryDto? Trajectory = null);
+    TrajectoryDto? Trajectory = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ModelAppearanceDto? ModelAppearance = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    PhysicsDto? Physics = null);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PhysicsDto(bool Enabled = false, double Gravity = 9.81, double Restitution = 0.3, bool Floor = true);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record ModelAppearanceDto(string Tint = "#ffffff", double Opacity = 1, bool Transparent = false,
+    bool Wireframe = false, MaterialSettingsDto? Material = null);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record TrajectoryDto(
@@ -130,6 +141,6 @@ public sealed record EnvironmentChangeDto(Guid OperationId, string Mode, EntityD
 
 public static class CollaborationProtocol
 {
-    public const int Version = 13;
+    public const int Version = 14;
     public const string RoomId = "laboratorio-principal";
 }

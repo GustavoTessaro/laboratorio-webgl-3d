@@ -1,6 +1,7 @@
 import { normalizeRoomCode, temporaryInviteUrl } from './temporary-room-access.js';
 import { readSceneFile, checkSharedSceneSize, sceneFileMessage, sceneSummary } from './scene-import.js';
 import { backendErrorKey, i18n, t } from './i18n/index.js';
+import { SCENE_SCHEMA_VERSION } from './scene-schema.js';
 
 export function roomClock(info, now = performance.now()) {
   const remaining = Math.max(0, Date.parse(info.expiresAtUtc) - Date.parse(info.serverUtc));
@@ -126,7 +127,7 @@ export function bindRoomDialog(dialog, signal) {
         const status = await loader(signal);
         if (id !== checkId || signal.aborted) return;
         available = status.enabled;
-        seedSupported = status.seedVersion === 1;
+        seedSupported = status.seedVersion === SCENE_SCHEMA_VERSION;
         capacity = status.capacity || capacity;
         showAvailability(!available ? 'room.unavailable' :
           status.creationPaused ? 'room.creationPaused' : undefined);

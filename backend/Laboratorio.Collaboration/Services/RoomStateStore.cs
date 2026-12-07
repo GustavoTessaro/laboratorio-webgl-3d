@@ -383,12 +383,15 @@ public sealed class RoomStateStore
                 throw new InvalidOperationException("O modelo de uma entidade existente não pode ser trocado.");
             if (!final)
             {
-                if (before is null && entity.Trajectory != committed.Trajectory)
-                    throw new InvalidOperationException("Alterações de trajetória precisam de confirmação final.");
+                if (entity.Physics != committed.Physics || entity.ModelAppearance != committed.ModelAppearance ||
+                    (before is null && entity.Trajectory != committed.Trajectory))
+                    throw new InvalidOperationException("As configurações de movimento e aparência exigem confirmação final.");
                 _locks[entity.Id] = _locks[entity.Id] with { HasPreview = true };
                 return entity with { LastEditor = committed.LastEditor };
             }
 
+            if (entity.ModelAppearance != committed.ModelAppearance)
+                ModelCatalog.ValidateBudget(_entities.Values.Where(item => item.Id != entity.Id).Append(entity));
             _locks[entity.Id] = _locks[entity.Id] with { HasPreview = false };
             if ((entity with { LastEditor = committed.LastEditor }) == committed)
                 return committed;
@@ -608,12 +611,15 @@ public sealed class RoomStateStore
     internal static EntityDto CanonicalizeEntity(EntityDto entity)
     {
         var (geometry, trajectory, material) = ValidateSpatialSettings(entity);
+        var (appearance, physics) = ExtendedEntitySettings.Normalize(entity, trajectory, material);
         return entity with
         {
             Id = Guid.Parse(entity.Id).ToString(),
             GeometryParameters = geometry,
             Trajectory = trajectory,
-            MaterialSettings = material
+            MaterialSettings = material,
+            ModelAppearance = appearance,
+            Physics = physics
         };
     }
 

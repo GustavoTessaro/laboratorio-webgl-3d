@@ -3,8 +3,9 @@ import test from 'node:test';
 import { verifyBackend } from '../.github/scripts/verify-release.mjs';
 
 import { COLLABORATION_PROTOCOL_VERSION } from '../src/collaboration-protocol.js';
+import { SCENE_SCHEMA_VERSION } from '../src/scene-schema.js';
 
-const release = { revision: 'a'.repeat(40), protocolVersion: COLLABORATION_PROTOCOL_VERSION };
+const release = { revision: 'a'.repeat(40), protocolVersion: COLLABORATION_PROTOCOL_VERSION, sceneSchemaVersion: SCENE_SCHEMA_VERSION };
 const origin = 'https://laboratory.example';
 const result = (status, data) => new Response(JSON.stringify(data), { status });
 

@@ -119,6 +119,12 @@ namespace Laboratorio.Collaboration.Data.Migrations
 
                     b.Property<double>("ScaleZ");
 
+                    b.Property<string>("ModelAppearanceJson")
+                        .HasMaxLength(2048);
+
+                    b.Property<string>("PhysicsJson")
+                        .HasMaxLength(256);
+
                     b.Property<string>("TrajectoryJson")
                         .HasMaxLength(2048);
 

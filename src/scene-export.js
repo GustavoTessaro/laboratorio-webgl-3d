@@ -5,10 +5,11 @@ import { isCatalogModel, PRIVATE_MODEL } from './graphics/model-settings.js';
 import { MATERIAL_DEFAULTS, textureCatalog } from './graphics/object-materials.js';
 import { particleRules } from './graphics/particle-settings.js';
 import { shaderCatalog } from './graphics/shader-settings.js';
-import { GraphicValidationError } from './i18n/validation.js';
+import { readExtendedEntity } from './graphics/extended-entity-settings.js';
 
 export const SCENE_FORMAT = 'laboratorio-webgl-3d-scene';
-export const SCENE_SCHEMA_VERSION = 1;
+export { SCENE_SCHEMA_VERSION } from './scene-schema.js';
+import { SCENE_SCHEMA_VERSION } from './scene-schema.js';
 const axes = ['x', 'y', 'z'];
 const trajectoryKeys = ['enabled', 'type', 'duration', 'reverse', 'mode', 'plane', 'radius', 'radiusB',
   'height', 'turns', 'orient'];
@@ -48,13 +49,7 @@ function material(input) {
   return result;
 }
 
-export function createSceneExport({ entities, lighting, particles, localPublicAppearance = false, localPhysics = false }) {
-  if (localPhysics) {
-    throw new GraphicValidationError('physics.exportBlocked', 'Schema 1 does not store gravity.');
-  }
-  if (localPublicAppearance) {
-    throw new GraphicValidationError('modelAppearance.exportBlocked', 'Restaure a aparência original antes de exportar.');
-  }
+export function createSceneExport({ entities, lighting, particles }) {
   return {
     format: SCENE_FORMAT,
     schemaVersion: SCENE_SCHEMA_VERSION,
@@ -67,6 +62,7 @@ export function createSceneExport({ entities, lighting, particles, localPublicAp
         rotation: fields(entity.rotation, axes),
         scale: fields(entity.scale, axes),
         animation: fields(entity.animation, ['enabled', 'axis', 'speed']),
+        ...readExtendedEntity(entity),
         trajectory: entity.trajectory ? {
           ...fields(entity.trajectory, trajectoryKeys),
           points: entity.trajectory.points?.map((point) => fields(point, axes)) ?? null,

@@ -8,6 +8,7 @@ namespace Laboratorio.Collaboration.Services;
 
 internal sealed record SceneSeed(EntityDto[] Entities, RoomLightingDto Lighting, RoomParticlesDto Particles, string Hash)
 {
+    public const int CurrentSchema = 2;
     private const int MaximumBytes = 192 * 1024;
     private static readonly JsonSerializerOptions Wire = new(JsonSerializerDefaults.Web)
     {
@@ -25,8 +26,8 @@ internal sealed record SceneSeed(EntityDto[] Entities, RoomLightingDto Lighting,
             throw new InvalidOperationException("A cena excede 192 KiB para criação compartilhada.");
         CheckTree(raw, 0);
         Require(raw, "format", "schemaVersion", "scene");
-        if (raw.GetProperty("format").GetString() != "laboratorio-webgl-3d-scene" ||
-            raw.GetProperty("schemaVersion").GetInt32() != 1)
+        var schema = raw.GetProperty("schemaVersion").GetInt32();
+        if (raw.GetProperty("format").GetString() != "laboratorio-webgl-3d-scene" || schema is not (1 or CurrentSchema))
             throw new InvalidOperationException("Formato ou versão de cena incompatível.");
         var scene = raw.GetProperty("scene");
         Require(scene, "objects", "lighting", "particles");
@@ -35,7 +36,7 @@ internal sealed record SceneSeed(EntityDto[] Entities, RoomLightingDto Lighting,
         if (objects.ValueKind != JsonValueKind.Array || objects.GetArrayLength() > RoomLimits.Entities ||
             effects.ValueKind != JsonValueKind.Array || effects.GetArrayLength() > 4)
             throw new InvalidOperationException("A cena excede os limites de objetos ou partículas.");
-        var entities = objects.EnumerateArray().Select(ValidateEntity).ToArray();
+        var entities = objects.EnumerateArray().Select(item => ValidateEntity(item, schema)).ToArray();
         if (entities.Select(x => x.Id).Distinct(StringComparer.Ordinal).Count() != entities.Length)
             throw new InvalidOperationException("Há objetos com IDs duplicados.");
         ModelCatalog.ValidateBudget(entities);
@@ -61,10 +62,15 @@ internal sealed record SceneSeed(EntityDto[] Entities, RoomLightingDto Lighting,
         return new(entities, lights, points, Convert.ToHexString(SHA256.HashData(buffer.ToArray())));
     }
 
-    private static EntityDto ValidateEntity(JsonElement input)
+    private static EntityDto ValidateEntity(JsonElement input, int schema)
     {
-        Require(input, "id", "name", "type", "color", "materialMode", "position", "rotation", "scale",
-            "animation", "geometryParameters", "materialSettings", "trajectory");
+        string[] fields = ["id", "name", "type", "color", "materialMode", "position", "rotation", "scale",
+            "animation", "geometryParameters", "materialSettings", "trajectory"];
+        if (schema == 1) Require(input, fields);
+        else if (input.ValueKind != JsonValueKind.Object || fields.Any(key => !input.TryGetProperty(key, out _)) ||
+            input.EnumerateObject().Any(property => !fields.Contains(property.Name)
+                && property.Name is not ("modelAppearance" or "physics")))
+            throw new InvalidOperationException("Estrutura do arquivo de cena inválida.");
         foreach (var name in new[] { "position", "rotation", "scale" }) Require(input.GetProperty(name), Vector);
         Require(input.GetProperty("animation"), "enabled", "axis", "speed");
         if (input.GetProperty("trajectory") is { ValueKind: JsonValueKind.Object } trajectory &&
