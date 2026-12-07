@@ -289,7 +289,12 @@ try {
   }, { signal });
   const importDialog = bindImportDialog(document.querySelector('#scene-import-dialog'), {
     canImport: () => !roomRequested,
-    backup: (trigger) => exportDialog.open(currentExportSource(), trigger),
+    backup: (trigger) => {
+      const source = currentExportSource();
+      if (source.localPublicAppearance) return false;
+      exportDialog.open(source, trigger);
+      return true;
+    },
     async apply(snapshot, importSignal) {
       await prepareCatalogModels(snapshot.entities, modelLibrary, isCatalogModel, importSignal);
       if (roomRequested) throw new Error('Volte ao modo individual antes de importar.');
@@ -305,11 +310,13 @@ try {
   }, signal);
 
   function currentExportSource() {
+    const localPublicAppearance = !activeRoom && sceneControls.hasLocalPublicAppearance();
     return {
-      entities: activeRoom ? [...serverEntities.values()] : sceneControls.getSharedEntities(),
+      entities: activeRoom ? [...serverEntities.values()] : localPublicAppearance ? [] : sceneControls.getSharedEntities(),
       lighting: lightingSession.confirmed,
       particles: particleSession.confirmed,
       privateNames: sceneControls.getPrivateModelNames(),
+      localPublicAppearance,
       pending: Boolean(activeRoom && hasPendingRoomOperations()),
       suggestedName: activeRoom?.temporaryRoom?.name ?? (activeRoom ? 'sala-publica' : 'laboratorio-webgl-3d'),
     };
@@ -1166,6 +1173,10 @@ try {
   collaborationForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (connectionAttemptInProgress) return;
+    if (sceneControls.hasLocalPublicAppearance()) {
+      showOperation('modelAppearance.roomBlocked');
+      return;
+    }
 
     const choice = roomDialog.values();
     displayName = choice.displayName;

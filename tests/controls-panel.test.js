@@ -49,6 +49,7 @@ test('the panel cancels a local color preview on a foreign lock and removes list
     setCameraChangeHandler() {},
     getTransformSpace: () => ({ preferred: 'world', effective: 'world', scaling: false }),
     hasCopiedProperties: () => false,
+    canApplyCopiedProperties: () => false,
     setColor(value) { committed.push(value); },
   }, {
     isLocked: () => locked,

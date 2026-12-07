@@ -428,3 +428,23 @@ O catálogo inclui **865 chaves por idioma**. A auditoria separa exceções de p
 **Desempenho.** Os arquivos-fonte de catálogo somam 205.432 bytes. O JS principal passou de 1.076,10 para **1.110,75 kB**, e de 315,83 para **327,15 kB gzip**. Na V2.2-10, vale medir o custo de inicialização por idioma antes de decidir sobre a divisão dos catálogos. O carregamento permaneceu local e imediato.
 
 **Parecer final.** A validação de desenvolvimento permite iniciar a V2.2-09.3A em execução posterior. A matriz usa ensaios direcionados e evidências acumuladas, sem afirmar que cada combinação de erro, idioma e resolução foi executada. As verificações manuais posteriores seguem registradas. Pacote 2.1.1, protocolo 13, schema JSON 1, 11 migrations e chat desativado por padrão foram preservados.
+
+### V2.2-09.3A — Personalização básica dos modelos
+
+**Concluída.** O catálogo e a importação particular convergem no registro de entidades. A aparência foi integrada nesse ponto e ao painel **Objeto → Aparência**. O objeto raiz, a hierarquia, as transformações e a malha original permanecem no fluxo existente. A cópia de aparência entre modelos aplica apenas tint, fator de opacidade, transparência e aramado. A duplicação mantém a aparência com clones independentes. Os dois tópicos educacionais afetados foram atualizados e os cinco catálogos têm 874 chaves cada.
+
+| Materiais e recursos | Política |
+| --- | --- |
+| Slot único ou array de materiais | Toda a hierarquia precisa oferecer cor, opacidade, transparência e aramado antes de habilitar os controles. Slots vazios e materiais sem essas propriedades tornam o modelo incompatível. |
+| Materiais compatíveis, como Standard ou Basic | A tonalidade multiplica a cor original, e a opacidade multiplica a opacidade original. As opções de transparência e aramado preservam propriedades equivalentes do original quando desativadas. |
+| Geometrias, texturas e mapas | As referências continuam compartilhadas pelo mecanismo de assets. Os materiais só são clonados na primeira alteração. Os mesmos clones são reutilizados durante os ajustes. |
+| Restauração, duplicação e descarte | A restauração recoloca referências originais por mesh e descarta exclusivamente os clones da instância. A duplicação cria clones próprios. A exclusão restaura antes de liberar a referência ao asset. |
+| Colaboração e schema 1 | Uma personalização local de modelo público impede exportar ou iniciar colaboração até a restauração. O aviso preserva a cena local. Modelos particulares continuam locais e são listados para exclusão explícita da exportação. Os controles ficam indisponíveis nas salas. |
+
+**Arquivos.** Novos módulos em `src/graphics/model-appearance.js`, `src/model-appearance-controls.js` e `src/i18n/model-appearance-texts.js`. Integração em `index.html`, `src/style.css`, `src/controls-panel.js`, `src/graphics/entity-registry.js`, `src/main.js`, `src/i18n/catalogs.js`, `src/scene-export.js` e nos diálogos de importação e exportação. Conteúdo revisto em `src/education/materials.js` e `src/education/models.js`. Regressões em `tests/model-appearance.test.js`, `tests/controls-panel.test.js`, `tests/education.test.js` e `tests/model-import.test.js`.
+
+**Validação.** 178 testes JavaScript, incluindo 70 exemplos educacionais verificados, e 96 testes .NET aprovados. Builds do frontend e do backend Release aprovados. O JS principal passou de 1.110,75 para 1.121,75 kB e de 327,15 para 330,48 kB gzip. O Chrome headless com SwiftShader exercitou os três modelos públicos e um GLB particular com quatro meshes e quatro materiais. Validou personalização, restauração, duplicação independente, exclusão, reimportação, integração com gizmo por eventos, animação, trajetória e ajuda. Status localizado e ausência de rolagem horizontal foram verificados em 320 px (de), 390 px (fr), 768 px (es), 1.024 px (en-US) e 1.920 px (pt-BR).
+
+**Integração e recursos.** Duas sessões independentes, SignalR real e SQLite descartável confirmaram colaboração na sala pública após restaurar a aparência, com controles restritos e sem a nova propriedade nas invocações observadas. A tentativa anterior foi bloqueada no cliente sem chamadas de ingresso. Em oito ciclos de personalização, restauração, duplicação e exclusão após aquecimento, os contadores permaneceram em 29 geometrias, uma textura e seis programas. A identidade original dos materiais foi recuperada em cada ciclo. Capturas locais fora do Git foram geradas para os estados original, personalizado, aramado, duplicado e restaurado.
+
+**Limites e próximo passo.** A medição curta em SwiftShader precisa ser complementada por uso prolongado e GPU física. A V2.2-09.3B pode começar. A integração compartilhada das novas propriedades permanece prevista para a V2.2-09.4C.

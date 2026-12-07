@@ -12,6 +12,7 @@ import { normalizeTrajectory, sameTrajectory, trajectoryFits } from './trajector
 import { advanceTrajectory, createTrajectoryMotion, createTrajectoryPose } from './trajectory-motion.js';
 import { materialHalfSize, shaderDisplacement } from './shader-settings.js';
 import { isCatalogModel, modelCatalog, PRIVATE_MODEL, validateModelBudget } from './model-settings.js';
+import { createModelAppearance } from './model-appearance.js';
 
 const INITIAL_ROTATION_SPEED = 45;
 const INITIAL_ROTATION_AXIS = 'y';
@@ -393,7 +394,13 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
       },
       lastEditor: position?.lastEditor ?? null,
     };
-    if (asset) entity.materialSettings = null;
+    if (asset) {
+      entity.materialSettings = null;
+      entity.modelAppearance = createModelAppearance(mesh);
+      try {
+        if (!authoritative && privateVisible && position?.modelAppearance) entity.modelAppearance.apply(position.modelAppearance);
+      } catch (error) { releaseMesh(entity); throw error; }
+    }
     else {
       entity.materialController = createMaterialController(mesh, texturePool, failedShaders);
       try { applyAppearance(entity, entity.color, entity.materialMode, position?.materialSettings); }
@@ -480,12 +487,18 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
       animation: { ...source.animation },
       trajectory: source.trajectory,
       modelAsset: source.model,
+      modelAppearance: source.modelAppearance?.settings,
     });
   }
 
   function copyEntityProperties(id) {
     const entity = getEntity(id);
-    if (!entity || entity.model) return false;
+    if (!entity) return false;
+    if (entity.model) {
+      if (!privateVisible || !entity.modelAppearance.compatible()) return false;
+      copiedProperties = { modelAppearance: entity.modelAppearance.settings };
+      return true;
+    }
 
     copiedProperties = {
       color: entity.color,
@@ -500,7 +513,8 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
 
   function applyCopiedProperties(id) {
     const entity = getEntity(id);
-    if (!entity || entity.model || !copiedProperties) return false;
+    if (!canApplyCopiedProperties(id)) return false;
+    if (entity.model) return setModelAppearance(id, copiedProperties.modelAppearance);
     const before = serializeEntity(entity);
 
     const base = validTransforms.get(id);
@@ -567,9 +581,26 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     return entity;
   }
 
-  function releaseMesh({ mesh, materialController, model }) {
+  function setModelAppearance(id, settings) {
+    const entity = getEntity(id);
+    if (!privateVisible || !entity?.modelAppearance) return false;
+    entity.modelAppearance.apply(settings);
+    return true;
+  }
+
+  function canApplyCopiedProperties(id) {
+    const entity = getEntity(id);
+    if (!entity || !copiedProperties) return false;
+    const fromModel = Object.hasOwn(copiedProperties, 'modelAppearance');
+    return entity.model ? fromModel && privateVisible && entity.modelAppearance.compatible() : !fromModel;
+  }
+
+  function releaseMesh({ mesh, materialController, model, modelAppearance }) {
     scene.remove(mesh);
-    if (model) model.release();
+    if (model) {
+      modelAppearance?.restore();
+      model.release();
+    }
     else {
       mesh.geometry.dispose();
       materialController.dispose();
@@ -947,10 +978,20 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
   }
 
   function getSharedEntities() {
+    if (hasLocalPublicAppearance()) {
+      throw new GraphicValidationError('modelAppearance.roomBlocked', 'A aparência personalizada é local.');
+    }
     return getEntities().filter((entity) => !entity.privateModel).map((entity) => serializeEntity(entity));
   }
 
+  function hasLocalPublicAppearance() {
+    return [...entities.values()].some(entity => !entity.privateModel && entity.modelAppearance?.settings);
+  }
+
   function setPrivateModelsVisible(visible) {
+    if (!visible && hasLocalPublicAppearance()) {
+      throw new GraphicValidationError('modelAppearance.roomBlocked', 'Restaure a aparência antes de mudar de sala.');
+    }
     if (privateVisible === visible && !visible) return parkedModels.size;
     privateVisible = visible;
     if (!visible) {
@@ -1018,6 +1059,10 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     duplicateEntity,
     copyEntityProperties,
     applyCopiedProperties,
+    canApplyCopiedProperties,
+    setModelAppearance,
+    canEditModelAppearance: () => privateVisible,
+    hasLocalPublicAppearance,
     hasCopiedProperties,
     setSelectionChangeHandler,
     getEntity,

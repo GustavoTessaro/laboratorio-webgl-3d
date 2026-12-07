@@ -1392,7 +1392,7 @@ h1 {
   margin: 8px 0;
 }
 
-.appearance-controls > .color-presets {
+.appearance-controls [data-procedural-appearance] > .color-presets {
   margin-top: 12px;
 }
 

@@ -5,6 +5,7 @@ import { isCatalogModel, PRIVATE_MODEL } from './graphics/model-settings.js';
 import { MATERIAL_DEFAULTS, textureCatalog } from './graphics/object-materials.js';
 import { particleRules } from './graphics/particle-settings.js';
 import { shaderCatalog } from './graphics/shader-settings.js';
+import { GraphicValidationError } from './i18n/validation.js';
 
 export const SCENE_FORMAT = 'laboratorio-webgl-3d-scene';
 export const SCENE_SCHEMA_VERSION = 1;
@@ -47,7 +48,10 @@ function material(input) {
   return result;
 }
 
-export function createSceneExport({ entities, lighting, particles }) {
+export function createSceneExport({ entities, lighting, particles, localPublicAppearance = false }) {
+  if (localPublicAppearance) {
+    throw new GraphicValidationError('modelAppearance.exportBlocked', 'Restaure a aparência original antes de exportar.');
+  }
   return {
     format: SCENE_FORMAT,
     schemaVersion: SCENE_SCHEMA_VERSION,

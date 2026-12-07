@@ -35,6 +35,7 @@ export const modelTopic = {
       details: [
         t('education.models.format'),
         t('education.models.hierarchy'),
+        t('modelAppearance.lesson'),
         t('education.models.limits'),
         t('education.models.privacy', { examples: i18n.list(Object.keys(modelCatalog).map(id => t(`models.${id}`))) }),
       ],

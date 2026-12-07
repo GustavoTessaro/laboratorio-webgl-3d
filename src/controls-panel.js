@@ -4,6 +4,7 @@ import { MAX_ENTITIES } from './graphics/entity-capacity.js';
 import { bindLocalInput } from './edit-gestures.js';
 import { bindGeometryControls } from './geometry-controls.js';
 import { bindMaterialControls } from './material-controls.js';
+import { bindModelAppearanceControls } from './model-appearance-controls.js';
 import { bindCameraControls } from './camera-controls.js';
 import { bindTrajectoryControls } from './trajectory-controls.js';
 import { bindEducationHelp } from './education/help-panel.js';
@@ -42,6 +43,7 @@ export function createControlsPanel(root, sceneControls, {
     onAdvancedAdded: () => navigation.show('object', 'geometry'),
   });
   const materialControls = bindMaterialControls(root, sceneControls, signal, syncSelectedEntity, refreshAppearanceEducation);
+  const modelAppearanceControls = bindModelAppearanceControls(root, sceneControls, signal, () => refreshEducation('materials', 'models'));
   const cameraControls = bindCameraControls(root, sceneControls, signal, refreshEducation);
   const trajectoryControls = bindTrajectoryControls(root.querySelector('[data-trajectory-controls]'), sceneControls,
     signal, { canDragPoints, beginPointEdit, onChange: () => refreshEducation('trajectories') });
@@ -69,7 +71,6 @@ export function createControlsPanel(root, sceneControls, {
   const rotationSpeedOutput = root.querySelector('#rotation-speed-value');
   const rotationAxisButtons = root.querySelectorAll('[data-rotation-axis]');
   const resetOrientationButton = root.querySelector('[data-reset-orientation]');
-  const modelAppearance = root.querySelector('[data-model-appearance]');
   let objectActionPresentation;
   let rotationError;
 
@@ -113,7 +114,7 @@ export function createControlsPanel(root, sceneControls, {
     syncPointEditors(entity, lockedByAnotherParticipant);
     materialControls.sync(entity?.model ? null : entity, lockedByAnotherParticipant);
     refreshEducation('transforms', 'materials', 'textures', 'shaders', 'animation', 'models');
-    modelAppearance.hidden = !entity?.model;
+    modelAppearanceControls.sync(entity, lockedByAnotherParticipant);
     const selectionDependentControls = [
       ...colorButtons,
       customColorInput,
@@ -132,11 +133,11 @@ export function createControlsPanel(root, sceneControls, {
     }
     duplicateObjectButton.disabled = !hasSelection || lockedByAnotherParticipant || atCapacity();
     deleteObjectButton.disabled = !hasSelection || lockedByAnotherParticipant;
-    copyPropertiesButton.disabled = !hasSelection || lockedByAnotherParticipant || Boolean(entity?.model);
+    copyPropertiesButton.disabled = !hasSelection || lockedByAnotherParticipant ||
+      Boolean(entity?.model && (!sceneControls.canEditModelAppearance() || !entity.modelAppearance.compatible()));
     applyPropertiesButton.disabled = !hasSelection ||
       lockedByAnotherParticipant ||
-      Boolean(entity?.model) ||
-      !sceneControls.hasCopiedProperties();
+      !sceneControls.canApplyCopiedProperties(entity?.id);
     transformModeButtons.forEach((button) => {
       button.disabled = lockedByAnotherParticipant;
     });
@@ -249,15 +250,21 @@ export function createControlsPanel(root, sceneControls, {
     const entity = sceneControls.getSelectedEntity();
     if (!entity) return;
     sceneControls.copyEntityProperties(entity.id);
-    applyPropertiesButton.disabled = false;
+    applyPropertiesButton.disabled = !sceneControls.canApplyCopiedProperties(entity.id);
     reportObjectAction('');
   }, { signal });
 
   applyPropertiesButton.addEventListener('click', () => {
     const entity = sceneControls.getSelectedEntity();
     if (!entity || !sceneControls.hasCopiedProperties()) return;
-    const applied = sceneControls.applyCopiedProperties(entity.id);
-    reportObjectAction(applied ? '' : () => t('validation.propertiesBounds'));
+    try {
+      const applied = sceneControls.applyCopiedProperties(entity.id);
+      reportObjectAction(applied ? '' : () => t('validation.propertiesBounds'));
+      if (applied && entity.model) {
+        modelAppearanceControls.sync(entity, Boolean(isLocked(entity.id)));
+        refreshEducation('materials', 'models');
+      }
+    } catch (error) { reportObjectAction(() => validationMessage(error)); }
   }, { signal });
 
   colorButtons.forEach((button) => {

@@ -126,7 +126,7 @@ test('duplicated models share material and geometry until the last reference is 
   const material = materialOf(original);
   assert.equal(material, materialOf(copy));
   assert.equal(registry.setAppearance(copy, '#abcdef', 'wireframe'), false);
-  assert.equal(registry.copyEntityProperties(copy.id), false);
+  assert.equal(registry.copyEntityProperties(copy.id), true);
   let disposed = 0;
   material.addEventListener('dispose', () => disposed++);
   registry.removeEntity(original.id);

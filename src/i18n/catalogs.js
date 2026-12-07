@@ -6,6 +6,7 @@ import { interfaceTexts } from './interface-texts.js';
 import { inspectorTexts } from './inspector-texts.js';
 import { finalInterfaceTexts } from './final-interface-texts.js';
 import { validationTexts } from './validation-texts.js';
+import { modelAppearanceTexts } from './model-appearance-texts.js';
 import { motionLessons } from './education-motion.js';
 import { particleTexts } from './particle-texts.js';
 import { appearanceTexts } from './appearance-texts.js';
@@ -129,7 +130,7 @@ const errors = {
 const domains = { shell, interface: { ...interfaceTexts, ...finalInterfaceTexts }, controls: { ...controls, ...controlTexts }, geometry: geometryTexts, dialog: dialogTexts,
   environment: environmentTexts, points: pointTexts, trajectory: trajectoryTexts, lighting: lightingTexts,
   appearance: appearanceTexts, shader: shaderTexts, particle: particleTexts, files: fileTexts,
-  models: modelTexts, inspector: inspectorTexts, validation: validationTexts,
+  models: modelTexts, inspector: inspectorTexts, validation: validationTexts, modelAppearance: modelAppearanceTexts,
   room: { ...room, ...roomTexts }, chat: { ...chat, ...chatTexts }, recovery: recoveryTexts,
   education: { ...education, ...educationTexts, ...spatialLessons, ...modelLessons, ...inspectionLessons, ...motionLessons, ...sceneLessons }, errors };
 export const catalogs = Object.fromEntries(Object.keys(locales).map((locale, index) => [

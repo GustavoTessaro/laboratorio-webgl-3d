@@ -443,8 +443,23 @@
                   aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
               <details class="control-category appearance-controls" name="controls-object" data-control-section="appearance">
                 <summary id="appearance-title" class="control-section-title"><span data-i18n="controls.appearance">Aparência</span></summary>
-                <p class="geometry-description" data-model-appearance hidden data-i18n="interface.modelAppearance">A aparência original do modelo é preservada. Materiais, shaders e cópia de propriedades ficam desabilitados para esta hierarquia.</p>
+                <div data-model-appearance hidden>
+                  <p class="geometry-description" data-model-appearance-state role="status"></p>
+                  <p class="geometry-description" data-model-appearance-mixed hidden data-i18n="modelAppearance.mixed">O modelo usa materiais diferentes. Os ajustes são relativos aos valores originais de cada material.</p>
+                  <fieldset class="appearance-group" data-model-appearance-fields>
+                    <legend data-i18n="controls.appearance">Aparência</legend>
+                    <label class="custom-color-control"><span data-i18n="modelAppearance.tint">Tonalidade</span><input type="color" value="#ffffff" data-model-tint /></label>
+                    <label class="range-control">
+                      <span class="range-label"><span data-i18n="appearance.opacity">Opacidade</span><output data-model-opacity-value></output></span>
+                      <input type="range" min="0" max="1" step="0.01" value="1" data-model-opacity />
+                    </label>
+                    <label class="custom-color-control"><span data-i18n="appearance.transparent">Transparência</span><input type="checkbox" data-model-transparent /></label>
+                    <label class="custom-color-control"><span data-i18n="appearance.wireframe">Aramado</span><input type="checkbox" data-model-wireframe /></label>
+                    <button class="reset-appearance" type="button" data-model-appearance-reset data-i18n="controls.resetAppearance">Restaurar aparência</button>
+                  </fieldset>
+                </div>
 
+                <div data-procedural-appearance>
                 <label class="geometry-field" for="material-kind"><span data-i18n="controls.material">Modelo de material</span></label>
                 <select id="material-kind" class="geometry-select" data-material-property="kind">
                   <option value="basic" data-i18n="controls.basic">Basic · cor sem iluminação</option>
@@ -537,6 +552,7 @@
                 <button class="reset-appearance" type="button" data-reset-appearance>
                   <span data-i18n="controls.resetAppearance">Restaurar aparência</span>
                 </button>
+                </div>
               </details>
 
               </div>

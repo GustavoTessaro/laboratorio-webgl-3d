@@ -57,6 +57,8 @@ test('all thirteen localized lessons change prose without changing URLs or execu
     ['inspection', {}],
     ['lighting', { lightingGroup: 'spot' }],
     ['materials', {}],
+    ['materials', { entity: { model: {}, privateModel: true, name: 'do-not-display.glb',
+      modelAppearance: { settings: { tint: '#8055ff', opacity: 0.65, transparent: true, wireframe: false } } } }],
     ['textures', {}],
     ['shaders', {}],
     ['particles', {}],
