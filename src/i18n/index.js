@@ -51,6 +51,7 @@ export function createI18n({ storage, messages = catalogs } = {}) {
     },
     number(value, options) { return formatter(Intl.NumberFormat, options).format(value); },
     date(value, options) { return formatter(Intl.DateTimeFormat, options).format(value); },
+    list(values, options) { return formatter(Intl.ListFormat, options).format(values); },
     unit(value, unit, options) { return formatter(Intl.NumberFormat, { ...options, style: 'unit', unit }).format(value); },
   };
 }

@@ -152,7 +152,7 @@ export function bindChatPanel(root, toggle, session, signal, { displayName = () 
     }
     content.setAttribute('aria-labelledby', tabs[active].id);
     roomName.hidden = active !== ROOM_CHAT;
-    setText(roomName, session.room?.name ?? '');
+    setText(roomName, session.room ? (session.room.name ?? t('room.public')) : '');
     const canCompose = Boolean(state.subscriptionId) || state.wanted;
     const reconnecting = ['connecting', 'reconnecting', 'leaving'].includes(state.status);
     const actionHadFocus = document.activeElement === join || document.activeElement === nameInput;
@@ -160,18 +160,18 @@ export function bindChatPanel(root, toggle, session, signal, { displayName = () 
     joinForm.hidden = Boolean(state.subscriptionId) || (state.status === 'leaving');
     nameLabel.hidden = active !== GLOBAL_CHAT;
     join.disabled = reconnecting;
-    setText(join, active === GLOBAL_CHAT ? 'Conectar ao Global' : 'Entrar no chat da sala');
+    setText(join, t(active === GLOBAL_CHAT ? 'chat.joinGlobal' : 'chat.joinRoom'));
     leave.hidden = active !== GLOBAL_CHAT || (!state.wanted && !state.subscriptionId) || state.status === 'connecting';
     leave.disabled = state.status === 'leaving';
     compose.hidden = !canCompose;
     text.disabled = state.status === 'leaving';
     older.hidden = !session.canLoadOlder(active);
     older.disabled = state.loading;
-    setText(older, state.visible < state.messages.size ? 'Carregar mensagens anteriores' : 'Carregar mais do histórico');
+    setText(older, t(state.visible < state.messages.size ? 'chat.older' : 'chat.moreHistory'));
     renderMessages(state, anchor ?? {});
     empty.hidden = !state.subscriptionId || Boolean(state.messages.size);
     const label = roomStatus[state.status] ? t(roomStatus[state.status]) : '';
-    setText(status, state.error || [label, state.truncated ? 'Parte do histórico já não está disponível.' : ''].filter(Boolean).join(' · '));
+    setText(status, state.error || [label, state.truncated ? t('chat.truncated') : ''].filter(Boolean).join(' · '));
     if (!root.hidden && actionHadFocus && joinForm.hidden) text.focus();
     if (!root.hidden && focusOnLeave && leave.hidden) join.focus();
     paintedState = state;

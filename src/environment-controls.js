@@ -1,4 +1,5 @@
 import { environments } from './graphics/environment-presets.js';
+import { backendErrorKey, i18n, t } from './i18n/index.js';
 
 const icons = {
   geometry: 'M34 70V40l26-13 26 13v30L60 83zM34 40l26 14 26-14M60 54v29 M100 75l19-48 19 48z M168 51a20 20 0 1 0 40 0a20 20 0 1 0-40 0',
@@ -21,35 +22,56 @@ export function bindEnvironmentControls(root, { load, frame, onSelection = () =>
   let installed = null;
   let requested;
   let canReplace = true;
+  let statusKey;
+  let appliedId;
+  const options = [];
   for (const preset of environments) {
     const option = root.ownerDocument.createElement('option');
     option.value = preset.id;
-    option.textContent = preset.name;
     select.append(option);
+    options.push(option);
   }
   const selected = () => environments.find((preset) => preset.id === select.value);
+  function renderStatus() {
+    const args = appliedId ? { name: t(`environment.${appliedId}.name`) } : undefined;
+    status.textContent = statusKey ? t(statusKey, args) : '';
+  }
+  function setStatus(key, id) {
+    statusKey = key;
+    appliedId = id;
+    renderStatus();
+  }
+  function translateOptions() {
+    for (const option of options) option.textContent = t(`environment.${option.value}.name`);
+  }
+  translateOptions();
+  i18n.subscribe(() => {
+    translateOptions();
+    sync();
+    renderStatus();
+  }, signal);
   function sync() {
     const preset = selected();
     add.hidden = Boolean(preset.replaceOnly);
     select.disabled = add.disabled = busy;
     replace.disabled = busy || !canReplace;
-    replace.title = canReplace ? '' : 'Somente o criador pode substituir a cena temporária.';
+    replace.title = canReplace ? '' : t('environment.creatorOnly');
     frameButton.disabled = busy || !installed;
     root.querySelector('[data-environment-icon]').setAttribute('d', icons[preset.icon]);
-    root.querySelector('[data-environment-description]').textContent = preset.description;
-    root.querySelector('[data-environment-objective]').textContent = preset.objective;
+    root.querySelector('[data-environment-description]').textContent = t(`environment.${preset.id}.description`);
+    root.querySelector('[data-environment-objective]').textContent = t(`environment.${preset.id}.objective`);
   }
   async function apply(preset, mode) {
     if (busy || (mode === 'replace' && !canReplace)) return;
     busy = true;
-    status.textContent = 'Aplicando ambiente…';
+    setStatus('environment.applying');
     sync();
     try {
       const ids = await load(preset, mode);
       installed = { preset, ids };
-      status.textContent = `${preset.name} aplicado.`;
+      setStatus('environment.applied', preset.id);
     } catch (error) {
-      status.textContent = error.message;
+      setStatus(backendErrorKey(error));
     } finally {
       busy = false;
       sync();
@@ -59,13 +81,13 @@ export function bindEnvironmentControls(root, { load, frame, onSelection = () =>
   add.addEventListener('click', () => void apply(selected(), 'add'), { signal });
   replace.addEventListener('click', () => {
     requested = selected();
-    status.textContent = '';
+    setStatus();
     dialog.returnValue = 'cancel';
     dialog.showModal();
   }, { signal });
   dialog.addEventListener('close', () => {
     if (dialog.returnValue === 'replace') void apply(requested, 'replace');
-    else status.textContent = 'Substituição cancelada.';
+    else setStatus('environment.cancelled');
   }, { signal });
   frameButton.addEventListener('click', () => frame(installed.preset, installed.ids), { signal });
   sync();

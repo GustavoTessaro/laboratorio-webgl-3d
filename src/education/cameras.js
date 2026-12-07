@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js';
 import { decimal, importThree, official } from './example-values.js';
 
 export function cameraExample(view) {
@@ -13,7 +14,7 @@ export function cameraExample(view) {
     `camera.lookAt(${target.join(', ')});`,
     'camera.updateProjectionMatrix();',
     '',
-    '// Centro de um objeto que pode servir de alvo para o enquadramento.',
+    `// ${t('education.camera.comment')}`,
     'function centroDoObjeto(objeto) {',
     '  return new THREE.Box3().setFromObject(objeto).getCenter(new THREE.Vector3());',
     '}',
@@ -36,23 +37,22 @@ export const cameraTopic = {
   present({ value }) {
     const perspective = value.projection === 'perspective';
     return {
-      title: perspective ? 'Câmera · Projeção em perspectiva' : 'Câmera · Projeção ortográfica',
-      source: 'Configuração atual da câmera',
+      title: t('education.camera.title', { projection: t(perspective ? 'education.camera.perspective' : 'education.camera.orthographic') }),
+      source: t('education.camera.current'),
       details: [
         perspective
-          ? 'Na perspectiva, objetos distantes parecem menores. O campo de visão vertical (FOV) determina a abertura da câmera.'
-          : 'Na ortográfica, a distância não altera o tamanho aparente. O zoom aumenta ou reduz a região visível.',
-        'A posição define de onde se olha e o alvo define para onde se olha. As vistas frontal, traseira, superior, inferior, esquerda, direita e isométrica mudam a direção em torno do alvo.',
-        'Enquadrar a seleção ou a cena ajusta a visão para acomodar seus limites.',
+          ? t('education.camera.perspectiveDetail') : t('education.camera.orthographicDetail'),
+        t('education.camera.direction'),
+        t('education.camera.framing'),
       ],
       values: [
-        perspective ? { label: 'FOV vertical', value: value.fov, unit: '°' }
+        perspective ? { label: t('education.camera.fov'), value: value.fov, unit: '°' }
           : { label: 'Zoom', value: value.zoom, unit: '×' },
-        { label: 'Posição XYZ', value: value.position.join(' · '), unit: 'unidades da cena' },
-        { label: 'Alvo XYZ', value: value.target.join(' · '), unit: 'unidades da cena' },
-        { label: 'Planos próximo e distante', value: `${value.near} · ${value.far}`, unit: 'unidades da cena' },
+        { label: t('education.spatial.position'), value: value.position.join(' · '), unit: t('education.spatial.units') },
+        { label: t('education.spatial.target'), value: value.target.join(' · '), unit: t('education.spatial.units') },
+        { label: t('education.camera.clipping'), value: `${value.near} · ${value.far}`, unit: t('education.spatial.units') },
       ],
-      notes: 'O trecho reproduz a projeção e a orientação atuais. O laboratório ajusta o enquadramento com limites, proporção da área de desenho e margem, por meio dos controles de órbita.',
+      notes: t('education.camera.notes'),
       code: cameraExample(value),
       links: [official(perspective ? 'PerspectiveCamera' : 'OrthographicCamera'), official('Box3')],
     };

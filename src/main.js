@@ -445,7 +445,7 @@ try {
     collaborationOpenButton.hidden = state === 'connected';
     collaborationConnected = state === 'connected';
     chatSession.setScene(activeRoom ? {
-      id: activeRoom.roomId, name: activeRoom.temporaryRoom?.name ?? 'Sala pública',
+      id: activeRoom.roomId, name: activeRoom.temporaryRoom?.name,
     } : null, collaborationConnected, state === 'error');
     const loading = ['connecting', 'reconnecting', 'joining', 'waiting', 'hydrating', 'leaving'].includes(state);
     collaborationOpenButton.dataset.loading = String(loading);
@@ -1149,8 +1149,9 @@ try {
     displayName = choice.displayName;
     if (!displayName || (choice.mode === 'create' && !choice.name) ||
         (choice.mode === 'join' && !isRoomCode(choice.code))) {
-      showCollaborationMessage(!displayName ? 'Informe um nome de exibição.' :
-        choice.mode === 'create' ? 'Informe o nome da sala.' : 'Informe um código válido de oito caracteres.');
+      const key = !displayName ? 'dialog.requiredDisplayName' :
+        choice.mode === 'create' ? 'dialog.requiredRoomName' : 'dialog.invalidCode';
+      showCollaborationMessage(t(key), key);
       return;
     }
     let seedDocument;
@@ -1208,7 +1209,7 @@ try {
             const creator = client;
             creationClient = creator;
             try {
-              showCollaborationMessage('Criando sala temporária…');
+              showCollaborationMessage(t('dialog.creating'), 'dialog.creating');
               draft.result = await creator.createTemporaryRoom(draft.request);
             } finally {
               if (creationClient === creator) creationClient = null;

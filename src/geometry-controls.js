@@ -1,7 +1,7 @@
 import { bindLocalInput } from './edit-gestures.js';
 import { geometries } from './graphics/geometries.js';
 import { createModelingControls } from './modeling-controls.js';
-import { geometryLabels as labels } from './graphics/geometry-labels.js';
+import { i18n, t } from './i18n/index.js';
 
 function geometryHint(type) {
   switch (type) {
@@ -15,7 +15,7 @@ function geometryHint(type) {
   }
 }
 
-const numberFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
+const formatParameter = value => i18n.number(Number(value), { maximumFractionDigits: 2 });
 
 export function bindGeometryControls(root, scene, signal, {
   canDragPoints = () => true, beginPointEdit = () => null, onChange = () => {}, onAdvancedAdded = () => {},
@@ -33,21 +33,34 @@ export function bindGeometryControls(root, scene, signal, {
   let modelingControls;
 
   const conventional = document.createElement('optgroup');
-  conventional.label = 'Geometrias convencionais';
   const advanced = document.createElement('optgroup');
-  advanced.label = 'Modelagem avançada';
-  function makeOption(type, name) {
+  const options = [];
+  function makeOption(type) {
     const option = document.createElement('option');
     option.value = type;
-    option.textContent = name;
+    options.push(option);
     return option;
   }
   shape.replaceChildren();
-  for (const [type, { name, modeling }] of Object.entries(geometries)) {
-    shape.append(makeOption(type, name));
-    (modeling ? advanced : conventional).append(makeOption(type, name));
+  for (const [type, { modeling }] of Object.entries(geometries)) {
+    shape.append(makeOption(type));
+    (modeling ? advanced : conventional).append(makeOption(type));
   }
   add.replaceChildren(conventional, advanced);
+  function translate() {
+    conventional.label = t('geometry.conventional');
+    advanced.label = t('geometry.advanced');
+    for (const option of options) {
+      option.textContent = t(`geometry.${option.value}`);
+    }
+    for (const { key, title, input, output } of controls) {
+      title.textContent = t(`geometry.field.${key}`);
+      input.setAttribute('aria-label', title.textContent);
+      if (output) output.value = formatParameter(input.value);
+    }
+  }
+  translate();
+  i18n.subscribe(translate, signal);
 
   function report(text = '') {
     message.textContent = text;
@@ -100,7 +113,7 @@ export function bindGeometryControls(root, scene, signal, {
         if (input.type === 'checkbox') input.checked = Boolean(p[key]);
         else {
           input.value = String(p[key]);
-          output.value = numberFormat.format(Number(input.value));
+          output.value = formatParameter(input.value);
         }
       }
     }
@@ -145,7 +158,7 @@ export function bindGeometryControls(root, scene, signal, {
       const row = document.createElement('span');
       row.className = 'range-label';
       const title = document.createElement('span');
-      title.textContent = labels[key];
+      title.textContent = t(`geometry.field.${key}`);
       const input = document.createElement('input');
       const toggle = key === 'rounded' || key === 'bevelEnabled';
       input.type = toggle ? 'checkbox' : 'range';
@@ -153,7 +166,7 @@ export function bindGeometryControls(root, scene, signal, {
       input.max = String(max);
       input.step = String(step);
       input.dataset.geometryParameter = key;
-      input.setAttribute('aria-label', labels[key]);
+      input.setAttribute('aria-label', title.textContent);
       const output = document.createElement('output');
       row.append(title);
       if (!toggle) row.append(output);
@@ -171,21 +184,21 @@ export function bindGeometryControls(root, scene, signal, {
           apply(target, input.checked, false);
           input.checked = Boolean(target.geometrySpec.parameters[key]);
         }, { signal: fieldLifetime.signal });
-        controls.push({ key, input, label });
+        controls.push({ key, title, input, label });
         continue;
       }
       const gesture = bindLocalInput(input, {
         signal: fieldLifetime.signal,
         getEntity: scene.getSelectedEntity,
         preview(value, target) {
-          output.value = numberFormat.format(Number(value));
+          output.value = formatParameter(value);
           apply(target, value, true);
         },
         restore(target, willCommit) {
           if (!willCommit) {
             cancelPreview(target);
             input.value = String(target.geometrySpec.parameters[key]);
-            output.value = numberFormat.format(Number(input.value));
+            output.value = formatParameter(input.value);
             report();
             modelingControls?.sync();
           }
@@ -194,10 +207,10 @@ export function bindGeometryControls(root, scene, signal, {
           apply(target, value, false);
           cancelPreview(target);
           input.value = String(target.geometrySpec.parameters[key]);
-          output.value = numberFormat.format(Number(input.value));
+          output.value = formatParameter(input.value);
         },
       });
-      controls.push({ key, input, output, gesture, label });
+      controls.push({ key, title, input, output, gesture, label });
     }
   }
 

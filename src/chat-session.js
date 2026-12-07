@@ -1,3 +1,5 @@
+import { t } from './i18n/index.js';
+
 export const GLOBAL_CHAT = 0;
 export const ROOM_CHAT = 1;
 const PAGE_SIZE = 25;
@@ -25,25 +27,17 @@ function channel(scope) {
   return {
     scope, wanted: false, subscriptionId: null, generation: null, messages: new Map(), unread: new Set(),
     own: new Set(), seen: new Set(), readThrough: 0, cursor: 0, floor: 1, visible: PAGE_SIZE, draft: '', name: '',
-    latest: 0, attemptedGap: null, hasMore: false, truncated: false, status: 'idle', error: '',
+    latest: 0, attemptedGap: null, hasMore: false, truncated: false, status: 'idle', errorKey: '',
+    get error() { return this.errorKey ? t(this.errorKey) : ''; },
     sending: null, uncertain: null, joining: null, loading: false,
   };
 }
 
 function chatError(error) {
   const code = String(error?.message ?? '').match(/\[(?:CHAT|ROOM):([a-zA-Z]+)(?::\d+)?\]/)?.[1];
-  const messages = {
-    validation: 'Verifique o nome ou o texto informado.',
-    rate: 'Limite de frequência atingido. Aguarde antes de tentar novamente.',
-    capacity: 'O chat está lotado. Tente novamente mais tarde.',
-    disabled: 'O chat está indisponível.',
-    subscription: 'A inscrição no chat mudou. Conecte-se novamente.',
-    expired: 'A sala expirou.',
-    closed: 'A sala foi encerrada.',
-    conflict: 'O envio foi rejeitado por conflito.',
-    transient: 'A sala ainda está em recuperação. Tente novamente.',
-  };
-  return { code, definitive: Boolean(messages[code]), text: messages[code] ?? 'A conexão com o chat foi interrompida.' };
+  const definitive = ['validation', 'rate', 'capacity', 'disabled', 'subscription', 'expired',
+    'closed', 'conflict', 'transient'].includes(code);
+  return { code, definitive, key: definitive ? `errors.${code}` : 'chat.connectionLost' };
 }
 
 export function createChatSession({
@@ -126,7 +120,7 @@ export function createChatSession({
     if (state.uncertain?.id === message.id && state.uncertain.generation === message.generation) {
       if (state.draft === state.uncertain.text) state.draft = '';
       state.uncertain = null;
-      state.error = '';
+      state.errorKey = '';
     }
     if (message.sequence > state.readThrough && !state.seen.has(message.sequence) && !state.own.has(message.id))
       state.unread.add(message.sequence);
@@ -164,7 +158,7 @@ export function createChatSession({
     if (!state.wanted || state.subscriptionId !== value.subscriptionId || state.generation !== value.data.generation) return;
     if (type === 'ChatChannelInvalidated') {
       const next = channel(state.scope);
-      next.error = value.data.reason === 'capacity' ? 'O chat Global atingiu o limite de conexões.' : 'O canal foi encerrado.';
+      next.errorKey = value.data.reason === 'capacity' ? 'errors.capacity' : 'chat.invalidated';
       next.name = state.name;
       if (state.scope === GLOBAL_CHAT) next.draft = state.draft;
       states[state.scope] = next;
@@ -216,7 +210,7 @@ export function createChatSession({
         page(state, data);
       }
     } catch (error) {
-      if (valid()) state.error = chatError(error).text;
+      if (valid()) state.errorKey = chatError(error).key;
     } finally {
       if (valid()) {
         state.loading = false;
@@ -231,7 +225,7 @@ export function createChatSession({
     const valid = () => state.wanted && states[state.scope] === state && state.joining === joining;
     state.joining = joining;
     state.status = 'connecting';
-    state.error = '';
+    state.errorKey = '';
     refresh();
     let transport;
     try {
@@ -269,7 +263,7 @@ export function createChatSession({
           return;
         }
         state.status = 'error';
-        state.error = result.text;
+        state.errorKey = result.key;
         if (state.scope === GLOBAL_CHAT) void release({ failed: true });
       }
     } finally {
@@ -326,7 +320,7 @@ export function createChatSession({
     discardDraft(scope) {
       const state = states[scope];
       state.draft = '';
-      state.error = '';
+      state.errorKey = '';
       refresh();
     },
     markRead(scope, sequences) {
@@ -338,7 +332,7 @@ export function createChatSession({
     loadOlder(scope) {
       const state = states[scope];
       state.visible = Math.min(HISTORY_LIMIT, state.visible + PAGE_SIZE);
-      state.error = '';
+      state.errorKey = '';
       refresh();
       return loadPages(state, 1);
     },
@@ -372,7 +366,7 @@ export function createChatSession({
         await release();
       } catch {
         state.status = 'error';
-        state.error = 'Não foi possível sair do chat. Tente novamente.';
+        state.errorKey = 'chat.leaveFailed';
       }
       refresh();
     },
@@ -397,7 +391,7 @@ export function createChatSession({
           for (const channel of states) {
             if (!channel.wanted) continue;
             channel.status = 'error';
-            channel.error = 'Conexão perdida. Tente conectar ao chat novamente.';
+            channel.errorKey = 'chat.connectionLost';
           }
         }
         refresh();
@@ -414,7 +408,7 @@ export function createChatSession({
       state.sending = messageId;
       state.own.add(messageId);
       while (state.own.size > HISTORY_LIMIT) state.own.delete(state.own.values().next().value);
-      state.error = '';
+      state.errorKey = '';
       refresh();
       try {
         const receipt = await client.connection.invoke('SendChatMessage', { scope, subscriptionId, messageId, text, generation });
@@ -428,8 +422,8 @@ export function createChatSession({
         const result = chatError(error);
         const received = [...state.messages.values()].some(message => message.id === messageId);
         if (received && state.draft === text) state.draft = '';
-        if (!received) state.error = result.definitive ? result.text :
-          'Confirmação incerta. O texto foi mantido. Confira o histórico antes de enviar outra mensagem.';
+        if (!received) state.errorKey = result.definitive ? result.key :
+          'chat.uncertain';
         if (!received && !result.definitive) state.uncertain = { id: messageId, text, generation };
       } finally {
         state.sending = null;

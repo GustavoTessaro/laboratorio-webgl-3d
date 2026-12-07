@@ -1,6 +1,7 @@
 import { bindLocalInput } from './edit-gestures.js';
 import { encodeModelingPoints } from './graphics/modeling-geometries.js';
 import { createPointEditor } from './point-editor.js';
+import { i18n, t } from './i18n/index.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -17,29 +18,30 @@ export function createModelingControls(fields, entity, info, {
   hint.className = 'geometry-description';
   const actions = document.createElement('div');
   actions.className = 'point-editor-actions';
-  function button(text, parent = actions) {
+  function button(key, parent = actions) {
     const control = document.createElement('button');
     control.type = 'button';
     control.className = 'object-action';
-    control.textContent = text;
+    control.textContent = t(key);
     parent.append(control);
     return control;
   }
-  const reframe = button('Reenquadrar');
-  const expand = button('Ampliar editor');
+  const reframe = button('points.reframe');
+  const expand = button('points.expand');
   expand.setAttribute('aria-expanded', 'false');
-  const removeSelected = button('Remover ponto selecionado');
+  const removeSelected = button('points.removeSelected');
   const label = document.createElement('label');
   label.className = 'geometry-field';
-  label.append(lathe ? 'Perfil predefinido' : 'Forma predefinida');
+  const presetLabel = document.createElement('span');
+  label.append(presetLabel);
   const presets = document.createElement('select');
   presets.className = 'geometry-select';
-  const options = { '': { name: 'Selecione um modelo' }, ...info.presets };
-  for (const [id, { name }] of Object.entries(options)) {
+  const options = [];
+  for (const id of ['', ...Object.keys(info.presets)]) {
     const option = document.createElement('option');
     option.value = id;
-    option.textContent = name;
     presets.append(option);
+    options.push(option);
   }
   label.append(presets);
 
@@ -50,7 +52,6 @@ export function createModelingControls(fields, entity, info, {
   const add = document.createElement('button');
   add.type = 'button';
   add.className = 'object-action';
-  add.textContent = 'Inserir entre pontos';
   actions.prepend(add, removeSelected);
   pointEditor.append(pointTitle, pointsList);
   wrapper.append(label, hint, diagram, actions, pointEditor);
@@ -60,8 +61,9 @@ export function createModelingControls(fields, entity, info, {
   let selected = 0;
   let hasSelectedPoint = false;
   let sharedGesture = null;
+  const diagramKey = lathe ? 'points.profileDiagram' : 'points.outlineDiagram';
   const graphic = createPointEditor(diagram, {
-    label: lathe ? 'Perfil em raio e altura, com eixo Y' : 'Contorno no plano XY',
+    label: t(diagramKey),
     closed: !lathe,
     includeOriginX: lathe,
     canDrag,
@@ -119,7 +121,7 @@ export function createModelingControls(fields, entity, info, {
     if (entity.type !== type) return;
     const model = (entity.geometryPreview?.spec ?? entity.geometrySpec).model;
     selected = Math.min(selected, model.points.length - 1);
-    pointTitle.textContent = `Editar pontos (${entity.geometrySpec.model.points.length}/${info.maxPoints})`;
+    translateState();
     for (const [index, { row, inputs, remove, gestures }] of rows.entries()) {
       const point = model.points[index];
       row.hidden = !point;
@@ -134,11 +136,36 @@ export function createModelingControls(fields, entity, info, {
     presets.disabled = disabled;
     add.disabled = disabled || entity.geometrySpec.model.points.length >= info.maxPoints;
     removeSelected.disabled = disabled || entity.geometrySpec.model.points.length <= (lathe ? 2 : 3);
-    const instruction = canDrag()
-      ? 'Arraste um ponto ou pressione Enter sobre ele para abrir suas coordenadas.'
-      : 'Use os campos numéricos quando disponíveis. Aguarde a conexão ou a liberação do objeto para arrastar.';
-    if (hint.textContent !== instruction) hint.textContent = instruction;
     graphic.update(model.points, model.outline, selected);
+  }
+
+  function translateState() {
+    if (entity.type !== type) return;
+    const title = t('points.count', { count: i18n.number(entity.geometrySpec.model.points.length), max: i18n.number(info.maxPoints) });
+    if (pointTitle.textContent !== title) pointTitle.textContent = title;
+    const instruction = t(canDrag() ? 'points.drag' : 'points.dragBlocked');
+    if (hint.textContent !== instruction) hint.textContent = instruction;
+  }
+
+  function translate() {
+    presetLabel.textContent = t(lathe ? 'points.profile' : 'points.outline');
+    diagram.setAttribute('aria-label', t(diagramKey));
+    add.textContent = t('points.insert');
+    reframe.textContent = t('points.reframe');
+    expand.textContent = t(expand.getAttribute('aria-expanded') === 'true' ? 'points.collapse' : 'points.expand');
+    removeSelected.textContent = t('points.removeSelected');
+    for (const option of options) option.textContent = t(option.value ? `points.preset.${option.value}` : 'points.none');
+    for (const [index, { title, remove, coordinates }] of rows.entries()) {
+      const values = { index: i18n.number(index + 1) };
+      title.textContent = t('points.point', values);
+      remove.textContent = t('points.remove');
+      remove.setAttribute('aria-label', t('points.removePoint', values));
+      if (lathe) {
+        coordinates[0].textContent = t('geometry.field.radius');
+        coordinates[1].textContent = t('geometry.field.height');
+      }
+    }
+    translateState();
   }
 
   function changePoints(points, preview = false, scalar = {}, fromDrag = false) {
@@ -151,12 +178,15 @@ export function createModelingControls(fields, entity, info, {
   for (let index = 0; index < info.maxPoints; index += 1) {
     const row = document.createElement('fieldset');
     const title = document.createElement('legend');
-    title.textContent = `Ponto ${index + 1}`;
     row.append(title);
     const gestures = [];
-    const inputs = (lathe ? ['Raio', 'Altura'] : ['X', 'Y']).map((name, axisIndex) => {
+    const coordinates = [];
+    const inputs = ['X', 'Y'].map((name, axisIndex) => {
       const coordinate = document.createElement('label');
-      coordinate.append(name);
+      const coordinateText = document.createElement('span');
+      coordinateText.textContent = name;
+      coordinate.append(coordinateText);
+      coordinates.push(coordinateText);
       const input = document.createElement('input');
       input.className = 'geometry-select';
       input.type = 'number';
@@ -194,11 +224,9 @@ export function createModelingControls(fields, entity, info, {
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.className = 'object-action';
-    remove.textContent = 'Remover';
-    remove.setAttribute('aria-label', `Remover ponto ${index + 1}`);
     remove.addEventListener('click', () => removePoint(index, remove), { signal });
     row.append(remove);
-    rows.push({ row, inputs, remove, gestures });
+    rows.push({ row, title, coordinates, inputs, remove, gestures });
     pointsList.append(row);
   }
   add.addEventListener('click', () => {
@@ -240,8 +268,10 @@ export function createModelingControls(fields, entity, info, {
     graphic.cancel();
     const expanded = wrapper.classList.toggle('modeling-editor-expanded');
     expand.setAttribute('aria-expanded', String(expanded));
-    expand.textContent = expanded ? 'Reduzir editor' : 'Ampliar editor';
+    expand.textContent = t(expanded ? 'points.collapse' : 'points.expand');
   }, { signal });
+  translate();
+  i18n.subscribe(translate, signal);
 
   return {
     sync(locked = disabled) {

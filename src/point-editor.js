@@ -1,3 +1,5 @@
+import { i18n, t } from './i18n/index.js';
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export function fitPointView(points, includeOriginX = false) {
@@ -45,6 +47,13 @@ export function createPointEditor(svg, {
   svg.setAttribute('aria-label', label);
   svg.append(grid, axes, polygon, line, markers);
 
+  function translateHandle(handle, index) {
+    const values = { index: i18n.number(index + 1) };
+    if (handle.overlapping.length) values.others = i18n.list(handle.overlapping.map(value => i18n.number(value)));
+    handle.node.setAttribute('aria-label', t(handle.overlapping.length ? 'points.overlap' : 'points.point', values));
+  }
+  i18n.subscribe(() => handles.forEach(translateHandle), signal);
+
   function drawGrid() {
     if (view === drawnView) return;
     drawnView = view;
@@ -64,7 +73,8 @@ export function createPointEditor(svg, {
     const [, , width, height] = view;
     line.setAttribute('d', `M${outline.map(([px, py]) => `${px},${-py}`).join('L')}${closed ? 'Z' : ''}`);
     polygon.setAttribute('d', controlPolygon ? `M${points.map(([px, py]) => `${px},${-py}`).join('L')}` : '');
-    handles.forEach(({ node, number }, index) => {
+    handles.forEach((handle, index) => {
+      const { node, number } = handle;
       const point = drag?.index === index && drag.invalid ? drag.candidate : points[index];
       node.style.display = point ? '' : 'none';
       if (!point) return;
@@ -74,8 +84,10 @@ export function createPointEditor(svg, {
       number.setAttribute('font-size', String(Math.max(width, height) / 22));
       const overlapping = points.flatMap(([px, py], i) =>
         i !== index && px === point[0] && py === point[1] ? [i + 1] : []);
-      node.setAttribute('aria-label', overlapping.length
-        ? `Ponto ${index + 1}, sobreposto a ${overlapping.join(', ')}` : `Ponto ${index + 1}`);
+      if (overlapping.join() !== handle.overlapping.join()) {
+        handle.overlapping = overlapping;
+        translateHandle(handle, index);
+      }
       number.textContent = overlapping.length ? [index + 1, ...overlapping].sort((a, b) => a - b).join('/') : index + 1;
     });
   }
@@ -92,7 +104,6 @@ export function createPointEditor(svg, {
       node.dataset.pointIndex = index;
       node.setAttribute('tabindex', '0');
       node.setAttribute('role', 'button');
-      node.setAttribute('aria-label', `Ponto ${index + 1}`);
       const hit = element('path', 'point-hit');
       const dot = element('path', 'point-dot');
       for (const shape of [hit, dot]) shape.setAttribute('d', 'M0,0h0');
@@ -102,7 +113,9 @@ export function createPointEditor(svg, {
       number.textContent = index + 1;
       node.append(hit, dot, number);
       markers.append(node);
-      handles.push({ node, number });
+      const handle = { node, number, overlapping: [] };
+      handles.push(handle);
+      translateHandle(handle, index);
     }
     svg.classList.toggle('point-editor-draggable', canDrag());
     draw();

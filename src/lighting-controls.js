@@ -1,31 +1,31 @@
 import { bindLocalInput } from './edit-gestures.js';
 import { DEFAULT_LIGHTING, lightingCatalog } from './graphics/lighting-settings.js';
 
-const descriptions = {
-  ambient: ['Ambiente', 'Ilumina todas as direções com a mesma cor e suaviza o contraste.'],
-  hemisphere: ['Hemisférica', 'Mistura as cores do céu e do chão. O vetor de posição define o eixo entre elas.'],
-  directional: ['Direcional', 'Emite raios paralelos. A posição e o alvo definem a direção da luz.'],
-  point: ['Pontual', 'Emite em todas as direções. Alcance zero é ilimitado. A sombra cobre seis direções e custa mais.'],
-  spot: ['Focal', 'Ilumina um cone voltado ao alvo. A penumbra suaviza a borda e alcance zero é ilimitado.'],
-  environment: ['Chão e sombras', 'O chão recebe sombras. A grade marca o plano de referência. Resoluções maiores usam mais GPU.'],
-};
-const labels = {
-  enabled: 'Ativar luz', color: 'Cor', intensity: 'Intensidade', groundColor: 'Cor do chão refletido',
-  x: 'Posição X', y: 'Posição Y', z: 'Posição Z', targetX: 'Alvo X', targetY: 'Alvo Y', targetZ: 'Alvo Z',
-  distance: 'Alcance', decay: 'Decaimento', angle: 'Semiângulo de abertura (°)', penumbra: 'Penumbra',
-  castShadow: 'Projetar sombras', floorVisible: 'Mostrar chão receptor', gridVisible: 'Mostrar grade',
-  floorColor: 'Cor do chão', shadowQuality: 'Resolução das sombras',
-};
-const qualityLabels = { low: 'Baixa', medium: 'Média', high: 'Alta' };
-const format = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
+import { i18n, t } from './i18n/index.js';
+
+const qualityLevels = ['low', 'medium', 'high'];
+const format = value => i18n.number(Number(value), { maximumFractionDigits: 2 });
 
 export function bindLightingControls(root, session, setHelper, signal) {
   const document = root.ownerDocument;
   const container = root.querySelector('[data-lighting-groups]');
   const message = root.querySelector('[data-lighting-message]');
   const controls = [];
+  const labels = [];
+  const helpButtons = [];
   const editingRoom = {};
   let current = DEFAULT_LIGHTING;
+
+  function setLabel(node, key) {
+    node.textContent = t(key);
+    labels.push({ node, key });
+  }
+
+  function translateHelp(button, group) {
+    const topic = t('education.topic.lighting') + ' ? ' + t(`lighting.${group}`);
+    button.title = t('education.trigger', { topic });
+    button.setAttribute('aria-label', button.title);
+  }
 
   function report(text = '') {
     message.textContent = text;
@@ -39,7 +39,8 @@ export function bindLightingControls(root, session, setHelper, signal) {
   function addField(parent, group, key, rule) {
     const label = document.createElement('label');
     const title = document.createElement('span');
-    title.textContent = group === 'hemisphere' && key === 'color' ? 'Cor do céu' : labels[key];
+    setLabel(title, group === 'hemisphere' && key === 'color' ? 'lighting.sky' :
+      key.startsWith('target') ? `controls.${key}` : `lighting.${key}`);
     const quality = key === 'shadowQuality';
     const input = document.createElement(quality ? 'select' : 'input');
     input.dataset.lightProperty = key;
@@ -50,10 +51,10 @@ export function bindLightingControls(root, session, setHelper, signal) {
     if (quality) {
       label.className = 'geometry-field material-field';
       input.className = 'geometry-select';
-      for (const [name, description] of Object.entries(qualityLabels)) {
+      for (const name of qualityLevels) {
         const option = document.createElement('option');
         option.value = name;
-        option.textContent = description;
+        setLabel(option, `lighting.${name}`);
         input.append(option);
       }
       label.append(title, input);
@@ -76,7 +77,7 @@ export function bindLightingControls(root, session, setHelper, signal) {
         signal,
         getEntity: () => editingRoom,
         preview(value) {
-          if (slider) output.value = format.format(Number(value));
+          if (slider) output.value = format(value);
           attempt(() => session.preview(group, { [key]: parse(value) }));
         },
         restore(_, willCommit) { if (!willCommit) session.cancel(); },
@@ -91,11 +92,11 @@ export function bindLightingControls(root, session, setHelper, signal) {
     parent.append(label);
   }
 
-  function helperOption(parent, group, type, text) {
+  function helperOption(parent, group, type, key) {
     const label = document.createElement('label');
     label.className = 'custom-color-control';
     const title = document.createElement('span');
-    title.textContent = text;
+    setLabel(title, key);
     const input = document.createElement('input');
     input.type = 'checkbox';
     input.dataset.lightHelper = type;
@@ -110,22 +111,22 @@ export function bindLightingControls(root, session, setHelper, signal) {
     section.dataset.lightGroup = group;
     section.open = group === 'directional';
     const summary = document.createElement('summary');
-    summary.textContent = descriptions[group][0];
+    setLabel(summary, `lighting.${group}`);
     const hint = document.createElement('p');
     hint.className = 'geometry-description';
-    hint.textContent = descriptions[group][1];
+    setLabel(hint, `lighting.hint.${group}`);
     section.append(summary, hint);
     for (const [key, rule] of Object.entries(fields)) addField(section, group, key, rule);
     if (['hemisphere', 'directional', 'point', 'spot'].includes(group)) {
-      helperOption(section, group, 'light', 'Mostrar auxiliar neste navegador');
+      helperOption(section, group, 'light', 'lighting.helper');
     }
     if (['directional', 'spot'].includes(group)) {
-      helperOption(section, group, 'shadow', 'Mostrar câmera de sombra neste navegador');
+      helperOption(section, group, 'shadow', 'lighting.shadowHelper');
     }
     const reset = document.createElement('button');
     reset.className = 'reset-appearance reset-lighting';
     reset.type = 'button';
-    reset.textContent = 'Restaurar padrão';
+    setLabel(reset, 'lighting.restore');
     reset.addEventListener('click', () => attempt(() => session.commit(group, null)), { signal });
     section.append(reset);
     const wrapper = document.createElement('div');
@@ -135,9 +136,9 @@ export function bindLightingControls(root, session, setHelper, signal) {
     help.className = 'education-trigger object-action';
     help.dataset.educationTopic = 'lighting';
     help.dataset.educationScope = group;
-    help.title = `Ajuda sobre iluminação · ${descriptions[group][0]}`;
+    translateHelp(help, group);
+    helpButtons.push({ help, group });
     help.textContent = '</>';
-    help.setAttribute('aria-label', help.title);
     help.setAttribute('aria-controls', 'education-help');
     help.setAttribute('aria-expanded', 'false');
     wrapper.append(help, section);
@@ -155,10 +156,15 @@ export function bindLightingControls(root, session, setHelper, signal) {
       const value = state[group][key];
       if (toggle) input.checked = value;
       else input.value = String(value);
-      if (slider) output.value = format.format(value);
+      if (slider) output.value = format(value);
     }
   }
   sync(DEFAULT_LIGHTING);
+  i18n.subscribe(() => {
+    for (const { node, key } of labels) node.textContent = t(key);
+    for (const { help, group } of helpButtons) translateHelp(help, group);
+    for (const { slider, input, output } of controls) if (slider) output.value = format(input.value);
+  }, signal);
 
   return {
     get current() { return current; },

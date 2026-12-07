@@ -1,26 +1,21 @@
+import { t } from '../i18n/index.js';
 import { DEFAULT_LIGHTING } from '../graphics/lighting-settings.js';
 import { SHADOW_MAP_SIZES } from '../graphics/scene-lighting.js';
 import { WORKSPACE_SIZE } from '../graphics/scene-assets.js';
-import { capture, importThree, literal, official, selectedFields, valueRows } from './example-values.js';
+import { capture, importThree, literal, official, selectedFields } from './example-values.js';
 
 const lights = {
-  ambient: ['AmbientLight', null, 'A luz ambiente acrescenta iluminação em todas as direções, sem posição ou sombra.'],
-  hemisphere: ['HemisphereLight', 'HemisphereLightHelper', 'O eixo indicado pela posição separa as cores do céu e do chão.'],
-  directional: ['DirectionalLight', 'DirectionalLightHelper', 'Raios paralelos seguem da posição para o alvo. A distância até o objeto não atenua essa luz.'],
-  point: ['PointLight', 'PointLightHelper', 'A luz pontual se espalha em todas as direções. Para a sombra são renderizadas seis direções.'],
-  spot: ['SpotLight', 'SpotLightHelper', 'A luz focal forma um cone em torno do alvo. O semiângulo abre o cone e a penumbra suaviza a borda.'],
-};
-const labels = {
-  enabled: 'Luz ativa', color: 'Cor da luz', intensity: 'Intensidade', groundColor: 'Cor do chão refletido',
-  x: 'Posição X', y: 'Posição Y', z: 'Posição Z', targetX: 'Alvo X', targetY: 'Alvo Y', targetZ: 'Alvo Z',
-  distance: 'Alcance', decay: 'Decaimento', angle: 'Semiângulo', penumbra: 'Penumbra', castShadow: 'Projeta sombra',
-  shadowQuality: 'Qualidade das sombras', floorVisible: 'Chão receptor', floorColor: 'Cor do chão', gridVisible: 'Grade',
-  shadowSize: 'Resolução alvo por face',
+  ambient: ['AmbientLight', null],
+  hemisphere: ['HemisphereLight', 'HemisphereLightHelper'],
+  directional: ['DirectionalLight', 'DirectionalLightHelper'],
+  point: ['PointLight', 'PointLightHelper'],
+  spot: ['SpotLight', 'SpotLightHelper'],
 };
 const units = {
-  x: 'unidades da cena', y: 'unidades da cena', z: 'unidades da cena', targetX: 'unidades da cena',
-  targetY: 'unidades da cena', targetZ: 'unidades da cena', distance: 'unidades da cena (0 = sem alcance máximo)',
-  angle: '° na interface → rad', penumbra: 'fração de 0 a 1', decay: 'expoente', shadowSize: 'px',
+  x: 'education.spatial.units', y: 'education.spatial.units', z: 'education.spatial.units',
+  targetX: 'education.spatial.units', targetY: 'education.spatial.units', targetZ: 'education.spatial.units',
+  distance: 'lighting.lesson.range', angle: 'education.geometry.angle',
+  penumbra: 'lighting.lesson.fraction', decay: 'lighting.lesson.exponent',
 };
 
 function floorExample(env) {
@@ -59,7 +54,7 @@ function lightingExample({ group, config, environment, shadowSize }) {
       `  const tamanho = Math.min(${shadowSize}, Math.floor(renderer.capabilities.maxTextureSize / ${group === 'point' ? 4 : 1}));`,
       '  luz.shadow.mapSize.set(tamanho, tamanho);', '}');
   }
-  if (helper) lines.push('', '// Auxiliar opcional de visualização.', `const auxiliar = new THREE.${helper}(luz);`, 'cena.add(auxiliar);');
+  if (helper) lines.push('', `// ${t('lighting.lesson.helper')}`, `const auxiliar = new THREE.${helper}(luz);`, 'cena.add(auxiliar);');
   return lines.join('\n');
 }
 
@@ -75,23 +70,28 @@ export const lightingTopic = {
     const differs = (id, value) => JSON.stringify(value) !== JSON.stringify(options(id, confirmedLighting));
     const pending = confirmedLighting && (differs(group, config) || (hasShadow && differs('environment', environment)));
     const drafting = lightingDraft === group || (hasShadow && lightingDraft === 'environment');
-    const source = !lighting ? 'Exemplo de referência' : drafting ? 'Prévia da iluminação · valores em edição'
-      : pending ? 'Alteração pendente · fora da cena confirmada'
-      : confirmedLighting ? 'Iluminação confirmada pela sala' : 'Iluminação atual';
+    const source = !lighting ? 'lighting.lesson.reference' : drafting ? 'lighting.lesson.preview'
+      : pending ? 'lighting.lesson.pending'
+      : confirmedLighting ? 'lighting.lesson.confirmed' : 'lighting.lesson.current';
     return capture({ group, config, environment, shadowSize }, source);
   },
   present({ value, source }) {
     const { group, config, environment, shadowSize } = value;
-    const [name, , description] = lights[group] ?? ['GridHelper', null, 'O chão recebe sombras e a grade fornece escala visual no plano de referência.'];
+    const [name] = lights[group] ?? ['GridHelper'];
     return {
-      title: `Iluminação · ${group === 'environment' ? 'Chão e sombras' : name}`, source,
+      title: t('lighting.lesson.title', { type: group === 'environment' ? t('lighting.environment') : name }), source: t(source),
       details: [
-        description,
-        'Basic e os shaders procedurais do laboratório não reagem às luzes. Phong e Standard combinam as luzes com as propriedades do material.',
-        'Uma sombra exige suporte no renderizador, uma luz que projete sombra, um objeto que bloqueie a luz e uma superfície receptora. Mapas maiores detalham bordas, mas custam memória e renderização.',
+        t(`lighting.hint.${group}`),
+        t('lighting.lesson.material'),
+        t('lighting.lesson.shadow'),
       ],
-      values: valueRows({ ...config, ...(environment ? { ...environment, shadowSize } : {}) }, labels, units),
-      notes: 'A configuração é didática. O laboratório também ajusta a câmera da sombra e o viés para reduzir artefatos. Os auxiliares são só referências visuais locais.',
+      values: Object.entries({ ...config, ...(environment ? { ...environment, shadowSize } : {}) }).map(([key, value]) => ({
+        label: t(key === 'shadowSize' ? 'lighting.lesson.shadowSize' : key.startsWith('target') ? `controls.${key}` : `lighting.${key}`),
+        value: typeof value === 'boolean' ? t(value ? 'education.geometry.enabled' : 'education.geometry.disabled') :
+          key === 'shadowQuality' ? t(`lighting.${value}`) : value,
+        unit: key === 'shadowSize' ? 'px' : units[key] ? t(units[key]) : undefined,
+      })),
+      notes: t('lighting.lesson.notes'),
       code: lightingExample(value), links: [official(name), official('LightShadow'), official('CameraHelper')],
     };
   },

@@ -1,3 +1,4 @@
+import { t, i18n } from '../i18n/index.js';
 import { INSPECTOR_INTERVAL_MS } from '../graphics/graphics-inspector.js';
 import { PRIVATE_MODEL } from '../graphics/model-settings.js';
 import { capture, importThree, official } from './example-values.js';
@@ -11,20 +12,20 @@ export const inspectionTopic = {
     return capture(vertices === undefined ? null : {
       vertices, indices: geometry.index?.count ?? 0,
       triangles: (geometry.index?.count ?? vertices) / 3,
-    }, vertices === undefined ? 'Exemplo de referência' : 'Topologia da malha visível');
+    }, vertices === undefined ? 'education.inspection.reference' : 'education.inspection.visible');
   },
   present({ value, source }) {
     return {
-      title: 'Inspetor · Malha, matrizes e desempenho',
-      source,
+      title: t('education.inspection.title'),
+      source: t(source),
       details: [
-        'BufferGeometry guarda atributos como positions, índices e normais. Com índices, um mesmo vértice pode participar de vários triângulos. Wireframe mostra as linhas dos triângulos; EdgesGeometry seleciona arestas conforme o ângulo entre as faces.',
-        'Box3 calcula uma caixa alinhada aos eixos. A matriz local descreve a transformação em relação ao pai e a global inclui os ancestrais. A matriz de visualização é a inversa da transformação global da câmera; a de projeção transforma o espaço da câmera em coordenadas de recorte.',
-        `FPS é uma taxa; tempo de quadro é um intervalo em milissegundos. renderer.info informa chamadas, triângulos renderizados e contadores de recursos. O inspetor resume amostras a cada ${INSPECTOR_INTERVAL_MS} ms quando está aberto.`,
+        t('education.inspection.geometry'),
+        t('education.inspection.matrices'),
+        t('education.inspection.performance', { interval: i18n.unit(INSPECTOR_INTERVAL_MS, 'millisecond') }),
       ],
-      values: value ? [{ label: 'Vértices armazenados', value: value.vertices }, { label: 'Índices', value: value.indices },
-        { label: 'Triângulos da malha', value: value.triangles }] : [],
-      notes: 'A topologia exibida é uma leitura da malha, e os contadores variam entre quadros. Nenhum deles é salvo como configuração da cena. Ao remover auxiliares, descarte sua geometria e o material que lhes pertence.',
+      values: value ? [{ label: t('education.inspection.vertices'), value: value.vertices }, { label: t('education.inspection.indices'), value: value.indices },
+        { label: t('education.inspection.triangles'), value: value.triangles }] : [],
+      notes: t('education.inspection.notes'),
       code: [
         importThree, '', 'function inspecionar(mesh, camera, renderer) {',
         '  const g = mesh.geometry;',
@@ -43,7 +44,7 @@ export const inspectionTopic = {
         '    new THREE.LineBasicMaterial());',
         '  mesh.add(linhas);',
         '  return () => { linhas.removeFromParent(); linhas.geometry.dispose(); linhas.material.dispose(); };',
-        '}', '', '// FPS aproximado para um intervalo de quadro em milissegundos.',
+        '}', '', `// ${t('education.inspection.comment')}`,
         'function quadrosPorSegundo(intervaloMs) { return intervaloMs > 0 ? 1000 / intervaloMs : 0; }',
       ].join('\n'),
       links: [official('BufferGeometry'), official('EdgesGeometry'), official('Box3'), official('WebGLRenderer')],

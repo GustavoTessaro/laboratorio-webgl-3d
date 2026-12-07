@@ -1,15 +1,15 @@
 import { describeGeometry, geometries, geometryConstructor, sameGeometryParameters } from '../graphics/geometries.js';
-import { geometryLabels } from '../graphics/geometry-labels.js';
+import { t } from '../i18n/index.js';
 import { decimal, importThree, official } from './example-values.js';
 
 const reference = describeGeometry('box');
 
 function parameterUnit(key) {
-  if (key.endsWith('Angle')) return '° na interface → rad no construtor';
-  if (key.endsWith('Segments')) return 'subdivisões';
-  if (key === 'rounded' || key === 'bevelEnabled') return 'opção';
-  if (['detail', 'p', 'q'].includes(key)) return 'contagem inteira';
-  return 'unidades da cena';
+  if (key.endsWith('Angle')) return 'education.geometry.angle';
+  if (key.endsWith('Segments')) return 'education.geometry.subdivisions';
+  if (key === 'rounded' || key === 'bevelEnabled') return 'education.geometry.option';
+  if (['detail', 'p', 'q'].includes(key)) return 'education.geometry.count';
+  return 'education.spatial.units';
 }
 
 function pointArray(name, points) {
@@ -34,7 +34,7 @@ export function geometryExample(spec) {
     const [x, y, z] = model.center.map(decimal);
     lines.push(...pointArray('pontos', model.points));
     if (p.rounded) {
-      lines.push('// Contorno amostrado a partir dos pontos editáveis com cantos arredondados.',
+      lines.push(`// ${t('education.geometry.roundedComment')}`,
         ...pointArray('contorno', model.outline));
     } else lines.push('const contorno = pontos;');
     lines.push('const forma = new THREE.Shape();',
@@ -50,7 +50,7 @@ export function geometryExample(spec) {
       `}).translate(0, 0, ${-z});`);
   } else {
     const { name, args } = geometryConstructor(spec);
-    if (type === 'pyramid') lines.push('// Quatro segmentos radiais produzem a base da pirâmide.');
+    if (type === 'pyramid') lines.push(`// ${t('education.geometry.pyramidComment')}`);
     lines.push(`const geometria = new THREE.${name}(${args.join(', ')});`);
   }
   lines.push('', 'const malha = new THREE.Mesh(geometria, new THREE.MeshNormalMaterial());');
@@ -63,12 +63,12 @@ export const geometryTopic = {
     const spec = entity?.geometryPreview?.spec ?? entity?.geometrySpec;
     const available = !entity?.model && Object.hasOwn(geometries, spec?.type);
     const current = available ? spec : reference;
-    let source = 'Valores da geometria aplicada';
-    if (!available) source = 'Exemplo de referência · selecione uma geometria procedural';
-    else if (entity.geometryPreview) source = 'Prévia · valores em edição';
+    let source = 'education.geometry.applied';
+    if (!available) source = 'education.geometry.reference';
+    else if (entity.geometryPreview) source = 'education.geometry.preview';
     else if (confirmed !== undefined) {
       source = confirmed?.type === current.type && sameGeometryParameters(confirmed.geometryParameters, current.overrides)
-        ? 'Valores confirmados pela sala' : 'Valores locais · aguardando confirmação da sala';
+        ? 'education.geometry.confirmed' : 'education.geometry.pending';
     }
     return { key: JSON.stringify([current.type, current.overrides, source]), spec: current, source };
   },
@@ -76,23 +76,24 @@ export const geometryTopic = {
     const { type, model, parameters } = spec;
     const name = model ? (type === 'lathe' ? 'LatheGeometry' : 'ExtrudeGeometry') : geometryConstructor(spec).name;
     const details = [
-      'Uma geometria armazena posições de vértices e pode usar índices para indicar como eles formam faces triangulares.',
-      'Uma malha associa geometria e material. Mais subdivisões aumentam a quantidade de triângulos e podem suavizar a silhueta.',
+      t('education.geometry.vertices'),
+      t('education.geometry.mesh'),
     ];
-    if (type === 'lathe') details.push('Cada ponto descreve raio e altura. A revolução gira esse perfil em torno do eixo Y.');
-    if (type === 'extrude') details.push('Um contorno fechado em XY é prolongado em Z. O chanfro suaviza as bordas e o arredondamento modifica o contorno.');
+    if (type === 'lathe') details.push(t('education.geometry.lathe'));
+    if (type === 'extrude') details.push(t('education.geometry.extrude'));
     const values = Object.entries(parameters).map(([key, value]) => ({
-      label: geometryLabels[key], value: parameterUnit(key) === 'opção' ? (value ? 'Ativada' : 'Desativada') : value,
-      unit: parameterUnit(key),
+      label: t(`geometry.field.${key}`),
+      value: parameterUnit(key) === 'education.geometry.option' ? t(value ? 'education.geometry.enabled' : 'education.geometry.disabled') : value,
+      unit: t(parameterUnit(key)),
     }));
     if (model) values.push({
-      label: type === 'lathe' ? 'Pontos (raio, altura)' : 'Pontos (X, Y)',
+      label: type === 'lathe' ? t('education.geometry.profilePoints') : t('education.geometry.outlinePoints'),
       value: model.points.map((point) => `(${point.map(decimal).join(', ')})`).join(' · '),
-      unit: 'unidades da cena',
+      unit: t('education.spatial.units'),
     });
     return {
-      title: `Geometria · ${geometries[type].name}`, source, details, values,
-      notes: 'O exemplo usa um material de normais para visualizar a forma. O laboratório mantém a aparência escolhida, valida os limites da cena e descarta malhas substituídas.',
+      title: t('education.geometry.title', { shape: t(`geometry.${type}`) }), source: t(source), details, values,
+      notes: t('education.geometry.notes'),
       code: geometryExample(spec), links: [official(name), official('BufferGeometry'), ...(type === 'extrude' ? [official('Shape')] : [])],
     };
   },

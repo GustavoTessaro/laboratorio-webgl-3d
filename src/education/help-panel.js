@@ -34,10 +34,24 @@ export function bindEducationHelp(dialog, triggerRoot, {
   let trigger;
   let topic;
   let previousKey;
+  let previousLocale;
   let copyAttempt = 0;
-  const renderVersion = () => { version.textContent = t('education.version', { version: threeVersion }); };
-  renderVersion();
-  i18n.subscribe(renderVersion, signal);
+  let copyFeedbackKey;
+  function translate() {
+    version.textContent = t('education.version', { version: threeVersion });
+    links.setAttribute('aria-label', t('education.documentation'));
+    feedback.textContent = copyFeedbackKey ? t(copyFeedbackKey) : '';
+    for (const button of triggerRoot.querySelectorAll('button[data-education-topic]')) {
+      const label = t('education.trigger', { topic: t(`education.topic.${button.dataset.educationTopic}`) });
+      button.title = label;
+      button.setAttribute('aria-label', label);
+    }
+  }
+  translate();
+  i18n.subscribe(() => {
+    translate();
+    refresh();
+  }, signal);
 
   function item(tag, text) {
     const node = document.createElement(tag);
@@ -48,14 +62,15 @@ export function bindEducationHelp(dialog, triggerRoot, {
   function refresh(...ids) {
     if (!topic || (ids.length && !ids.includes(topic.id))) return;
     const state = topic.read(readContext(topic.id, trigger.dataset.educationScope));
-    if (!state || state.key === previousKey) return;
+    if (!state || (state.key === previousKey && previousLocale === i18n.locale)) return;
     previousKey = state.key;
+    previousLocale = i18n.locale;
     const lesson = topic.present(state);
     title.textContent = lesson.title;
     source.textContent = lesson.source;
     details.replaceChildren(...lesson.details.map((text) => item('p', text)));
     values.replaceChildren(...lesson.values.flatMap(({ label, value, unit }) => [
-      item('dt', label), item('dd', unit ? `${value} · ${unit}` : value),
+      item('dt', label), item('dd', unit ? `${formatValue(value)} · ${unit}` : formatValue(value)),
     ]));
     notes.textContent = lesson.notes;
     const references = lesson.links.filter(({ url }) => /^https:\/\/threejs\.org\/docs\//.test(url)).map(({ label, url }) => {
@@ -68,6 +83,7 @@ export function bindEducationHelp(dialog, triggerRoot, {
     links.replaceChildren(...references);
     if (code.textContent !== lesson.code) {
       copyAttempt++;
+      copyFeedbackKey = undefined;
       feedback.textContent = '';
       code.replaceChildren(...exampleTokens(lesson.code).map(({ text, kind }) => {
         if (!kind) return document.createTextNode(text);
@@ -76,6 +92,10 @@ export function bindEducationHelp(dialog, triggerRoot, {
         return span;
       }));
     }
+  }
+
+  function formatValue(value) {
+    return typeof value === 'number' ? i18n.number(value, { maximumFractionDigits: 6 }) : value;
   }
 
   function reset() {
@@ -115,6 +135,7 @@ export function bindEducationHelp(dialog, triggerRoot, {
     topic = next;
     previousKey = undefined;
     copyAttempt++;
+    copyFeedbackKey = undefined;
     feedback.textContent = '';
     refresh();
     if (!dialog.open) dialog.show();
@@ -134,7 +155,10 @@ export function bindEducationHelp(dialog, triggerRoot, {
     const attempt = ++copyAttempt;
     try {
       await copyText(code.textContent);
-      if (attempt === copyAttempt) feedback.textContent = 'Código copiado.';
+      if (attempt === copyAttempt) {
+        copyFeedbackKey = 'education.copied';
+        feedback.textContent = t(copyFeedbackKey);
+      }
     } catch {
       if (attempt !== copyAttempt) return;
       const selection = document.getSelection();
@@ -142,7 +166,8 @@ export function bindEducationHelp(dialog, triggerRoot, {
       range.selectNodeContents(code);
       selection?.removeAllRanges();
       selection?.addRange(range);
-      feedback.textContent = 'Código selecionado. Use o comando de copiar do dispositivo.';
+      copyFeedbackKey = 'education.copySelection';
+      feedback.textContent = t(copyFeedbackKey);
     }
   }, { signal });
   signal.addEventListener('abort', close, { once: true });

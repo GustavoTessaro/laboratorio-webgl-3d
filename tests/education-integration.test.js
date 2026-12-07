@@ -104,10 +104,10 @@ test('context distinguishes room previews, pending settings, selection changes a
     },
   });
   function state(id, scope) { return educationCatalog.resolve(id).read(read(id, scope)); }
-  assert.match(state('lighting', 'spot').source, /Prévia/);
+  assert.equal(state('lighting', 'spot').source, 'lighting.lesson.preview');
   assert.equal(scopeSeen, 'spot');
   lightingDraft = undefined;
-  assert.match(state('lighting', 'spot').source, /pendente/);
+  assert.equal(state('lighting', 'spot').source, 'lighting.lesson.pending');
   const key = state('trajectories').key;
   entity.trajectoryMotion.elapsed = 99;
   assert.equal(state('trajectories').key, key);

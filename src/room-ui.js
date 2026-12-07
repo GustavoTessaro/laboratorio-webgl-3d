@@ -1,5 +1,6 @@
 import { normalizeRoomCode, temporaryInviteUrl } from './temporary-room-access.js';
 import { readSceneFile, checkSharedSceneSize, sceneSummary } from './scene-import.js';
+import { backendErrorKey, i18n, t } from './i18n/index.js';
 
 export function roomClock(info, now = performance.now()) {
   const remaining = Math.max(0, Date.parse(info.expiresAtUtc) - Date.parse(info.serverUtc));
@@ -37,6 +38,8 @@ export function bindRoomDialog(dialog, signal) {
   let checking = false;
   let checkId = 0;
   let invitation;
+  let availabilityKey;
+  let capacity;
 
   function sync() {
     const create = mode.value === 'create';
@@ -53,9 +56,22 @@ export function bindRoomDialog(dialog, signal) {
     submit.disabled = busy || (!locked && (((create || join) && !available) ||
       (create && seedType.value !== 'empty' && !seedSupported) || (fromFile && !seed)));
     submit.dataset.loading = String(busy);
-    submit.textContent = busy ? 'Aguarde…' : locked ? 'Reconectar à sala' :
-      create ? 'Criar sala' : join ? 'Entrar com código' : 'Entrar na sala pública';
+    translateSubmit();
   }
+
+  function translateSubmit() {
+    submit.textContent = t(busy ? 'dialog.wait' : locked ? 'dialog.reconnect' :
+      mode.value === 'create' ? 'dialog.create' : mode.value === 'join' ? 'dialog.joinByCode' : 'dialog.joinPublic');
+  }
+  function showAvailability(key) {
+    availabilityKey = key;
+    message.textContent = key ? t(key) : '';
+    if (capacity) dialog.querySelector('[data-room-create-capacity]').textContent = i18n.number(capacity);
+  }
+  i18n.subscribe(() => {
+    translateSubmit();
+    showAvailability(availabilityKey);
+  }, signal);
 
   mode.addEventListener('change', sync, { signal });
   seedType.addEventListener('change', sync, { signal });
@@ -98,19 +114,19 @@ export function bindRoomDialog(dialog, signal) {
       available = false;
       sync();
       const id = ++checkId;
-      message.textContent = 'Verificando disponibilidade de salas temporárias…';
+      showAvailability('room.checking');
       try {
         const status = await loader(signal);
         if (id !== checkId || signal.aborted) return;
         available = status.enabled;
         seedSupported = status.seedVersion === 1;
-        if (status.capacity) dialog.querySelector('[data-room-create-capacity]').textContent = status.capacity;
-        message.textContent = !available ? 'Salas temporárias indisponíveis. Você pode usar o modo individual ou a sala pública.' :
-          status.creationPaused ? 'Novas salas temporárias estão suspensas. Convites existentes continuam válidos até o vencimento.' : '';
+        capacity = status.capacity || capacity;
+        showAvailability(!available ? 'room.unavailable' :
+          status.creationPaused ? 'room.creationPaused' : undefined);
       } catch {
         if (id !== checkId || signal.aborted) return;
         available = false;
-        message.textContent = 'Não foi possível consultar as salas temporárias. Você pode continuar no modo individual.';
+        showAvailability('room.unavailableCheck');
       } finally {
         checking = false;
         sync();
@@ -151,6 +167,19 @@ export function bindRoomPanel(root, {
   let timer;
   let shownWarning = Infinity;
   let closing = false;
+  let feedbackKey;
+  let temporaryName;
+  let presence;
+
+  function translateWarning() {
+    if (warning.hidden || !Number.isFinite(shownWarning)) return;
+    warningText.textContent = t('room.warning', { remaining: i18n.unit(shownWarning, 'minute', { unitDisplay: 'long' }) });
+  }
+
+  function showFeedback(key) {
+    feedbackKey = key;
+    feedback.textContent = key ? t(key) : '';
+  }
 
   function stop() {
     clearInterval(timer);
@@ -174,44 +203,67 @@ export function bindRoomPanel(root, {
       shownWarning = minutes;
       warning.hidden = false;
       warning.dataset.minutes = minutes;
-      warningText.textContent = `A sala será encerrada em até ${minutes} ${minutes === 1 ? 'minuto' : 'minutos'}. ` +
-        'Exporte a cena se quiser guardá-la para depois.';
+      translateWarning();
     }
   }
 
-  async function copy(value, label) {
+  async function copy(value, successKey) {
     if (!value) return;
     const current = active?.roomId;
-    let text;
+    let key;
     try {
       await navigator.clipboard.writeText(value);
-      text = label + ' copiado.';
+      key = successKey;
     } catch {
-      text = 'Não foi possível copiar. Selecione o código exibido e copie manualmente.';
+      key = 'room.copyError';
     }
-    if (active?.roomId === current && !signal.aborted) feedback.textContent = text;
+    if (active?.roomId === current && !signal.aborted) showFeedback(key);
   }
 
-  root.querySelector('[data-copy-room-code]').addEventListener('click', () => void copy(active?.code, 'Código'), { signal });
+  root.querySelector('[data-copy-room-code]').addEventListener('click', () => void copy(active?.code, 'room.codeCopied'), { signal });
   root.querySelector('[data-copy-room-link]').addEventListener('click', () => {
     if (!active?.code) return;
-    void copy(temporaryInviteUrl(location.href, active), 'Convite');
+    void copy(temporaryInviteUrl(location.href, active), 'room.inviteCopied');
   }, { signal });
   close.addEventListener('click', async () => {
     if (closing || management.hidden || !active) return;
-    if (!window.confirm('Encerrar a sala para todos? Todos os participantes serão desconectados.')) return;
+    if (!window.confirm(t('room.closeConfirm'))) return;
     const roomId = active.roomId;
     closing = close.disabled = true;
-    feedback.textContent = '';
+    showFeedback();
     try { await onCloseRoom(roomId); }
     catch (error) {
-      if (active?.roomId === roomId) feedback.textContent = error.message;
+      if (active?.roomId === roomId) showFeedback(backendErrorKey(error));
     } finally {
       closing = close.disabled = false;
     }
   }, { signal });
   document.addEventListener('visibilitychange', setTime, { signal });
   signal.addEventListener('abort', stop, { once: true });
+
+  function translateParticipants({ participants, ownId, connected }) {
+    const emptyText = t(connected ? 'room.alone' : 'room.noConnection');
+    if (empty.textContent !== emptyText) empty.textContent = emptyText;
+    for (const participant of participants.values()) {
+      const row = rows.get(participant.id);
+      if (!row) continue;
+      let label = participant.id === ownId ? t('room.ownLabel', { name: participant.name }) : participant.name;
+      if (participant.isCreator) label = t('room.creatorLabel', { name: label });
+      if (row.textContent !== label) row.textContent = label;
+    }
+    if (active) {
+      const label = connected ? t('room.occupancy', {
+        count: i18n.number(participants.size), capacity: i18n.number(active.capacity),
+      }) : t('room.recovering');
+      if (occupancy.textContent !== label) occupancy.textContent = label;
+    }
+  }
+  i18n.subscribe(() => {
+    name.textContent = temporaryName ?? t('room.public');
+    showFeedback(feedbackKey);
+    translateWarning();
+    if (presence) translateParticipants(presence);
+  }, signal);
 
   return {
     setRoom(snapshot, inviteCode) {
@@ -220,11 +272,12 @@ export function bindRoomPanel(root, {
       panel.hidden = !active;
       temporary.hidden = !snapshot?.temporaryRoom;
       if (previous !== active?.roomId) {
-        feedback.textContent = '';
+        showFeedback();
         warning.hidden = true;
         shownWarning = Infinity;
       }
-      name.textContent = snapshot?.temporaryRoom?.name ?? 'Sala pública';
+      temporaryName = snapshot?.temporaryRoom?.name;
+      name.textContent = temporaryName ?? t('room.public');
       code.textContent = inviteCode ?? '';
       countdown = snapshot?.temporaryRoom ? roomClock(snapshot.temporaryRoom) : null;
       stop();
@@ -234,14 +287,13 @@ export function bindRoomPanel(root, {
       }
     },
     renderParticipants(participants, ownId, connected) {
+      presence = { participants, ownId, connected };
       for (const [id, row] of rows) {
         if (participants.has(id)) continue;
         row.remove();
         rows.delete(id);
       }
       empty.hidden = participants.size > 0;
-      const emptyText = connected ? 'Você está sozinho nesta sala' : 'Nenhuma conexão ativa';
-      if (empty.textContent !== emptyText) empty.textContent = emptyText;
       for (const participant of participants.values()) {
         let row = rows.get(participant.id);
         if (!row) {
@@ -249,14 +301,8 @@ export function bindRoomPanel(root, {
           rows.set(participant.id, row);
           list.append(row);
         }
-        const label = participant.name + (participant.id === ownId ? ' (você)' : '') +
-          (participant.isCreator ? ' · Criador' : '');
-        if (row.textContent !== label) row.textContent = label;
       }
-      if (active) {
-        const text = connected ? `${participants.size}/${active.capacity} participantes` : 'Conexão em recuperação';
-        if (occupancy.textContent !== text) occupancy.textContent = text;
-      }
+      translateParticipants(presence);
       const manager = Boolean(connected && participants.get(ownId)?.isCreator);
       management.hidden = !manager;
       onManagementChange(manager);

@@ -2,6 +2,7 @@ import { bindLocalInput } from './edit-gestures.js';
 import { DEFAULT_TRAJECTORY, MAX_CONTROL_POINTS, TRAJECTORY_TYPES } from './graphics/trajectory-settings.js';
 import { createTrajectoryCurve } from './graphics/trajectory-motion.js';
 import { createPointEditor } from './point-editor.js';
+import { i18n, t } from './i18n/index.js';
 
 const planes = { xy: 'XY', xz: 'XZ', yz: 'YZ' };
 
@@ -19,6 +20,7 @@ export function bindTrajectoryControls(root, scene, signal, {
   const entries = [];
   const gestures = [];
   const points = [];
+  const localized = [];
   let entity;
   let locked;
   let editing;
@@ -29,6 +31,10 @@ export function bindTrajectoryControls(root, scene, signal, {
   let drawnCurve;
 
   function report(message) { status.textContent = message; }
+  function bindText(node, key, values) {
+    node.textContent = t(key, values);
+    localized.push({ node, key, values });
+  }
   function settings() { return entity?.trajectory ?? DEFAULT_TRAJECTORY; }
 
   function edit(change, preview = false, target = entity) {
@@ -44,17 +50,21 @@ export function bindTrajectoryControls(root, scene, signal, {
     sync(entity, locked);
   }
 
-  function field(parent, label, options) {
+  function field(parent, labelKey, options, literalLabel) {
     const row = document.createElement('label');
     row.className = 'geometry-field';
-    row.append(label);
-    const input = document.createElement(options.values ? 'select' : 'input');
+    const caption = document.createElement('span');
+    if (labelKey) bindText(caption, labelKey);
+    else caption.textContent = literalLabel;
+    row.append(caption);
+    const input = document.createElement(options.values || options.choices ? 'select' : 'input');
     input.className = options.checkbox ? '' : 'geometry-select';
-    if (options.values) {
-      for (const [value, name] of Object.entries(options.values)) {
+    if (options.values || options.choices) {
+      for (const value of options.choices ?? Object.keys(options.values)) {
         const option = document.createElement('option');
         option.value = value;
-        option.textContent = name;
+        if (options.choices) bindText(option, `trajectory.${value}`);
+        else option.textContent = options.values[value];
         input.append(option);
       }
     } else if (options.checkbox) {
@@ -103,23 +113,23 @@ export function bindTrajectoryControls(root, scene, signal, {
   }
 
   const analytical = ['circle', 'ellipse', 'helix'];
-  addField('enabled', 'Ativar trajetória', { checkbox: true });
-  addField('type', 'Tipo de percurso', { values: TRAJECTORY_TYPES });
-  addField('duration', 'Duração (segundos)', { range: [0.5, 120, 0.1] });
-  addField('reverse', 'Inverter sentido', { checkbox: true });
-  addField('mode', 'Repetição', { values: { once: 'Uma vez', loop: 'Contínua', pingpong: 'Ida e volta' } });
-  addField('orient', 'Orientar pela tangente', { checkbox: true });
-  addField('plane', 'Plano', { values: { xy: 'XY', xz: 'XZ', yz: 'YZ' } }, analytical);
-  addField('radius', 'Raio no primeiro eixo', { range: [0.05, 8, 0.05] }, analytical);
-  addField('radiusB', 'Raio no segundo eixo', { range: [0.05, 8, 0.05] }, ['ellipse']);
-  addField('height', 'Altura da hélice', { range: [-8, 8, 0.1] }, ['helix']);
-  addField('turns', 'Voltas da hélice', { range: [1, 8, 1] }, ['helix']);
+  addField('enabled', 'trajectory.enabled', { checkbox: true });
+  addField('type', 'trajectory.type', { choices: Object.keys(TRAJECTORY_TYPES) });
+  addField('duration', 'trajectory.duration', { range: [0.5, 120, 0.1] });
+  addField('reverse', 'trajectory.reverse', { checkbox: true });
+  addField('mode', 'trajectory.mode', { choices: ['once', 'loop', 'pingpong'] });
+  addField('orient', 'trajectory.orient', { checkbox: true });
+  addField('plane', 'trajectory.plane', { values: planes }, analytical);
+  addField('radius', 'trajectory.firstRadius', { range: [0.05, 8, 0.05] }, analytical);
+  addField('radiusB', 'trajectory.secondRadius', { range: [0.05, 8, 0.05] }, ['ellipse']);
+  addField('height', 'trajectory.height', { range: [-8, 8, 0.1] }, ['helix']);
+  addField('turns', 'trajectory.turns', { range: [1, 8, 1] }, ['helix']);
 
-  function button(parent, text, action) {
+  function button(parent, key, action, values) {
     const control = document.createElement('button');
     control.type = 'button';
     control.className = 'axis-option';
-    control.textContent = text;
+    if (key) bindText(control, key, values);
     control.addEventListener('click', action, { signal });
     parent.append(control);
     return control;
@@ -127,7 +137,7 @@ export function bindTrajectoryControls(root, scene, signal, {
 
   const editor = document.createElement('div');
   editor.className = 'modeling-editor trajectory-point-editor';
-  const { input: projection } = field(editor, 'Plano do editor de pontos', { values: planes });
+  const { input: projection } = field(editor, 'trajectory.editorPlane', { values: planes });
   const diagram = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   const hint = document.createElement('p');
   hint.className = 'geometry-description';
@@ -137,7 +147,7 @@ export function bindTrajectoryControls(root, scene, signal, {
   editor.append(actions);
   form.append(editor);
   const graphic = createPointEditor(diagram, {
-    label: 'Projeção dos pontos de controle da trajetória',
+    label: t('trajectory.diagram'),
     canDrag: () => Boolean(entity && !locked && !entity.editingTransform && canDragPoints()),
     onSelect(index) {
       selectedPoint = index;
@@ -188,22 +198,22 @@ export function bindTrajectoryControls(root, scene, signal, {
     sync(entity, locked);
     graphic.reframe();
   }, { signal });
-  button(actions, 'Reenquadrar', graphic.reframe);
-  const expand = button(actions, 'Ampliar editor', () => {
+  button(actions, 'points.reframe', graphic.reframe);
+  const expand = button(actions, null, () => {
     graphic.cancel();
     const expanded = editor.classList.toggle('modeling-editor-expanded');
     expand.setAttribute('aria-expanded', String(expanded));
-    expand.textContent = expanded ? 'Reduzir editor' : 'Ampliar editor';
+    translateExpand();
   });
   expand.setAttribute('aria-expanded', 'false');
 
   for (let index = 0; index < MAX_CONTROL_POINTS; index += 1) {
     const row = document.createElement('fieldset');
     const legend = document.createElement('legend');
-    legend.textContent = `Ponto ${index + 1}`;
+    bindText(legend, 'points.point', { index: index + 1 });
     row.append(legend);
     const inputs = ['x', 'y', 'z'].map((axis) => {
-      const { input } = field(row, axis.toUpperCase(), { range: [-8, 8, 0.1] });
+      const { input } = field(row, null, { range: [-8, 8, 0.1] }, axis.toUpperCase());
       input.addEventListener('focus', () => {
         selectedPoint = index;
         sync(entity, locked);
@@ -213,12 +223,12 @@ export function bindTrajectoryControls(root, scene, signal, {
       }));
       return input;
     });
-    const remove = button(row, 'Remover ponto', () =>
-      edit({ points: settings().points.filter((_, i) => i !== index) }));
+    const remove = button(row, 'points.removePoint', () =>
+      edit({ points: settings().points.filter((_, i) => i !== index) }), { index: index + 1 });
     points.push({ row, inputs, remove });
     form.append(row);
   }
-  const add = button(form, 'Adicionar ponto', () => {
+  const add = button(form, 'trajectory.add', () => {
     const points = settings().points;
     const last = points.at(-1);
     const index = points.length - 1;
@@ -226,7 +236,7 @@ export function bindTrajectoryControls(root, scene, signal, {
     const midpoint = Object.fromEntries(['x', 'y', 'z'].map((axis) => [axis, (last[axis] + previous[axis]) / 2]));
     edit({ points: [...points.slice(0, -1), midpoint, last] });
   });
-  button(form, 'Restaurar trajetória padrão', () => {
+  button(form, 'trajectory.restore', () => {
     graphic.cancel();
     try {
       scene.setTrajectory(entity, null);
@@ -238,18 +248,36 @@ export function bindTrajectoryControls(root, scene, signal, {
 
   const local = document.createElement('fieldset');
   const legend = document.createElement('legend');
-  legend.textContent = 'Reprodução nesta sessão';
+  bindText(legend, 'trajectory.playback');
   local.append(legend);
-  for (const [action, label] of Object.entries({ play: 'Reproduzir', pause: 'Pausar', restart: 'Reiniciar' })) {
-    button(local, label, () => scene.changeTrajectoryPlayback(action));
+  for (const action of ['play', 'pause', 'restart']) {
+    button(local, `trajectory.${action}`, () => scene.changeTrajectoryPlayback(action));
   }
-  const { input: helper } = field(local, 'Exibir percurso e pontos (verde: início, vermelho: fim)', { checkbox: true });
+  const { input: helper } = field(local, 'trajectory.helper', { checkbox: true });
   helper.addEventListener('change', () => scene.setTrajectoryHelper(helper.checked), { signal });
   const legendText = document.createElement('p');
   legendText.className = 'geometry-description';
-  legendText.textContent = 'A seta indica o sentido inicial. Em percursos fechados, início e fim coincidem.';
+  bindText(legendText, 'trajectory.direction');
   local.append(legendText);
   fields.append(local);
+
+  function translateExpand() {
+    expand.textContent = t(expand.getAttribute('aria-expanded') === 'true' ? 'points.collapse' : 'points.expand');
+  }
+  function translateHint(plane) {
+    if (!Object.hasOwn(planes, plane)) return;
+    const third = ['x', 'y', 'z'].find((axis) => !plane.includes(axis)).toUpperCase();
+    const instruction = t('trajectory.drag', { plane: planes[plane], third });
+    if (hint.textContent !== instruction) hint.textContent = instruction;
+  }
+  translateExpand();
+  i18n.subscribe(() => {
+    for (const { node, key, values } of localized) node.textContent = t(key, values);
+    diagram.setAttribute('aria-label', t('trajectory.diagram'));
+    translateExpand();
+    translateHint(projection.value);
+    if (!entity) report(t('trajectory.noSelection'));
+  }, signal);
 
   function cancel(id) {
     if (id === undefined || entity?.id === id) graphic.cancel();
@@ -266,7 +294,7 @@ export function bindTrajectoryControls(root, scene, signal, {
       entity = next;
       locked = nextLocked;
       if (old) cancel(old.id);
-      report(next ? '' : 'Selecione um objeto para configurar o percurso.');
+      report(next ? '' : t('trajectory.noSelection'));
     }
     entity = next;
     locked = nextLocked;
@@ -306,9 +334,7 @@ export function bindTrajectoryControls(root, scene, signal, {
       drawnConfig = draft;
       drawnPlane = plane;
     }
-    const third = ['x', 'y', 'z'].find((axis) => !plane.includes(axis)).toUpperCase();
-    const instruction = `Arraste um ponto para editar ${planes[plane]}. O eixo ${third} é preservado. Use Enter para abrir os campos. Números juntos indicam pontos sobrepostos.`;
-    if (hint.textContent !== instruction) hint.textContent = instruction;
+    translateHint(plane);
     graphic.update(draft.points.map(project), drawnCurve, selectedPoint, true);
     if (fit) graphic.reframe();
   }

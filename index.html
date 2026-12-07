@@ -54,45 +54,45 @@
       </header>
       <div class="room-end-notice" data-room-ended hidden>
         <p data-room-end-notice role="status"></p>
-        <button class="object-action" type="button" data-export-ended-scene hidden>Exportar cena agora</button>
+        <button class="object-action" type="button" data-export-ended-scene hidden><span data-i18n="controls.exportNow">Exportar cena agora</span></button>
       </div>
 
       <dialog id="collaboration-dialog" class="collaboration-dialog" aria-labelledby="collaboration-title">
         <form id="collaboration-form" method="dialog">
           <p class="eyebrow">LABORATÓRIO COMPARTILHADO</p>
           <h2 id="collaboration-title" data-i18n="room.dialog">Entrar na colaboração</h2>
-          <label for="collaboration-mode">Como você quer participar?</label>
+          <label for="collaboration-mode" data-i18n="dialog.participation">Como você quer participar?</label>
           <select id="collaboration-mode" class="geometry-select">
-            <option value="public">Entrar na sala pública</option>
-            <option value="create">Criar sala temporária</option>
-            <option value="join">Entrar em sala temporária por código</option>
+            <option value="public" data-i18n="dialog.joinPublic">Entrar na sala pública</option>
+            <option value="create" data-i18n="dialog.createTemporary">Criar sala temporária</option>
+            <option value="join" data-i18n="dialog.joinTemporary">Entrar em sala temporária por código</option>
           </select>
           <p data-room-availability role="status"></p>
-          <label for="collaboration-name">Nome de exibição</label>
+          <label for="collaboration-name" data-i18n="dialog.displayName">Nome de exibição</label>
           <input id="collaboration-name" name="displayName" maxlength="32" required autocomplete="nickname" />
           <div data-room-create hidden>
-            <label for="temporary-room-name">Nome da sala</label>
+            <label for="temporary-room-name" data-i18n="dialog.roomName">Nome da sala</label>
             <input id="temporary-room-name" maxlength="64" />
-            <label for="temporary-scene-source">Cena inicial</label>
+            <label for="temporary-scene-source" data-i18n="dialog.seed">Cena inicial</label>
             <select id="temporary-scene-source" class="geometry-select">
-              <option value="empty">Cena vazia</option>
-              <option value="current">Usar minha cena individual atual</option>
-              <option value="file">Importar arquivo JSON</option>
+              <option value="empty" data-i18n="dialog.emptySeed">Cena vazia</option>
+              <option value="current" data-i18n="dialog.individualSeed">Usar minha cena individual atual</option>
+              <option value="file" data-i18n="dialog.jsonSeed">Importar arquivo JSON</option>
             </select>
             <div data-room-seed-file hidden>
-              <label for="temporary-scene-file">Arquivo de cena</label>
+              <label for="temporary-scene-file" data-i18n="dialog.sceneFile">Arquivo de cena</label>
               <input type="file" id="temporary-scene-file" accept=".json,application/json" />
               <p data-room-seed-status role="status"></p>
             </div>
             <p>A sala dura até 24 horas e expira após duas horas sem participantes. Capacidade de até <span data-room-create-capacity>10</span> participantes.</p>
           </div>
           <div data-room-join hidden>
-            <label for="temporary-room-code">Código de oito caracteres</label>
+            <label for="temporary-room-code" data-i18n="dialog.code">Código de oito caracteres</label>
             <input id="temporary-room-code" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="32" />
           </div>
           <p id="collaboration-message" class="collaboration-message" role="status" aria-live="polite"></p>
           <div class="collaboration-dialog-actions">
-            <button class="object-action" type="button" data-collaboration-local>Continuar no modo individual</button>
+            <button class="object-action" type="button" data-collaboration-local data-i18n="dialog.continueIndividual">Continuar no modo individual</button>
             <button class="collaboration-submit" type="submit">Entrar na sala pública</button>
           </div>
         </form>
@@ -100,21 +100,21 @@
 
       <dialog id="delete-entity-dialog" class="collaboration-dialog" aria-labelledby="delete-entity-title" aria-describedby="delete-entity-description">
         <form method="dialog">
-          <h2 id="delete-entity-title">Excluir objeto compartilhado?</h2>
+          <h2 id="delete-entity-title" data-i18n="dialog.deleteTitle">Excluir objeto compartilhado?</h2>
           <p id="delete-entity-description">O objeto <strong data-delete-entity-name></strong> será excluído para todos os participantes. A ação não poderá ser desfeita.</p>
           <div class="collaboration-dialog-actions">
-            <button class="object-action" type="button" data-delete-entity-cancel autofocus>Cancelar</button>
-            <button class="object-action object-action--danger" type="submit">Excluir objeto</button>
+            <button class="object-action" type="button" data-delete-entity-cancel autofocus data-i18n="dialog.cancel">Cancelar</button>
+            <button class="object-action object-action--danger" type="submit"><span data-i18n="controls.delete">Excluir objeto</span></button>
           </div>
         </form>
       </dialog>
 
       <dialog id="scene-export-dialog" class="collaboration-dialog" aria-labelledby="scene-export-title">
         <form>
-          <h2 id="scene-export-title">Exportar cena em JSON</h2>
-          <label for="scene-export-name">Nome do arquivo</label>
+          <h2 id="scene-export-title" data-i18n="dialog.exportTitle">Exportar cena em JSON</h2>
+          <label for="scene-export-name" data-i18n="dialog.fileName">Nome do arquivo</label>
           <input id="scene-export-name" name="filename" maxlength="100" autocomplete="off" />
-          <p data-export-pending hidden>Há alterações sem confirmação. O arquivo contém somente o estado confirmado disponível.</p>
+          <p data-export-pending hidden data-i18n="dialog.confirmedOnly">Há alterações sem confirmação. O arquivo contém somente o estado confirmado disponível.</p>
           <div data-export-exclusions hidden>
             <p>Os seguintes modelos particulares ficarão fora do arquivo. Guarde os arquivos originais para reutilizá-los.</p>
             <ul></ul>
@@ -125,22 +125,22 @@
           </div>
           <p class="collaboration-message" data-export-error role="status"></p>
           <div class="collaboration-dialog-actions">
-            <button class="object-action" type="button" data-export-cancel>Cancelar</button>
-            <button class="collaboration-submit" type="submit">Baixar JSON</button>
+            <button class="object-action" type="button" data-export-cancel data-i18n="dialog.cancel">Cancelar</button>
+            <button class="collaboration-submit" type="submit" data-i18n="dialog.download">Baixar JSON</button>
           </div>
         </form>
       </dialog>
 
       <dialog id="scene-import-dialog" class="collaboration-dialog" aria-labelledby="scene-import-title">
-        <h2 id="scene-import-title">Importar cena</h2>
+        <h2 id="scene-import-title"><span data-i18n="controls.importScene">Importar cena</span></h2>
         <p>A importação substituirá a cena individual atual, incluindo os modelos particulares abertos.</p>
-        <label for="scene-import-file">Arquivo de cena JSON</label>
+        <label for="scene-import-file" data-i18n="dialog.jsonFile">Arquivo de cena JSON</label>
         <input id="scene-import-file" type="file" accept=".json,application/json" />
         <p data-import-details role="status"></p>
         <div class="collaboration-dialog-actions">
-          <button class="object-action" type="button" data-import-export-backup>Exportar cena atual</button>
-          <button class="object-action" type="button" data-import-cancel>Cancelar</button>
-          <button class="collaboration-submit" type="button" data-import-apply disabled>Substituir cena</button>
+          <button class="object-action" type="button" data-import-export-backup><span data-i18n="controls.exportCurrent">Exportar cena atual</span></button>
+          <button class="object-action" type="button" data-import-cancel data-i18n="dialog.cancel">Cancelar</button>
+          <button class="collaboration-submit" type="button" data-import-apply disabled data-i18n="dialog.replace">Substituir cena</button>
         </div>
       </dialog>
 
@@ -168,7 +168,7 @@
             <h2 id="chat-title">Chat</h2>
             <button class="object-action" type="button" data-chat-close data-i18n="chat.close">Recolher</button>
           </header>
-          <div class="chat-tabs" role="tablist" aria-label="Canal de chat">
+          <div class="chat-tabs" role="tablist" aria-label="Canal de chat" data-i18n-label="chat.channels">
             <button id="chat-global-tab" class="object-action" type="button" role="tab" aria-selected="true"
               aria-controls="chat-content" data-chat-tab="0"><span data-i18n="chat.global">Global</span> <span data-chat-unread hidden></span></button>
             <button id="chat-room-tab" class="object-action" type="button" role="tab" aria-selected="false"
@@ -176,10 +176,10 @@
           </div>
           <section class="chat-content" id="chat-content" role="tabpanel" aria-labelledby="chat-global-tab">
             <p data-chat-room-name hidden></p>
-            <p class="chat-hint">Nomes de exibição não verificados. Histórico de até 100 mensagens, retidas por até 24 horas.</p>
+            <p class="chat-hint" data-i18n="chat.notice">Nomes de exibição não verificados. Histórico de até 100 mensagens, retidas por até 24 horas.</p>
             <div class="chat-status">
               <p data-chat-status role="status"></p>
-              <button class="object-action" type="button" data-chat-leave hidden>Sair do Global</button>
+              <button class="object-action" type="button" data-chat-leave hidden data-i18n="chat.leave">Sair do Global</button>
             </div>
             <form data-chat-join>
               <label data-chat-name-label><span data-i18n="chat.displayName">Nome de exibição</span>
@@ -189,16 +189,16 @@
             </form>
             <div class="chat-history" tabindex="0" aria-label="Histórico de mensagens">
               <button class="object-action" type="button" data-chat-older hidden>Carregar mensagens anteriores</button>
-              <p data-chat-empty hidden>Nenhuma mensagem neste canal.</p>
+              <p data-chat-empty hidden data-i18n="chat.empty">Nenhuma mensagem neste canal.</p>
               <ol data-chat-messages></ol>
             </div>
-            <button class="object-action chat-new" type="button" data-chat-new hidden>Ver novas mensagens</button>
+            <button class="object-action chat-new" type="button" data-chat-new hidden data-i18n="chat.newMessages">Ver novas mensagens</button>
             <form class="chat-compose" data-chat-compose hidden>
               <label for="chat-text" data-i18n="chat.message">Mensagem</label>
               <textarea id="chat-text" rows="2" maxlength="1000" aria-describedby="chat-count"></textarea>
               <div class="chat-actions">
                 <span id="chat-count"></span>
-                <button class="object-action" type="button" data-chat-discard hidden>Limpar rascunho</button>
+                <button class="object-action" type="button" data-chat-discard hidden data-i18n="chat.clearDraft">Limpar rascunho</button>
                 <button class="object-action" type="submit" data-chat-send>Enviar</button>
               </div>
             </form>
@@ -284,12 +284,12 @@
           <p id="object-action-message" class="object-action-message" role="status" aria-live="polite" hidden></p>
           <div class="room-expiration-warning" data-room-expiration-warning hidden>
             <p data-room-expiration-text role="status"></p>
-            <button class="object-action" type="button" data-export-expiring-scene>Exportar cena agora</button>
+            <button class="object-action" type="button" data-export-expiring-scene><span data-i18n="controls.exportNow">Exportar cena agora</span></button>
           </div>
           <div class="controls-scroll" data-controls-scroll>
             <div id="controls-scene" role="tabpanel" aria-labelledby="controls-tab-scene" data-control-panel="scene">
               <details class="control-category scene-objects-controls" name="controls-scene" data-control-section="entities" open>
-                <summary id="scene-objects-title" tabindex="-1" class="control-section-title">Objetos da cena</summary>
+                <summary id="scene-objects-title" tabindex="-1" class="control-section-title"><span data-i18n="controls.sceneObjects">Objetos da cena</span></summary>
                 <div class="add-object-options" role="group" aria-label="Adicionar objeto à cena">
                   <select id="add-object-shape" class="geometry-select" aria-label="Forma do novo objeto" data-i18n-label="controls.form"></select>
                   <button class="add-object-option" type="button" data-add-object data-i18n="controls.add">Adicionar</button>
@@ -306,8 +306,8 @@
               <details class="control-category" name="controls-scene" data-control-section="files">
                 <summary class="control-section-title" data-i18n="controls.section.files">Arquivos da cena</summary>
               <div class="scene-file-actions">
-                <button class="object-action" type="button" data-export-current-scene>Exportar cena</button>
-                <button class="object-action" type="button" data-import-scene>Importar cena</button>
+                <button class="object-action" type="button" data-export-current-scene><span data-i18n="controls.exportScene">Exportar cena</span></button>
+                <button class="object-action" type="button" data-import-scene><span data-i18n="controls.importScene">Importar cena</span></button>
                 <button class="education-inline object-action" type="button" data-education-topic="scene"
                   aria-label="Ajuda sobre os arquivos de cena" title="Ajuda sobre os arquivos de cena"
                   aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
@@ -320,7 +320,7 @@
                   aria-label="Ajuda sobre modelos 3D" title="Ajuda sobre modelos 3D"
                   aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
               <details class="control-category" data-model-import name="controls-scene" data-control-section="models">
-                <summary class="control-section-title">Modelos 3D</summary>
+                <summary class="control-section-title"><span data-i18n="controls.models">Modelos 3D</span></summary>
                 <p class="geometry-description">GLB reúne a hierarquia e os recursos em um arquivo binário. O glTF em JSON precisa trazer buffers e imagens em Base64. Arquivos particulares ficam somente no modo local.</p>
                 <p class="geometry-description">Malhas triangulares estáticas, PNG/JPEG incorporados, até 4 MiB por arquivo e até 512 KiB de JSON. Animações internas, recursos separados, URLs externas e extensões não são aceitos.</p>
                 <label class="geometry-field">Importar arquivo particular
@@ -340,20 +340,20 @@
               </div>
 
               <details class="control-category participants-controls" name="controls-scene" data-control-section="participants">
-                <summary id="participants-title" class="control-section-title">Participantes na sala</summary>
+                <summary id="participants-title" class="control-section-title"><span data-i18n="controls.participants">Participantes na sala</span></summary>
                 <div class="active-room" data-active-room hidden>
                   <strong data-active-room-name></strong>
                   <p data-room-occupancy></p>
                   <div data-active-temporary hidden>
-                    <p>Código <code data-active-room-code></code></p>
-                    <p>Tempo restante <output data-room-remaining aria-live="off"></output></p>
+                    <p><span data-i18n="controls.code">Código</span> <code data-active-room-code></code></p>
+                    <p><span data-i18n="controls.remaining">Tempo restante</span> <output data-room-remaining aria-live="off"></output></p>
                     <div class="room-copy-actions">
                       <button type="button" class="object-action" data-copy-room-code>Copiar código</button>
-                      <button type="button" class="object-action" data-copy-room-link>Copiar convite</button>
+                      <button type="button" class="object-action" data-copy-room-link><span data-i18n="controls.copyInvite">Copiar convite</span></button>
                     </div>
                     <p data-room-copy-message role="status"></p>
                     <div data-room-management hidden>
-                      <button type="button" class="object-action object-action--danger" data-close-temporary-room>Encerrar sala</button>
+                      <button type="button" class="object-action object-action--danger" data-close-temporary-room><span data-i18n="controls.closeRoom">Encerrar sala</span></button>
                     </div>
                   </div>
                 </div>
@@ -367,16 +367,16 @@
                 <summary class="control-section-title" data-i18n="controls.section.actions">Ações do objeto</summary>
                 <div class="object-management-actions">
                   <button class="object-action" type="button" data-duplicate-object disabled>
-                    Duplicar objeto
+                    <span data-i18n="controls.duplicate">Duplicar objeto</span>
                   </button>
                   <button class="object-action object-action--danger" type="button" data-delete-object disabled>
-                    Excluir objeto
+                    <span data-i18n="controls.delete">Excluir objeto</span>
                   </button>
                   <button class="object-action" type="button" data-copy-properties disabled>
-                    Copiar propriedades
+                    <span data-i18n="controls.copyProperties">Copiar propriedades</span>
                   </button>
                   <button class="object-action" type="button" data-apply-properties disabled>
-                    Aplicar propriedades
+                    <span data-i18n="controls.applyProperties">Aplicar propriedades</span>
                   </button>
                 </div>
               </details>
@@ -386,14 +386,14 @@
                   aria-label="Ajuda sobre transformações" title="Ajuda sobre transformações"
                   aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
               <details class="control-category object-movement-controls" name="controls-object" data-control-section="position" open>
-                <summary id="movement-title" class="control-section-title">Posicionamento</summary>
+                <summary id="movement-title" class="control-section-title"><span data-i18n="controls.positioning">Posicionamento</span></summary>
                 <button
                   class="movement-toggle"
                   type="button"
                   data-transform-mode="translate"
                   aria-pressed="false"
                 >
-                  Mover objeto
+                  <span data-i18n="controls.move">Mover objeto</span>
                 </button>
                 <button
                   class="movement-toggle"
@@ -401,7 +401,7 @@
                   data-transform-mode="rotate"
                   aria-pressed="false"
                 >
-                  Girar objeto
+                  <span data-i18n="controls.rotate">Girar objeto</span>
                 </button>
                 <button
                   class="movement-toggle"
@@ -409,12 +409,12 @@
                   data-transform-mode="scale"
                   aria-pressed="false"
                 >
-                  Redimensionar objeto
+                  <span data-i18n="controls.scale">Redimensionar objeto</span>
                 </button>
-                <label class="geometry-field view-field" for="transform-space">Coordenadas do gizmo</label>
+                <label class="geometry-field view-field" for="transform-space"><span data-i18n="controls.gizmoSpace">Coordenadas do gizmo</span></label>
                 <select id="transform-space" class="geometry-select" aria-describedby="transform-space-status">
-                  <option value="world">Globais (World)</option>
-                  <option value="local">Locais (Local)</option>
+                  <option value="world" data-i18n="controls.world">Globais (World)</option>
+                  <option value="local" data-i18n="controls.local">Locais (Local)</option>
                 </select>
                 <p id="transform-space-status" class="geometry-description" aria-live="polite">Em uso: globais.</p>
               </details>
@@ -426,12 +426,12 @@
                   aria-label="Ajuda sobre geometrias" title="Ajuda sobre geometrias"
                   aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
               <details class="control-category object-controls" data-geometry-panel name="controls-object" data-control-section="geometry">
-                <summary id="objects-title" class="control-section-title">Geometria do objeto</summary>
-                <label class="geometry-field" for="object-shape">Forma</label>
+                <summary id="objects-title" class="control-section-title"><span data-i18n="controls.objectGeometry">Geometria do objeto</span></summary>
+                <label class="geometry-field" for="object-shape"><span data-i18n="controls.shape">Forma</span></label>
                 <select id="object-shape" class="geometry-select" disabled></select>
                 <p class="geometry-description">Os parâmetros definem a malha. Para mudar a escala do objeto, use Posicionamento.</p>
                 <div data-geometry-fields></div>
-                <button class="reset-appearance" type="button" data-reset-geometry disabled>Restaurar parâmetros</button>
+                <button class="reset-appearance" type="button" data-reset-geometry disabled><span data-i18n="controls.restoreParameters">Restaurar parâmetros</span></button>
                 <p class="object-action-message" data-geometry-message role="status" hidden></p>
               </details>
 
@@ -442,53 +442,53 @@
                   aria-label="Ajuda sobre materiais" title="Ajuda sobre materiais"
                   aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
               <details class="control-category appearance-controls" name="controls-object" data-control-section="appearance">
-                <summary id="appearance-title" class="control-section-title">Aparência</summary>
+                <summary id="appearance-title" class="control-section-title"><span data-i18n="controls.appearance">Aparência</span></summary>
                 <p class="geometry-description" data-model-appearance hidden>A aparência original do modelo é preservada. Materiais, shaders e cópia de propriedades ficam desabilitados para esta hierarquia.</p>
 
-                <label class="geometry-field" for="material-kind">Modelo de material</label>
+                <label class="geometry-field" for="material-kind"><span data-i18n="controls.material">Modelo de material</span></label>
                 <select id="material-kind" class="geometry-select" data-material-property="kind">
-                  <option value="basic">Basic · cor sem iluminação</option>
-                  <option value="phong">Phong · brilho especular</option>
+                  <option value="basic" data-i18n="controls.basic">Basic · cor sem iluminação</option>
+                  <option value="phong" data-i18n="controls.phong">Phong · brilho especular</option>
                   <option value="standard" selected>Standard · PBR</option>
-                  <option value="shader">Shader · efeito procedural</option>
+                  <option value="shader" data-i18n="controls.shader">Shader · efeito procedural</option>
                 </select>
 
                 <div class="color-presets" role="group" aria-label="Cores predefinidas">
                   <button class="color-option" type="button" data-object-color="#6c8cff" aria-pressed="true">
                     <span class="color-swatch color-swatch--blue" aria-hidden="true"></span>
-                    Azul
+                    <span data-i18n="controls.blue">Azul</span>
                   </button>
                   <button class="color-option" type="button" data-object-color="#f06b6b" aria-pressed="false">
                     <span class="color-swatch color-swatch--red" aria-hidden="true"></span>
-                    Vermelho
+                    <span data-i18n="controls.red">Vermelho</span>
                   </button>
                   <button class="color-option" type="button" data-object-color="#54c88a" aria-pressed="false">
                     <span class="color-swatch color-swatch--green" aria-hidden="true"></span>
-                    Verde
+                    <span data-i18n="controls.green">Verde</span>
                   </button>
                   <button class="color-option" type="button" data-object-color="#f1c75b" aria-pressed="false">
                     <span class="color-swatch color-swatch--yellow" aria-hidden="true"></span>
-                    Amarelo
+                    <span data-i18n="controls.yellow">Amarelo</span>
                   </button>
                   <button class="color-option" type="button" data-object-color="#a879e8" aria-pressed="false">
                     <span class="color-swatch color-swatch--purple" aria-hidden="true"></span>
-                    Roxo
+                    <span data-i18n="controls.purple">Roxo</span>
                   </button>
                 </div>
 
                 <label class="custom-color-control" for="custom-object-color">
-                  <span>Cor personalizada</span>
+                  <span><span data-i18n="controls.customColor">Cor personalizada</span></span>
                   <input id="custom-object-color" type="color" value="#6c8cff" aria-label="Escolha uma cor personalizada para o objeto" />
                 </label>
 
                 <div class="material-mode-control">
-                  <span class="mode-label">Exibição da malha</span>
+                  <span class="mode-label"><span data-i18n="controls.meshDisplay">Exibição da malha</span></span>
                   <div class="material-mode-options" role="group" aria-label="Modo de exibição do material">
                     <button class="mode-option" type="button" data-material-mode="solid" aria-pressed="true">
-                      Sólido
+                      <span data-i18n="controls.solid">Sólido</span>
                     </button>
                     <button class="mode-option" type="button" data-material-mode="wireframe" aria-pressed="false">
-                      Aramado
+                      <span data-i18n="controls.wireframe">Aramado</span>
                     </button>
                   </div>
                 </div>
@@ -497,27 +497,27 @@
                 <p class="object-action-message" role="status" data-shader-status hidden></p>
 
                 <fieldset class="appearance-group" data-shader-panel hidden>
-                  <legend>Shader predefinido
+                  <legend><span data-i18n="controls.shaderPreset">Shader predefinido</span>
                     <button class="education-inline object-action" type="button" data-education-topic="shaders"
                       aria-label="Ajuda sobre shaders e GLSL" title="Ajuda sobre shaders e GLSL"
                       aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
                   </legend>
-                  <label class="geometry-field">Efeito
+                  <label class="geometry-field"><span data-i18n="controls.effect">Efeito</span>
                     <select class="geometry-select" data-shader-select></select>
                   </label>
                   <p class="geometry-description" data-shader-description></p>
                   <div data-shader-fields></div>
-                  <button class="object-action" type="button" data-shader-reset>Restaurar parâmetros do shader</button>
+                  <button class="object-action" type="button" data-shader-reset><span data-i18n="controls.restoreShader">Restaurar parâmetros do shader</span></button>
                   <details class="inspection-group shader-source">
-                    <summary>Consultar código GLSL</summary>
+                    <summary><span data-i18n="controls.viewGLSL">Consultar código GLSL</span></summary>
                     <p class="geometry-description">O Vertex Shader lê atributos como posição, normal e UV. A GPU interpola os valores enviados ao Fragment Shader, que calcula a cor. Uniforms são parâmetros constantes durante cada desenho, como cores e fase.</p>
                     <label>Vertex Shader<textarea rows="8" spellcheck="false" data-shader-source="vertexShader" readonly></textarea></label>
                     <label>Fragment Shader<textarea rows="8" spellcheck="false" data-shader-source="fragmentShader" readonly></textarea></label>
-                    <button class="object-action" type="button" data-shader-copy>Copiar código GLSL</button>
+                    <button class="object-action" type="button" data-shader-copy><span data-i18n="controls.copyGLSL">Copiar código GLSL</span></button>
                   </details>
                 </fieldset>
                 <fieldset class="appearance-group" data-image-texture-panel>
-                  <legend>Textura de cor
+                  <legend><span data-i18n="controls.colorTexture">Textura de cor</span>
                     <button class="education-inline object-action" type="button" data-education-topic="textures"
                       aria-label="Ajuda sobre texturas e coordenadas UV" title="Ajuda sobre texturas e coordenadas UV"
                       aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
@@ -528,14 +528,14 @@
                 </fieldset>
 
                 <fieldset class="appearance-group" data-texture-mapping hidden>
-                  <legend>Mapeamento UV</legend>
+                  <legend><span data-i18n="controls.uv">Mapeamento UV</span></legend>
                   <p class="geometry-description">Repita ou desloque a imagem nos eixos U e V. A rotação usa o centro da imagem.</p>
                   <div data-texture-fields></div>
-                  <button class="reset-appearance" type="button" data-reset-texture>Restaurar mapeamento</button>
+                  <button class="reset-appearance" type="button" data-reset-texture><span data-i18n="controls.resetUV">Restaurar mapeamento</span></button>
                 </fieldset>
 
                 <button class="reset-appearance" type="button" data-reset-appearance>
-                  Restaurar aparência
+                  <span data-i18n="controls.resetAppearance">Restaurar aparência</span>
                 </button>
               </details>
 
@@ -547,7 +547,7 @@
                   aria-label="Ajuda sobre ambientes e composição da cena" title="Ajuda sobre ambientes e composição da cena"
                   aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
               <details class="control-category" data-environments name="controls-environment" data-control-section="presets" open>
-                <summary class="control-section-title">Ambientes e demonstrações</summary>
+                <summary class="control-section-title"><span data-i18n="controls.environments">Ambientes e demonstrações</span></summary>
                 <label class="geometry-field">Ambiente
                   <select class="geometry-select" data-environment-select></select>
                 </label>
@@ -558,18 +558,18 @@
                 <p class="geometry-description" data-environment-description></p>
                 <p class="geometry-description" data-environment-objective></p>
                 <div class="environment-actions">
-                  <button class="object-action" type="button" data-environment-add>Adicionar à cena</button>
-                  <button class="object-action" type="button" data-environment-replace>Substituir a cena</button>
-                  <button class="object-action" type="button" data-environment-frame disabled>Enquadrar demonstração</button>
+                  <button class="object-action" type="button" data-environment-add><span data-i18n="controls.addToScene">Adicionar à cena</span></button>
+                  <button class="object-action" type="button" data-environment-replace><span data-i18n="controls.replace">Substituir a cena</span></button>
+                  <button class="object-action" type="button" data-environment-frame disabled><span data-i18n="controls.frameDemo">Enquadrar demonstração</span></button>
                 </div>
                 <p class="geometry-description" role="status" aria-live="polite" data-environment-status></p>
                 <dialog class="collaboration-dialog" data-environment-dialog aria-labelledby="environment-replace-title">
                   <form method="dialog">
-                    <h2 id="environment-replace-title">Substituir a cena?</h2>
+                    <h2 id="environment-replace-title" data-i18n="dialog.replaceTitle">Substituir a cena?</h2>
                     <p>Os objetos e efeitos atuais serão removidos. A iluminação, o piso e a grade serão substituídos pelas configurações do ambiente.</p>
                     <div class="collaboration-dialog-actions">
-                      <button class="object-action" value="cancel" autofocus>Cancelar</button>
-                      <button class="object-action object-action--danger" value="replace">Confirmar substituição</button>
+                      <button class="object-action" value="cancel" autofocus data-i18n="dialog.cancel">Cancelar</button>
+                      <button class="object-action object-action--danger" value="replace" data-i18n="dialog.confirmReplace">Confirmar substituição</button>
                     </div>
                   </form>
                 </dialog>
@@ -577,9 +577,9 @@
               </div>
 
               <details class="control-category lighting-controls" name="controls-environment" data-control-section="lighting">
-                <summary id="lighting-title" class="control-section-title">Iluminação</summary>
+                <summary id="lighting-title" class="control-section-title"><span data-i18n="controls.lighting">Iluminação</span></summary>
                 <div data-lighting-groups></div>
-                <button class="reset-appearance reset-lighting" type="button" data-reset-lighting>Restaurar toda a iluminação</button>
+                <button class="reset-appearance reset-lighting" type="button" data-reset-lighting><span data-i18n="controls.resetLighting">Restaurar toda a iluminação</span></button>
                 <p class="object-action-message" data-lighting-message role="status" hidden></p>
               </details>
 
@@ -588,26 +588,26 @@
                   aria-label="Ajuda sobre partículas" title="Ajuda sobre partículas"
                   aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
               <details class="control-category particle-controls" name="controls-environment" data-control-section="particles">
-                <summary class="control-section-title">Partículas</summary>
+                <summary class="control-section-title"><span data-i18n="controls.particles">Partículas</span></summary>
                 <p class="geometry-description">Cada efeito anima pontos. A simulação roda neste navegador.</p>
                 <div class="add-object-options">
                   <select class="geometry-select" data-particle-add-type aria-label="Tipo de efeito para adicionar"></select>
-                  <button class="add-object-option" type="button" data-particle-add>Adicionar efeito</button>
+                  <button class="add-object-option" type="button" data-particle-add><span data-i18n="controls.addEffect">Adicionar efeito</span></button>
                 </div>
                 <p class="geometry-description"><output data-particle-count aria-live="polite"></output></p>
                 <p class="object-action-message" data-particle-message role="status" hidden></p>
-                <label class="geometry-field" for="particle-selection">Efeito selecionado</label>
+                <label class="geometry-field" for="particle-selection"><span data-i18n="controls.selectedEffect">Efeito selecionado</span></label>
                 <select id="particle-selection" class="geometry-select" data-particle-selection></select>
                 <div data-particle-editor hidden>
-                  <label class="geometry-field view-field" for="particle-type">Tipo do efeito</label>
+                  <label class="geometry-field view-field" for="particle-type"><span data-i18n="controls.effectType">Tipo do efeito</span></label>
                   <select id="particle-type" class="geometry-select" data-particle-type></select>
                   <p class="geometry-description" data-particle-hint></p>
                   <div data-particle-fields></div>
                   <div class="object-management-actions view-framing">
-                    <button type="button" class="object-action" data-particle-play>Pausar neste navegador</button>
-                    <button type="button" class="object-action" data-particle-restart>Reiniciar simulação local</button>
-                    <button type="button" class="object-action" data-particle-reset>Restaurar parâmetros</button>
-                    <button type="button" class="object-action object-action--danger" data-particle-remove>Remover efeito</button>
+                    <button type="button" class="object-action" data-particle-play><span data-i18n="controls.pauseLocal">Pausar neste navegador</span></button>
+                    <button type="button" class="object-action" data-particle-restart><span data-i18n="controls.resetSimulation">Reiniciar simulação local</span></button>
+                    <button type="button" class="object-action" data-particle-reset><span data-i18n="controls.restoreParameters">Restaurar parâmetros</span></button>
+                    <button type="button" class="object-action object-action--danger" data-particle-remove><span data-i18n="controls.removeEffect">Remover efeito</span></button>
                   </div>
                 </div>
               </details>
@@ -616,13 +616,13 @@
             </div>
             <div id="controls-motion" role="tabpanel" aria-labelledby="controls-tab-motion" data-control-panel="motion" hidden>
               <details class="control-category animation-controls" name="controls-motion" data-control-section="animation" open>
-                <summary id="animation-title" class="control-section-title">Animações</summary>
+                <summary id="animation-title" class="control-section-title"><span data-i18n="controls.animations">Animações</span></summary>
                 <div class="education-anchor education-subgroup">
                   <button class="education-trigger object-action" type="button" data-education-topic="animation"
                     aria-label="Ajuda sobre rotação automática" title="Ajuda sobre rotação automática"
                     aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
                 <details class="inspection-group" open>
-                  <summary>Rotação automática</summary>
+                  <summary><span data-i18n="controls.autoRotate">Rotação automática</span></summary>
                 <p class="animation-description">
                   A rotação é atualizada a cada quadro com base no tempo decorrido,
                   mantendo um movimento consistente em diferentes telas. Ela começa
@@ -635,15 +635,15 @@
                   data-toggle-rotation
                   aria-pressed="false"
                 >
-                  Iniciar rotação
+                  <span data-i18n="controls.startRotation">Iniciar rotação</span>
                 </button>
                 <p class="animation-status" data-animation-status role="status" aria-live="polite">
-                  Animação pausada
+                  <span data-i18n="controls.paused">Animação pausada</span>
                 </p>
 
                 <label class="range-control" for="rotation-speed">
                   <span class="range-label">
-                    <span>Velocidade da rotação</span>
+                    <span><span data-i18n="controls.rotationSpeed">Velocidade da rotação</span></span>
                     <output id="rotation-speed-value" for="rotation-speed">45°/s</output>
                   </span>
                   <input
@@ -658,7 +658,7 @@
                 </label>
 
                 <div class="rotation-axis-control">
-                  <span class="mode-label">Eixo de rotação</span>
+                  <span class="mode-label"><span data-i18n="controls.rotationAxis">Eixo de rotação</span></span>
                   <div class="rotation-axis-options" role="group" aria-label="Escolha o eixo de rotação">
                     <button class="axis-option" type="button" data-rotation-axis="x" aria-pressed="false">
                       X
@@ -673,7 +673,7 @@
                 </div>
 
                 <button class="reset-appearance reset-orientation" type="button" data-reset-orientation>
-                  Restaurar orientação
+                  <span data-i18n="controls.resetOrientation">Restaurar orientação</span>
                 </button>
                 </details>
                 </div>
@@ -682,7 +682,7 @@
                     aria-label="Ajuda sobre trajetórias de movimento" title="Ajuda sobre trajetórias de movimento"
                     aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
                 <details class="inspection-group" data-trajectory-controls>
-                  <summary>Trajetória de movimento</summary>
+                  <summary><span data-i18n="controls.motionPath">Trajetória de movimento</span></summary>
                   <p class="geometry-description">O percurso é relativo à posição base, nos eixos da cena. A duração mede uma travessia. O comprimento de arco distribui o movimento aproximadamente pela distância percorrida, mesmo quando o parâmetro da curva avança de forma irregular.</p>
                   <div data-trajectory-fields></div>
                   <p class="animation-status" data-trajectory-status role="status" aria-live="polite"></p>
@@ -696,56 +696,56 @@
                   aria-label="Ajuda sobre câmera e visualização" title="Ajuda sobre câmera e visualização"
                   aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
               <details class="control-category camera-controls" name="controls-camera" data-control-section="view" open>
-                <summary class="control-section-title">Câmera e visualização</summary>
-                <label class="geometry-field" for="camera-projection">Projeção</label>
+                <summary class="control-section-title"><span data-i18n="controls.camera">Câmera e visualização</span></summary>
+                <label class="geometry-field" for="camera-projection"><span data-i18n="controls.projection">Projeção</span></label>
                 <select id="camera-projection" class="geometry-select" aria-describedby="camera-projection-hint">
-                  <option value="perspective">Perspectiva</option>
-                  <option value="orthographic">Ortográfica</option>
+                  <option value="perspective" data-i18n="controls.perspective">Perspectiva</option>
+                  <option value="orthographic" data-i18n="controls.orthographic">Ortográfica</option>
                 </select>
                 <p id="camera-projection-hint" class="geometry-description"></p>
                 <label class="range-control" data-camera-fov>
-                  <span class="range-label"><span>Campo de visão vertical</span><output for="camera-fov">50°</output></span>
+                  <span class="range-label"><span data-i18n="controls.fov">Campo de visão vertical</span><output for="camera-fov">50°</output></span>
                   <input id="camera-fov" type="range" min="25" max="85" step="1" value="50" />
                 </label>
                 <label class="range-control" data-camera-zoom hidden>
-                  <span class="range-label"><span>Zoom ortográfico</span><output for="camera-zoom">1×</output></span>
+                  <span class="range-label"><span data-i18n="controls.zoom">Zoom ortográfico</span><output for="camera-zoom">1×</output></span>
                   <input id="camera-zoom" type="range" min="0.25" max="4" step="any" value="1" />
                 </label>
 
                 <fieldset class="appearance-group view-group">
-                  <legend>Vistas e enquadramento</legend>
+                  <legend><span data-i18n="controls.views">Vistas e enquadramento</span></legend>
                   <div class="view-actions">
-                    <button type="button" class="object-action" data-camera-view="front">Frontal</button>
-                    <button type="button" class="object-action" data-camera-view="back">Traseira</button>
-                    <button type="button" class="object-action" data-camera-view="top">Superior</button>
-                    <button type="button" class="object-action" data-camera-view="bottom">Inferior</button>
-                    <button type="button" class="object-action" data-camera-view="left">Esquerda</button>
-                    <button type="button" class="object-action" data-camera-view="right">Direita</button>
-                    <button type="button" class="object-action" data-camera-view="isometric">Isométrica</button>
+                    <button type="button" class="object-action" data-camera-view="front"><span data-i18n="controls.front">Frontal</span></button>
+                    <button type="button" class="object-action" data-camera-view="back"><span data-i18n="controls.back">Traseira</span></button>
+                    <button type="button" class="object-action" data-camera-view="top"><span data-i18n="controls.top">Superior</span></button>
+                    <button type="button" class="object-action" data-camera-view="bottom"><span data-i18n="controls.bottom">Inferior</span></button>
+                    <button type="button" class="object-action" data-camera-view="left"><span data-i18n="controls.left">Esquerda</span></button>
+                    <button type="button" class="object-action" data-camera-view="right"><span data-i18n="controls.right">Direita</span></button>
+                    <button type="button" class="object-action" data-camera-view="isometric"><span data-i18n="controls.isometric">Isométrica</span></button>
                   </div>
                   <div class="view-actions view-framing">
-                    <button type="button" class="object-action" data-frame-selected disabled>Enquadrar seleção</button>
-                    <button type="button" class="object-action" data-frame-all>Enquadrar cena</button>
+                    <button type="button" class="object-action" data-frame-selected disabled><span data-i18n="controls.frameSelection">Enquadrar seleção</span></button>
+                    <button type="button" class="object-action" data-frame-all><span data-i18n="controls.frameScene">Enquadrar cena</span></button>
                   </div>
                 </fieldset>
 
                 <fieldset class="appearance-group view-group">
-                  <legend>Posição e alvo</legend>
-                  <p class="geometry-description">Posição da câmera <output id="camera-position"></output></p>
+                  <legend><span data-i18n="controls.positionTarget">Posição e alvo</span></legend>
+                  <p class="geometry-description"><span data-i18n="controls.cameraPosition">Posição da câmera</span> <output id="camera-position"></output></p>
                   <div class="view-target" role="group" aria-label="Coordenadas do alvo">
-                    <label for="camera-target-x">Alvo X<input id="camera-target-x" data-camera-target="x" type="number" min="-10" max="10" step="any" inputmode="decimal" /></label>
-                    <label for="camera-target-y">Alvo Y<input id="camera-target-y" data-camera-target="y" type="number" min="0" max="10" step="any" inputmode="decimal" /></label>
-                    <label for="camera-target-z">Alvo Z<input id="camera-target-z" data-camera-target="z" type="number" min="-10" max="10" step="any" inputmode="decimal" /></label>
+                    <label for="camera-target-x"><span data-i18n="controls.targetX">Alvo X</span><input id="camera-target-x" data-camera-target="x" type="number" min="-10" max="10" step="any" inputmode="decimal" /></label>
+                    <label for="camera-target-y"><span data-i18n="controls.targetY">Alvo Y</span><input id="camera-target-y" data-camera-target="y" type="number" min="0" max="10" step="any" inputmode="decimal" /></label>
+                    <label for="camera-target-z"><span data-i18n="controls.targetZ">Alvo Z</span><input id="camera-target-z" data-camera-target="z" type="number" min="-10" max="10" step="any" inputmode="decimal" /></label>
                   </div>
                 </fieldset>
 
                 <fieldset class="appearance-group view-group">
-                  <legend>Eixos</legend>
-                  <p class="axis-legend"><span>X vermelho</span><span>Y verde</span><span>Z azul</span></p>
-                  <label class="custom-color-control"><span>Mostrar eixos globais</span><input type="checkbox" data-camera-axis="world" /></label>
-                  <label class="custom-color-control"><span>Mostrar eixos da seleção</span><input type="checkbox" data-camera-axis="local" /></label>
+                  <legend><span data-i18n="controls.axes">Eixos</span></legend>
+                  <p class="axis-legend"><span data-i18n="controls.redX">X vermelho</span><span data-i18n="controls.greenY">Y verde</span><span data-i18n="controls.blueZ">Z azul</span></p>
+                  <label class="custom-color-control"><span data-i18n="controls.worldAxes">Mostrar eixos globais</span><input type="checkbox" data-camera-axis="world" /></label>
+                  <label class="custom-color-control"><span data-i18n="controls.selectionAxes">Mostrar eixos da seleção</span><input type="checkbox" data-camera-axis="local" /></label>
                 </fieldset>
-                <button type="button" class="reset-appearance" data-reset-camera>Restaurar câmera padrão</button>
+                <button type="button" class="reset-appearance" data-reset-camera><span data-i18n="controls.resetCamera">Restaurar câmera padrão</span></button>
                 <p class="object-action-message" data-camera-message role="status" hidden></p>
               </details>
 
@@ -757,29 +757,29 @@
                   aria-label="Ajuda sobre o inspetor gráfico" title="Ajuda sobre o inspetor gráfico"
                   aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
               <details class="control-category inspector-controls" data-graphics-inspector name="controls-inspector" data-control-section="inspection" open>
-                <summary class="control-section-title">Inspetor de Computação Gráfica</summary>
+                <summary class="control-section-title"><span data-i18n="controls.inspector">Inspetor de Computação Gráfica</span></summary>
                 <p class="geometry-description" data-inspector-empty>Selecione um objeto para inspecionar a malha. Os dados da câmera e da cena continuam disponíveis.</p>
 
                 <details class="inspection-group" open>
-                  <summary>Geometria</summary>
+                  <summary><span data-i18n="controls.geometry">Geometria</span></summary>
                   <dl class="inspection-readout" data-inspector-geometry></dl>
                   <p class="geometry-description">Um vértice armazenado pode repetir uma posição com UV ou normal diferente. Posições únicas são agrupadas na precisão de 0,000001 unidade.</p>
                   <p class="geometry-description">A caixa e a esfera medem os vértices da malha no espaço local. A caixa conservadora é usada para limitar o posicionamento na cena.</p>
                 </details>
 
                 <details class="inspection-group" open>
-                  <summary>Auxiliares visuais</summary>
-                  <label class="custom-color-control"><span>Vértices</span><input type="checkbox" data-inspector-overlay="vertices" disabled /></label>
-                  <label class="custom-color-control"><span>Normais dos vértices</span><input type="checkbox" data-inspector-overlay="normals" disabled /></label>
-                  <label class="custom-color-control"><span>Arestas dos triângulos</span><input type="checkbox" data-inspector-overlay="edges" disabled /></label>
-                  <label class="custom-color-control"><span>Caixa envolvente</span><input type="checkbox" data-inspector-overlay="box" disabled /></label>
-                  <label class="custom-color-control"><span>Esfera envolvente</span><input type="checkbox" data-inspector-overlay="sphere" disabled /></label>
+                  <summary><span data-i18n="controls.helpers">Auxiliares visuais</span></summary>
+                  <label class="custom-color-control"><span data-i18n="controls.vertices">Vértices</span><input type="checkbox" data-inspector-overlay="vertices" disabled /></label>
+                  <label class="custom-color-control"><span data-i18n="controls.vertexNormals">Normais dos vértices</span><input type="checkbox" data-inspector-overlay="normals" disabled /></label>
+                  <label class="custom-color-control"><span data-i18n="controls.triangleEdges">Arestas dos triângulos</span><input type="checkbox" data-inspector-overlay="edges" disabled /></label>
+                  <label class="custom-color-control"><span data-i18n="controls.boundingBox">Caixa envolvente</span><input type="checkbox" data-inspector-overlay="box" disabled /></label>
+                  <label class="custom-color-control"><span data-i18n="controls.boundingSphere">Esfera envolvente</span><input type="checkbox" data-inspector-overlay="sphere" disabled /></label>
                   <p class="geometry-description" data-inspector-sampling></p>
                   <p class="geometry-description">A esfera local acompanha a escala e pode aparecer como elipsoide. As arestas são uma sobreposição independente do material.</p>
                 </details>
 
                 <details class="inspection-group" data-inspector-transforms>
-                  <summary>Transformações e matrizes</summary>
+                  <summary><span data-i18n="controls.matrices">Transformações e matrizes</span></summary>
                   <p class="geometry-description">A matriz local combina escala, rotação e translação (T × R × S). A matriz global leva as coordenadas da malha ao mundo. A base é o estado editável, e a pose visual inclui a animação.</p>
                   <dl class="inspection-readout" data-inspector-pose></dl>
                   <p class="geometry-description">A matriz de visualização leva o mundo às coordenadas da câmera. A projeção leva essas coordenadas ao volume de recorte. As tabelas mostram linhas e colunas matemáticas.</p>
@@ -787,7 +787,7 @@
                 </details>
 
                 <details class="inspection-group" open>
-                  <summary>Desempenho da cena</summary>
+                  <summary><span data-i18n="controls.performance">Desempenho da cena</span></summary>
                   <dl class="inspection-readout" data-inspector-performance></dl>
                   <canvas class="inspection-history" data-inspector-history width="220" height="44" role="img" aria-label="Histórico recente dos intervalos entre quadros"></canvas>
                   <p class="geometry-description">Histórico dos últimos 60 intervalos de quadro, com escala vertical automática.</p>

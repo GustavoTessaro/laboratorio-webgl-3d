@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { i18n } from '../src/i18n/index.js';
+import { locales } from '../src/i18n/catalogs.js';
 import { createEducationCatalog, educationCatalog } from '../src/education/catalog.js';
 import { bindEducationHelp, exampleTokens } from '../src/education/help-panel.js';
 import { createGeometry, describeGeometry, geometries } from '../src/graphics/geometries.js';
@@ -32,14 +35,49 @@ test('geometry examples follow selection, current segments and the draft or conf
   const confirmed = { type: 'sphere', geometryParameters: base.overrides };
   const old = topic.read({ entity, confirmed });
   assert.match(topic.present(old).code, /SphereGeometry\(0\.7, 22,/);
-  assert.match(old.source, /confirmados/);
+  assert.equal(old.source, 'education.geometry.confirmed');
   entity.geometryPreview = { spec: changed };
   const preview = topic.read({ entity, confirmed });
   assert.match(topic.present(preview).code, /SphereGeometry\(1\.2, 26,/);
-  assert.match(preview.source, /Prévia/);
+  assert.equal(preview.source, 'education.geometry.preview');
   assert.notEqual(old.key, preview.key);
   assert.match(topic.present(topic.read({ entity: { geometrySpec: describeGeometry('torus') } })).code, /TorusGeometry/);
-  assert.match(topic.read({ entity: { geometrySpec: changed }, confirmed }).source, /aguardando/);
+  assert.equal(topic.read({ entity: { geometrySpec: changed }, confirmed }).source, 'education.geometry.pending');
+});
+
+test('localized spatial lessons change prose without changing URLs or executable examples', () => {
+  const samples = [
+    ['geometry', { entity: { geometrySpec: describeGeometry('pyramid') } }],
+    ['transforms', {}],
+    ['camera', { camera: { projection: 'perspective', fov: 50, aspect: 1.25, near: 0.1, far: 100,
+      position: [1, 2, 3], target: [0, 0, 0] } }],
+    ['models', { entity: { privateModel: true, name: 'do-not-display.glb' } }],
+    ['inspection', {}],
+    ['lighting', { lightingGroup: 'spot' }],
+  ];
+  const prior = i18n.locale;
+  try {
+    for (const [id, context] of samples) {
+      const topic = educationCatalog.resolve(id);
+      const state = topic.read(context);
+      i18n.setLocale('pt-BR');
+      const baseline = topic.present(state);
+      const withoutComments = code => code.split('\n').filter(line => !line.startsWith('//')).join('\n');
+      for (const locale of Object.keys(locales)) {
+        i18n.setLocale(locale);
+        const lesson = topic.present(state);
+        assert.doesNotMatch(JSON.stringify(lesson), /do-not-display\.glb/);
+        assert.deepEqual(lesson.links, baseline.links);
+        assert.equal(withoutComments(lesson.code), withoutComments(baseline.code));
+        assert.notEqual(lesson.title, 'education.geometry.title');
+        if (locale !== 'pt-BR') assert.notDeepEqual(lesson.details, baseline.details);
+        const checked = spawnSync(process.execPath, ['--input-type=module', '--check'], { input: lesson.code, encoding: 'utf8' });
+        assert.equal(checked.status, 0, checked.stderr);
+      }
+    }
+  } finally {
+    i18n.setLocale(prior);
+  }
 });
 
 test('modeling examples show authored points, angles in radians and the current extrusion options', () => {
@@ -109,6 +147,7 @@ test('one help panel renders text safely, deduplicates refreshes, copies and res
   trigger.closest = (selector) => selector === '[hidden]' ? (hidden ? trigger : null) : trigger;
   const fallback = document.createElement('button');
   const triggerRoot = new EventTarget();
+  triggerRoot.querySelectorAll = () => [trigger];
   let n = 1;
   let readCount = 0;
   const copy = [];
