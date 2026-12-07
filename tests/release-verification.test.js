@@ -5,7 +5,8 @@ import { verifyBackend } from '../.github/scripts/verify-release.mjs';
 import { COLLABORATION_PROTOCOL_VERSION } from '../src/collaboration-protocol.js';
 import { SCENE_SCHEMA_VERSION } from '../src/scene-schema.js';
 
-const release = { revision: 'a'.repeat(40), protocolVersion: COLLABORATION_PROTOCOL_VERSION, sceneSchemaVersion: SCENE_SCHEMA_VERSION };
+const release = { version: '2.2.0', revision: 'a'.repeat(40),
+  protocolVersion: COLLABORATION_PROTOCOL_VERSION, sceneSchemaVersion: SCENE_SCHEMA_VERSION };
 const origin = 'https://laboratory.example';
 const result = (status, data) => new Response(JSON.stringify(data), { status });
 
@@ -35,18 +36,21 @@ test('deployment waits for both the selected backend revision and its readiness'
   assert.deepEqual(waits, [10000, 10000]);
 });
 
-test('an incompatible protocol at the expected SHA stops immediately', async () => {
-  let calls = 0;
-  await assert.rejects(verifyBackend(origin, release, {
-    wait: async () => assert.fail('deve falhar sem outra tentativa'),
-    async request(url) {
-      calls++;
-      return url.pathname === '/health/live'
-        ? result(200, { status: 'alive' })
-        : result(200, { ...release, protocolVersion: COLLABORATION_PROTOCOL_VERSION - 1 });
-    },
-  }), /incompatível/);
-  assert.equal(calls, 2);
+test('an incompatible version, protocol or schema at the expected SHA stops immediately', async () => {
+  for (const mismatch of [{ version: '2.1.1' }, { version: undefined },
+    { protocolVersion: COLLABORATION_PROTOCOL_VERSION - 1 }, { sceneSchemaVersion: SCENE_SCHEMA_VERSION - 1 }]) {
+    let calls = 0;
+    await assert.rejects(verifyBackend(origin, release, {
+      wait: async () => assert.fail('deve falhar sem outra tentativa'),
+      async request(url) {
+        calls++;
+        return url.pathname === '/health/live'
+          ? result(200, { status: 'alive' })
+          : result(200, { ...release, ...mismatch });
+      },
+    }), /incompatível/);
+    assert.equal(calls, 2);
+  }
 });
 
 test('failed connectivity exhausts a bounded number of attempts', async () => {

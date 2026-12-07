@@ -98,6 +98,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.release_sha }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -127,7 +128,7 @@ jobs:
         with:
           app-name: laboratorio-webgl-3d-api
           package: release/backend.zip
-      - name: Confirmar revisão, protocolo e prontidão do backend
+      - name: Confirmar versão, revisão, contratos e prontidão do backend
         run: node .github/scripts/verify-release.mjs backend
       - name: Publicar frontend
         uses: Azure/static-web-apps-deploy@v1

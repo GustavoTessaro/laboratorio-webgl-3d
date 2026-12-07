@@ -142,6 +142,7 @@ app.MapGet("/", () => Results.Ok(new
 {
     service = "Laboratório WebGL 3D Collaboration",
     protocolVersion = Laboratorio.Collaboration.Contracts.CollaborationProtocol.Version,
+    version = typeof(Program).Assembly.GetName().Version?.ToString(3),
     revision = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion,
     room = "laboratorio-principal",
     temporaryRoomsEnabled = temporaryService.IsEnabled,
