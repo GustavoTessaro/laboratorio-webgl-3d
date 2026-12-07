@@ -128,10 +128,13 @@ export function bindInspectorControls(root, inspector, signal) {
     display(geometry.type, facts ? (model ? facts.type : `${t(`geometry.${entity.type}`)} · ${facts.type}`) : null);
     display(geometry.hierarchy, model ? t('inspector.meshList', { count: numeric(model.info.meshes),
       names: i18n.list(model.info.meshNames.slice(0, 6)) + (model.info.meshes > 6 ? '…' : '') }) : null);
-    display(geometry.material, model ? t('inspector.originalMaterials', { count: numeric(model.info.materials) }) : entity?.mesh.material.type);
+    display(geometry.material, model ? t('modelAppearance.materialCount', {
+      original: numeric(model.info.materials), current: numeric(entity.modelAppearance.materialCount),
+    }) + ' · ' + t(entity.modelAppearance.settings ? 'modelAppearance.customized' : 'modelAppearance.original') : entity?.mesh.material.type);
     for (const key of ['vertices', 'unique', 'indices', 'triangles', 'attributes']) display(geometry[key], facts?.[key]);
-    display(geometry.indexed, facts ? t(typeof facts.indexed === 'string' ? 'inspector.indexedMixed'
-      : facts.indexed ? 'inspector.indexedYes' : 'inspector.indexedNo') : null);
+    display(geometry.indexed, model ? t('modelAppearance.meshIndices', {
+      indexed: numeric(facts.indexedMeshes), plain: numeric(facts.nonIndexedMeshes),
+    }) : facts ? t(facts.indexed ? 'inspector.indexedYes' : 'inspector.indexedNo') : null);
     display(geometry.dimensions, vector(facts?.dimensions));
     display(geometry.sphere, facts?.sphereRadius);
     display(geometry.localBox, facts?.box ? `${vector(facts.box.min)} → ${vector(facts.box.max)}` : null);
@@ -159,7 +162,7 @@ export function bindInspectorControls(root, inspector, signal) {
       : t('inspector.rotationOff')) + (motion
         ? ` · Trajetória ${entity.editingTransform || motion.paused ? 'pausada' : 'ativa'}`
         : '') : null);
-    display(sampling, model ? t('inspector.modelSample') :
+    display(sampling, model ? t('modelAppearance.modelSample') :
       t((facts?.vertices ?? 0) > INSPECTOR_SAMPLE_LIMIT ? 'inspector.sampled' : 'inspector.sample', {
         limit: numeric(INSPECTOR_SAMPLE_LIMIT), vertices: numeric(facts?.vertices ?? 0),
       }));
@@ -186,8 +189,8 @@ export function bindInspectorControls(root, inspector, signal) {
     const { entity, facts, counters, history } = sample;
     empty.hidden = Boolean(entity);
     for (const input of overlays) {
-      input.disabled = !entity || Boolean(entity.model) ||
-        (input.dataset.inspectorOverlay === 'normals' && !entity.mesh.geometry.hasAttribute('normal'));
+      input.disabled = !entity || (!entity.model &&
+        input.dataset.inspectorOverlay === 'normals' && !entity.mesh.geometry.hasAttribute('normal'));
     }
     updateGeometry(entity, facts);
     updateTransforms(sample);

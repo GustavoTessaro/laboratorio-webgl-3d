@@ -21,6 +21,7 @@ export const inspectionTopic = {
       details: [
         t('education.inspection.geometry'),
         t('education.inspection.matrices'),
+        t('modelAppearance.modelSample'),
         t('education.inspection.performance', { interval: i18n.unit(INSPECTOR_INTERVAL_MS, 'millisecond') }),
       ],
       values: value ? [{ label: t('education.inspection.vertices'), value: value.vertices }, { label: t('education.inspection.indices'), value: value.indices },

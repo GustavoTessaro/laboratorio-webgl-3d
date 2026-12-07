@@ -61,6 +61,7 @@ export const shaderTopic = {
         t('shader.lesson.vertex'),
         t('shader.lesson.fragment'),
         t('shader.lesson.limits'),
+        t('modelAppearance.waveBlocked'),
       ],
       values: localizedRows({ colorA: options.color, opacity: options.opacity, ...shader.parameters },
         key => t(key === 'opacity' ? 'appearance.opacity' : `shader.${key}`),

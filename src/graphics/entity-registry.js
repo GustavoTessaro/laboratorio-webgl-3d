@@ -11,7 +11,7 @@ import { createGeometry, describeGeometry, geometries, sameGeometryParameters } 
 import { normalizeTrajectory, sameTrajectory, trajectoryFits } from './trajectory-settings.js';
 import { advanceTrajectory, createTrajectoryMotion, createTrajectoryPose } from './trajectory-motion.js';
 import { materialHalfSize, shaderDisplacement } from './shader-settings.js';
-import { isCatalogModel, modelCatalog, PRIVATE_MODEL, validateModelBudget } from './model-settings.js';
+import { isCatalogModel, modelCatalog, modelLimits, PRIVATE_MODEL, validateModelBudget } from './model-settings.js';
 import { createModelAppearance } from './model-appearance.js';
 
 const INITIAL_ROTATION_SPEED = 45;
@@ -22,7 +22,7 @@ const spawnCoordinates = [-3.5, -1.75, 0, 1.75, 3.5]
   .flatMap((z) => [-3.5, -1.75, 0, 1.75, 3.5].map((x) => ({ x, z })))
   .filter(({ x, z }) => x !== 0 || z !== 0);
 
-export function createEntityRegistry(scene, texturePool = createTexturePool(), failedShaders, models) {
+export function createEntityRegistry(scene, texturePool = createTexturePool(), failedShaders, models, compileModelShader) {
   const entities = new Map();
   const parkedModels = new Map();
   const nameCounters = new Map();
@@ -357,7 +357,7 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     const asset = privateModel ? position?.modelAsset : catalogModel ? models?.get(type) : null;
     if ((privateModel || catalogModel) && !asset) throw new Error('O modelo 3D ainda não está disponível.');
     if (asset) {
-      validateModelBudget([...getEntities().filter((entity) => entity.model).map((entity) => entity.model.info), asset.info]);
+      validateModelBudget([...modelBudgets(), asset.info]);
     }
     const geometrySpec = asset ? { halfSize: catalogModel ? new THREE.Vector3(...modelCatalog[type].halfSize)
       : asset.halfSize, overrides: null } : describeGeometry(type, position?.geometryParameters);
@@ -396,9 +396,21 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     };
     if (asset) {
       entity.materialSettings = null;
-      entity.modelAppearance = createModelAppearance(mesh);
+      entity.modelAppearance = createModelAppearance(mesh, { pool: texturePool, compile: compileModelShader,
+        checkPixels(pixels) {
+          let total = pixels + (entities.has(id) ? 0 : asset.info.pixels);
+          for (const item of entities.values()) {
+            total += (item.model?.info.pixels ?? 0) + (item.id === id ? 0 : item.modelAppearance?.pixels ?? 0);
+          }
+          if (total > modelLimits.scenePixels) {
+            throw new GraphicValidationError('validation.modelBudget', 'Orçamento de texturas da cena excedido.');
+          }
+        },
+      });
       try {
-        if (!authoritative && privateVisible && position?.modelAppearance) entity.modelAppearance.apply(position.modelAppearance);
+        if (!authoritative && privateVisible && position?.modelAppearance) {
+          entity.modelAppearance.apply(position.modelAppearance, position.modelTexture);
+        }
       } catch (error) { releaseMesh(entity); throw error; }
     }
     else {
@@ -488,6 +500,7 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
       trajectory: source.trajectory,
       modelAsset: source.model,
       modelAppearance: source.modelAppearance?.settings,
+      modelTexture: source.modelAppearance?.texture,
     });
   }
 
@@ -584,8 +597,7 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
   function setModelAppearance(id, settings) {
     const entity = getEntity(id);
     if (!privateVisible || !entity?.modelAppearance) return false;
-    entity.modelAppearance.apply(settings);
-    return true;
+    return entity.modelAppearance.apply(settings) ?? true;
   }
 
   function canApplyCopiedProperties(id) {
@@ -722,6 +734,7 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
   function updateAnimations(delta) {
     for (const entity of entities.values()) {
       entity.materialController?.updateTime(delta);
+      entity.modelAppearance?.updateTime(delta);
       if (entity.editingTransform) continue;
       const motion = entity.trajectoryPreview === undefined ? entity.trajectoryMotion : entity.trajectoryPreview;
       if (!entity.animation.enabled && !motion) continue;
@@ -985,7 +998,16 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
   }
 
   function hasLocalPublicAppearance() {
-    return [...entities.values()].some(entity => !entity.privateModel && entity.modelAppearance?.settings);
+    return [...entities.values()].some(entity => !entity.privateModel &&
+      (entity.modelAppearance?.settings || entity.modelAppearance?.pending));
+  }
+
+  function modelBudget(entity) {
+    return { ...entity.model.info, pixels: entity.model.info.pixels + entity.modelAppearance.pixels };
+  }
+
+  function modelBudgets() {
+    return getEntities().filter(entity => entity.model).map(modelBudget);
   }
 
   function setPrivateModelsVisible(visible) {
@@ -997,6 +1019,7 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     if (!visible) {
       for (const [id, entity] of entities) {
         if (!entity.privateModel) continue;
+        entity.modelAppearance.cancelPending();
         scene.remove(entity.mesh);
         entities.delete(id);
         parkedModels.set(id, entity);
@@ -1006,7 +1029,7 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
       for (const [id, entity] of parkedModels) {
         if (capacityUsed() >= MAX_ENTITIES) break;
         try {
-          validateModelBudget([...getEntities().filter((item) => item.model).map((item) => item.model.info), entity.model.info]);
+          validateModelBudget([...modelBudgets(), modelBudget(entity)]);
         } catch {
           continue;
         }

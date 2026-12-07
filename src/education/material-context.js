@@ -8,6 +8,12 @@ const sameTexture = (first, second) => textureFields.every((key) =>
   (first?.[key] ?? MATERIAL_DEFAULTS[key]) === (second?.[key] ?? MATERIAL_DEFAULTS[key]));
 
 export function readMaterial(entity, { colorDraft, confirmed } = {}, textureOnly = false) {
+  const model = entity?.modelAppearance?.settings;
+  if (model?.material) return {
+    settings: { ...model.material, kind: model.material.kind === 'original' ? 'standard' : model.material.kind,
+      opacity: model.opacity, transparent: model.transparent },
+    color: model.tint, wireframe: model.wireframe, source: 'modelAppearance.customized',
+  };
   const available = Boolean(entity && !entity.model && !entity.privateModel && entity.type !== PRIVATE_MODEL);
   const preview = available ? entity.previewMaterialSettings : null;
   const settings = { ...MATERIAL_DEFAULTS, ...(available ? preview ?? entity.materialSettings : null) };

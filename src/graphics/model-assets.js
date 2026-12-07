@@ -151,6 +151,7 @@ function normalizedAsset(source, name, info, resources) {
   }
   const box = new Box3(halfSize.clone().negate(), halfSize.clone());
   const facts = { type: 'glTF 2.0', vertices, indices, triangles, box,
+    indexedMeshes: indexed, nonIndexedMeshes: meshNames.length - indexed,
     indexed: indexed ? (indexed === meshNames.length ? true : 'Mista') : false,
     attributes: [...attributes].join(', '), dimensions: halfSize.clone().multiplyScalar(2),
     sphereRadius: box.getBoundingSphere(new Sphere()).radius };

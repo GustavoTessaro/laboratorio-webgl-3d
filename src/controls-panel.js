@@ -43,7 +43,8 @@ export function createControlsPanel(root, sceneControls, {
     onAdvancedAdded: () => navigation.show('object', 'geometry'),
   });
   const materialControls = bindMaterialControls(root, sceneControls, signal, syncSelectedEntity, refreshAppearanceEducation);
-  const modelAppearanceControls = bindModelAppearanceControls(root, sceneControls, signal, () => refreshEducation('materials', 'models'));
+  const modelAppearanceControls = bindModelAppearanceControls(root, sceneControls, signal,
+    () => refreshEducation('materials', 'models', 'textures', 'shaders', 'inspection'));
   const cameraControls = bindCameraControls(root, sceneControls, signal, refreshEducation);
   const trajectoryControls = bindTrajectoryControls(root.querySelector('[data-trajectory-controls]'), sceneControls,
     signal, { canDragPoints, beginPointEdit, onChange: () => refreshEducation('trajectories') });
@@ -254,15 +255,17 @@ export function createControlsPanel(root, sceneControls, {
     reportObjectAction('');
   }, { signal });
 
-  applyPropertiesButton.addEventListener('click', () => {
+  applyPropertiesButton.addEventListener('click', async () => {
     const entity = sceneControls.getSelectedEntity();
     if (!entity || !sceneControls.hasCopiedProperties()) return;
     try {
-      const applied = sceneControls.applyCopiedProperties(entity.id);
+      const result = sceneControls.applyCopiedProperties(entity.id);
+      const applied = result instanceof Promise ? await result : result;
+      if (sceneControls.getSelectedEntity() !== entity) return;
       reportObjectAction(applied ? '' : () => t('validation.propertiesBounds'));
       if (applied && entity.model) {
         modelAppearanceControls.sync(entity, Boolean(isLocked(entity.id)));
-        refreshEducation('materials', 'models');
+        refreshEducation('materials', 'models', 'textures', 'shaders', 'inspection');
       }
     } catch (error) { reportObjectAction(() => validationMessage(error)); }
   }, { signal });

@@ -4,8 +4,8 @@ import { sampleIndices } from './inspection-data.js';
 export const INSPECTION_OVERLAYS = ['vertices', 'normals', 'edges', 'box', 'sphere'];
 const NORMAL_LENGTH = 0.23;
 
-function makeVertices(position) {
-  const indices = sampleIndices(position.count);
+function makeVertices(position, sampleLimit) {
+  const indices = sampleIndices(position.count, sampleLimit);
   const data = new Float32Array(indices.length * 3);
   for (let i = 0; i < indices.length; i += 1) {
     const vertex = indices[i];
@@ -36,7 +36,7 @@ function makeSphere(sphere) {
   return new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: '#f396eb' }));
 }
 
-export function createInspectionHelpers(scene) {
+export function createInspectionHelpers(scene, sampleLimit) {
   const group = new THREE.Group();
   group.name = 'Inspetor · limites e topologia';
   group.matrixAutoUpdate = false;
@@ -70,11 +70,11 @@ export function createInspectionHelpers(scene) {
     const position = geometry.getAttribute('position');
     if (!position?.count) return null;
     switch (key) {
-      case 'vertices': return makeVertices(position);
+      case 'vertices': return makeVertices(position, sampleLimit);
       case 'normals': {
         const normals = geometry.getAttribute('normal');
         if (!normals?.count) return null;
-        normalSamples = sampleIndices(Math.min(position.count, normals.count));
+        normalSamples = sampleIndices(Math.min(position.count, normals.count), sampleLimit);
         const attribute = new THREE.BufferAttribute(new Float32Array(normalSamples.length * 6), 3)
           .setUsage(THREE.DynamicDrawUsage);
         const lines = new THREE.LineSegments(

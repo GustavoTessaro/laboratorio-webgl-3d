@@ -1,6 +1,7 @@
 import { createVisualBoundsReader } from './graphics/visual-bounds.js';
 import * as THREE from 'three';
 import { createEntityRegistry } from './graphics/entity-registry.js';
+import { GraphicValidationError } from './i18n/validation.js';
 import { createShaderDiagnostics } from './graphics/shader-materials.js';
 import { bindTransformEditing, createSceneControls, synchronizeTransformTarget } from './graphics/scene-controls.js';
 import { createSceneLighting } from './graphics/scene-lighting.js';
@@ -45,7 +46,14 @@ export function createScene(container, {
   const coordinates = createCoordinateHelpers(scene);
 
   const shaderDiagnostics = createShaderDiagnostics(renderer);
-  const entityRegistry = createEntityRegistry(scene, undefined, shaderDiagnostics.failed, models);
+  const entityRegistry = createEntityRegistry(scene, undefined, shaderDiagnostics.failed, models, (slots, shader) => {
+    const staging = new THREE.Scene();
+    for (const { mesh, material } of slots) staging.add(new THREE.Mesh(mesh.geometry, material));
+    renderer.compile(staging, cameraView.camera, scene);
+    if (shaderDiagnostics.failed.has(shader)) {
+      throw new GraphicValidationError('modelAppearance.shaderFailed', 'Falha na compilação do shader.');
+    }
+  });
   entityRegistry.createEntity('box', {
     id: '00000000-0000-4000-8000-000000000001',
     name: 'Cubo 1',

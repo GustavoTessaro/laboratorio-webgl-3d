@@ -241,3 +241,27 @@ test('the inspector separates authored and rendered poses, and samples without a
   assert.equal(readRendererCounters(undefined, {}).calls, null);
   inspector.dispose();
 });
+
+test('model inspector bounds hierarchy overlays and disposes them when hidden', () => {
+  const scene = new THREE.Scene();
+  const root = new THREE.Group();
+  const geometry = new THREE.SphereGeometry(1, 32, 16);
+  const material = new THREE.MeshStandardMaterial();
+  for (let index = 0; index < 20; index++) root.add(new THREE.Mesh(geometry, material));
+  root.updateMatrixWorld(true);
+  const inspector = createGraphicsInspector(scene, {
+    renderer: { info: {} }, countObjects: () => 1, countParticles: () => 0, countLights: () => 0,
+  });
+  inspector.setOverlay('vertices', true);
+  inspector.setOpen(true);
+  inspector.beforeRender({ mesh: root, model: {} });
+  const points = scene.children.flatMap(group => group.children).filter(object => object.isPoints);
+  assert.equal(points.length, 16);
+  assert.ok(points.reduce((sum, item) => sum + item.geometry.getAttribute('position').count, 0) <= INSPECTOR_SAMPLE_LIMIT);
+  let disposed = 0;
+  for (const item of points) item.geometry.addEventListener('dispose', () => disposed++);
+  inspector.setOpen(false);
+  assert.equal(disposed, 16);
+  assert.equal(scene.children.length, 1);
+  inspector.dispose();
+});

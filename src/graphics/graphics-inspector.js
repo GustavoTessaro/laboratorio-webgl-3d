@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { inspectGeometry } from './inspection-data.js';
+import { inspectGeometry, INSPECTOR_SAMPLE_LIMIT } from './inspection-data.js';
 import { createInspectionHelpers } from './inspection-helpers.js';
 
 export const INSPECTOR_INTERVAL_MS = 200;
 const HISTORY_LENGTH = 60;
+const MODEL_HELPER_MESH_LIMIT = 16;
 
 export function createFrameHistory() {
   const values = new Float64Array(HISTORY_LENGTH);
@@ -69,21 +70,53 @@ export function createGraphicsInspector(scene, {
   const sample = { entity: null, facts: null, base: null, baseMatrix: null, camera: null, counters: {}, history };
   let entity;
   let open = false;
+  let modelRoot;
+  let modelParts = [];
+  const activeOverlays = new Set();
   let onSample = () => {};
+
+  function clearModelParts() {
+    for (const part of modelParts) part.helpers.dispose();
+    modelParts = [];
+    modelRoot = null;
+  }
 
   return {
     setOpen(value) {
       if (Boolean(value) === open) return;
       open = Boolean(value);
       helpers.setOpen(open);
+      if (!open) clearModelParts();
       history.reset();
     },
-    setOverlay: helpers.setEnabled,
+    setOverlay(key, enabled) {
+      helpers.setEnabled(key, enabled);
+      if (enabled) activeOverlays.add(key);
+      else activeOverlays.delete(key);
+      for (const part of modelParts) part.helpers.setEnabled(key, enabled);
+    },
     setSampleHandler(handler = () => {}) { onSample = handler; },
     beforeRender(selected) {
       if (!open) return;
       entity = selected;
       helpers.update(selected?.model ? null : selected?.mesh);
+      const root = selected?.model && activeOverlays.size ? selected.mesh : null;
+      if (root !== modelRoot) {
+        clearModelParts();
+        modelRoot = root;
+        const meshes = [];
+        root?.traverse(mesh => {
+          if (mesh.isMesh && meshes.length < MODEL_HELPER_MESH_LIMIT) meshes.push(mesh);
+        });
+        const sampleLimit = Math.floor(INSPECTOR_SAMPLE_LIMIT / meshes.length);
+        for (const mesh of meshes) {
+          const part = createInspectionHelpers(scene, sampleLimit);
+          part.setOpen(true);
+          for (const key of activeOverlays) part.setEnabled(key, true);
+          modelParts.push({ mesh, helpers: part });
+        }
+      }
+      for (const part of modelParts) part.helpers.update(part.mesh);
     },
     afterRender(camera) {
       if (!open || !history.record(now())) return;
@@ -101,6 +134,7 @@ export function createGraphicsInspector(scene, {
     },
     dispose() {
       open = false;
+      clearModelParts();
       helpers.dispose();
       onSample = () => {};
     },

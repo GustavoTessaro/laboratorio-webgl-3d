@@ -136,6 +136,90 @@ test('model duplication and clipboard stay independent and local while preservin
 
 test('every basic model appearance string resolves in the five catalogs', () => {
   const keys = Object.keys(catalogs['pt-BR']).filter(key => key.startsWith('modelAppearance.'));
-  assert.equal(keys.length, 9);
+  assert.equal(keys.length, 26);
   assert.deepEqual(auditCatalogs(catalogs, keys), []);
+});
+test('advanced appearance retains compatible maps and restores all material slots', () => {
+  const geometry = new THREE.BoxGeometry();
+  const map = new THREE.Texture({ width: 32, height: 32 });
+  const roughnessMap = map.clone();
+  const original = new THREE.MeshStandardMaterial({ map, roughnessMap });
+  const root = new THREE.Group();
+  const mesh = new THREE.Mesh(geometry, [original, original]);
+  root.add(mesh);
+  const controller = createModelAppearance(root);
+  controller.apply({ ...customized, material: { kind: 'phong', shininess: 65, side: 'double' } });
+  assert.ok(mesh.material[0].isMeshPhongMaterial);
+  assert.equal(mesh.material[0].shininess, 65);
+  assert.equal(mesh.material[0].map, map);
+  assert.equal(mesh.material[0].roughnessMap, undefined);
+  assert.equal(mesh.material[0], mesh.material[1]);
+  controller.apply({ ...customized, material: { kind: 'standard' } });
+  assert.equal(mesh.material[0].roughnessMap, roughnessMap);
+  controller.apply({ ...customized, material: { kind: 'basic' } });
+  assert.ok(mesh.material[0].isMeshBasicMaterial);
+  controller.restore();
+  assert.equal(mesh.material[0], original);
+});
+
+test('texture loading, UV edits, cloning and removal are atomic and isolated', async () => {
+  const asset = new THREE.Texture({ width: 16, height: 16 });
+  const original = new THREE.MeshStandardMaterial({ map: asset });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(), original);
+  let receive;
+  let released = 0;
+  const pool = { acquire(_, callback) {
+    receive = callback;
+    return () => { released += 1; };
+  } };
+  const controller = createModelAppearance(mesh, { pool });
+  const value = { ...customized, material: { kind: 'original', textureId: 'wood', repeatU: 3 } };
+  let result = controller.apply(value);
+  assert.ok(controller.pending);
+  assert.equal(mesh.material, original);
+  receive(null);
+  await assert.rejects(result, { key: 'modelAppearance.textureFailed' });
+  assert.equal(mesh.material, original);
+  result = controller.apply(value);
+  receive(asset.clone());
+  await result;
+  const duplicate = new THREE.Mesh(mesh.geometry, original);
+  const copy = createModelAppearance(duplicate);
+  copy.apply(controller.settings, controller.texture);
+  assert.notEqual(mesh.material.map, duplicate.material.map);
+  controller.apply({ ...value, material: { ...value.material, repeatU: 6 } });
+  assert.equal(duplicate.material.map.repeat.x, 3);
+  assert.equal(mesh.material.map.repeat.x, 6);
+  assert.equal(asset.repeat.x, 1);
+  controller.apply({ ...value, material: { kind: 'original' } });
+  assert.equal(mesh.material.map, asset);
+  assert.equal(released, 2);
+});
+
+test('shader staging preserves the last appearance on missing attributes or compilation failure', () => {
+  const root = new THREE.Group();
+  const original = new THREE.MeshStandardMaterial();
+  const a = new THREE.Mesh(new THREE.BoxGeometry(), original);
+  const b = new THREE.Mesh(new THREE.BoxGeometry().deleteAttribute('uv'), original);
+  root.add(a, b);
+  let fail = true;
+  const controller = createModelAppearance(root, { compile(staged) {
+    assert.equal(a.material, original);
+    assert.equal(b.material, original);
+    assert.equal(staged.length, 2);
+    if (fail) throw new Error('compile failure');
+  } });
+  const shader = id => ({ ...customized, material: { kind: 'shader', shader: { id } } });
+  assert.throws(() => controller.apply(shader('wave')), { key: 'modelAppearance.waveBlocked' });
+  assert.throws(() => controller.apply(shader('checker')), { key: 'modelAppearance.uvRequired' });
+  assert.throws(() => controller.apply({ ...customized, material: { kind: 'standard', textureId: 'wood' } }),
+    { key: 'modelAppearance.uvRequired' });
+  assert.throws(() => controller.apply(shader('fresnel')), /compile failure/);
+  assert.equal(a.material, original);
+  fail = false;
+  controller.apply(shader('fresnel'));
+  assert.ok(a.material.isShaderMaterial);
+  assert.equal(a.material, b.material);
+  controller.restore();
+  assert.equal(b.material, original);
 });

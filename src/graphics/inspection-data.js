@@ -35,8 +35,8 @@ export function inspectGeometry(geometry) {
   return facts;
 }
 
-export function sampleIndices(count) {
-  const amount = Math.min(count, INSPECTOR_SAMPLE_LIMIT);
+export function sampleIndices(count, limit = INSPECTOR_SAMPLE_LIMIT) {
+  const amount = Math.min(count, limit);
   return Uint32Array.from({ length: amount }, (_, i) => Math.floor(i * count / amount));
 }
 

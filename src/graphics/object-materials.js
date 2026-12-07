@@ -22,6 +22,16 @@ const constructors = { basic: THREE.MeshBasicMaterial, phong: THREE.MeshPhongMat
 const sides = { front: THREE.FrontSide, back: THREE.BackSide, double: THREE.DoubleSide };
 const settingsKeys = Object.keys(MATERIAL_DEFAULTS);
 
+export function createConventionalMaterial(settings) {
+  const material = new constructors[settings.kind]();
+  material.side = sides[settings.side];
+  for (const key of ['roughness', 'metalness', 'shininess', 'emissiveIntensity']) {
+    if (key in material) material[key] = settings[key];
+  }
+  for (const key of ['emissive', 'specular']) material[key]?.set(settings[key]);
+  return material;
+}
+
 export function sameMaterialSettings(first, second) {
   return sameShader(first?.shader, second?.shader) && settingsKeys.every((key) => key === 'shader' ||
     (first?.[key] ?? MATERIAL_DEFAULTS[key]) === (second?.[key] ?? MATERIAL_DEFAULTS[key]));

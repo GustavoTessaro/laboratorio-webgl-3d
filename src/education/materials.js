@@ -29,12 +29,13 @@ export const materialTopic = {
   },
   present({ value: { kind, shader, properties, model, appearance }, source }) {
     if (model) {
-      const settings = appearance ?? originalModelAppearance;
+      const { material, ...settings } = appearance ?? originalModelAppearance;
       return {
         title: t('education.topic.materials'),
         source: t(source),
-        details: [t('modelAppearance.lesson')],
-        values: localizedRows(settings, key => t(key === 'tint' ? 'modelAppearance.tint' : `appearance.${key}`)),
+        details: [t('modelAppearance.lesson'), t('modelAppearance.mapPolicy')],
+        values: localizedRows({ ...settings, ...selectedFields(material ?? {}, kinds[material?.kind]?.[1] ?? []) },
+          key => t(key === 'tint' ? 'modelAppearance.tint' : `appearance.${key}`)),
         notes: t('modelAppearance.localOnly'),
         code: [
           importThree,
@@ -105,6 +106,7 @@ export const textureTopic = {
       details: [
         t('appearance.lesson.uv'),
         t('appearance.lesson.wrapping'),
+        t('modelAppearance.uvRequired'),
         t('appearance.lesson.texturesAvailable', { names: i18n.list(Object.keys(textureCatalog).map(key => t(`appearance.texture.${key}`))) }),
       ],
       values: localizedRows({ repeatU, repeatV, offsetU, offsetV, textureRotation },

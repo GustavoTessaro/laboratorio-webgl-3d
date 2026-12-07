@@ -447,7 +447,10 @@
                   <p class="geometry-description" data-model-appearance-state role="status"></p>
                   <p class="geometry-description" data-model-appearance-mixed hidden data-i18n="modelAppearance.mixed">O modelo usa materiais diferentes. Os ajustes são relativos aos valores originais de cada material.</p>
                   <fieldset class="appearance-group" data-model-appearance-fields>
-                    <legend data-i18n="controls.appearance">Aparência</legend>
+                    <legend><span data-i18n="controls.appearance">Aparência</span>
+                      <button class="education-inline object-action" type="button" data-education-topic="textures" aria-label="Ajuda sobre texturas e coordenadas UV" title="Ajuda sobre texturas e coordenadas UV" aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
+                      <button class="education-inline object-action" type="button" data-education-topic="shaders" aria-label="Ajuda sobre shaders e GLSL" title="Ajuda sobre shaders e GLSL" aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
+                    </legend>
                     <label class="custom-color-control"><span data-i18n="modelAppearance.tint">Tonalidade</span><input type="color" value="#ffffff" data-model-tint /></label>
                     <label class="range-control">
                       <span class="range-label"><span data-i18n="appearance.opacity">Opacidade</span><output data-model-opacity-value></output></span>
@@ -455,6 +458,7 @@
                     </label>
                     <label class="custom-color-control"><span data-i18n="appearance.transparent">Transparência</span><input type="checkbox" data-model-transparent /></label>
                     <label class="custom-color-control"><span data-i18n="appearance.wireframe">Aramado</span><input type="checkbox" data-model-wireframe /></label>
+                    <div data-model-advanced></div>
                     <button class="reset-appearance" type="button" data-model-appearance-reset data-i18n="controls.resetAppearance">Restaurar aparência</button>
                   </fieldset>
                 </div>
