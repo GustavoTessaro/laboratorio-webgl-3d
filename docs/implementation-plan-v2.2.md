@@ -475,3 +475,36 @@ O catálogo inclui **865 chaves por idioma**. A auditoria separa exceções de p
 **Medições.** O JS principal passou de 1.121,75 para 1.135,25 kB e de 330,48 para 335,04 kB gzip. Em oito ciclos com textura, shader, restauração, duplicação e exclusão, o renderer retornou a 29 geometrias, uma textura e seis programas. O registro voltou aos mesmos 12 materiais de instância e o teste de inspetor confirmou descarte ao ocultar. Foram observados 20 auxiliares ao ativar os cinco tipos no Farol. Os números são de uma amostra curta local, sem GPU física.
 
 **Parecer.** A 09.4A pode começar. A aparência permanece local. Duas sessões com SignalR real e SQLite descartável confirmaram a sala pública após a restauração. A proteção de exportação e ingresso bloqueou um override avançado e as invocações observadas ficaram livres do descritor local. Protocolo 13, schema JSON 1, 11 migrations, versão 2.1.1 e chat desativado por padrão foram preservados.
+
+### V2.2-09.4A — Motor simplificado de gravidade e piso
+
+**Concluída.** O integrador em `src/graphics/gravity.js` recebe configuração, estado transitório, tempo e limite inferior projetado. O registro em `src/graphics/entity-registry.js` mantém a base canônica separada e compõe a orientação animada com o deslocamento em −Y global. A configuração parte desativada, com Terra (9,81 m/s²), piso ligado e restituição 0,3. O valor 0,3 produz um rebote perceptível com dissipação rápida. Lua, Marte, Netuno e Júpiter usam 1,62, 3,73, 11,27 e 25,92 m/s². Uma unidade equivale a um metro.
+
+| Aspecto | Implementação e limites |
+| --- | --- |
+| Passo | Euler semi-implícito com `v ← v − g × h` e `y ← y + v × h`, com `h = 1/120 s`. O loop existente fornece o delta bruto à física e mantém o delta anterior limitado para a animação. |
+| Tempo | Até oito subpassos por quadro. O excedente é descartado. Deltas a partir de 250 ms são tratados como interrupção. A mudança de visibilidade limpa a fração acumulada. |
+| Piso | A projeção da caixa local usa a linha Y da matriz da pose. O integrador detecta o cruzamento de Y=0 pelo limite inferior, resolve o contato e aplica `v ← −e × v` no restante do passo. Com dissipação, rebotes abaixo de 0,25 m/s entram em repouso. Um objeto em repouso acompanha a correção de contato e desperta se sua orientação liberar espaço. |
+| Limites de execução | Velocidade vertical limitada a ±30 m/s, posição vertical da raiz entre −20 e 20 m e duração acumulada de até 120 s. A execução para de forma controlada nesses limites. O piso e a grade visuais são independentes da colisão. |
+| Projeção e edição | A caixa da geometria ou do ativo normalizado fica em cache. A projeção escalar é recalculada quando mudam a caixa, a escala ou a orientação. Usa um volume aproximado, inclusive para caixas que envolvam espaços vazios em modelos. Onda de vértices é incompatível com gravidade. |
+| Gestos e transições | O registro suspende o avanço em manipulações e prévias. O gizmo calcula a diferença a partir da pose inicial e aplica o delta à base. A confirmação de uma base diferente inicia o estado com velocidade zero. Cancelamento mantém o estado compatível. A duplicação copia a configuração e parte da base. |
+| Serialização | A configuração e o estado físico ficam fora dos descritores do protocolo 13. Ao detectar configuração local, o laboratório bloqueia exportação schema 1 e admissão colaborativa com mensagem localizada. As mensagens novas têm paridade nos cinco idiomas, com 896 chaves por catálogo. |
+
+**API disponível para 09.4B.** `readPhysics(id)` lê configuração e uma cópia do estado. `setPhysics(id, configuração)` altera a configuração. `setPhysics(id, configuração, { replaceTrajectory: true })` confirma a transição de trajetória para gravidade. `transitionToTrajectory(id, configuração)` faz a transição oposta. `physicsCommand(id, 'play' | 'pause' | 'reset')` inicia, retoma, pausa ou restaura à base. A API retorna falso quando a operação é inaplicável e lança erro localizado para incompatibilidades de configuração. Os controles, a ajuda e a integração compartilhada pertencem às subetapas seguintes.
+
+**Arquivos.** Novos módulos `src/graphics/gravity.js`, `src/i18n/physics-texts.js` e `tests/gravity.test.js`. Integração em `src/graphics/entity-registry.js`, `src/graphics/visual-bounds.js`, `src/scene.js` e `src/i18n/catalogs.js`. Guardas de interoperabilidade em `src/main.js`, `src/scene-export.js`, `src/scene-export-dialog.js` e `src/scene-import-dialog.js`.
+
+**Validação numérica.** Após um segundo a 30, 60 e 120 FPS, velocidade de −9,81 m/s e deslocamento de −4,945875 m nos três casos. A diferença para os −4,905 m da solução analítica é 0,040875 m, conforme o erro de deslocamento de meio passo do Euler semi-implícito. Testes também cobriram presets e limites de entrada, impacto a 30 m/s, restituição zero e um, repouso, suspensão, queda sem piso, limite de duração, cancelamento de gizmo, duplicação, exclusão, configurações incompatíveis e preservação da base. Total de 189 testes JavaScript e 96 .NET aprovados. Builds de produção aprovados.
+
+**Navegador e desempenho.** O ensaio temporário fora do repositório usou Chrome headless com SwiftShader. Caixa, Revolução, Extrusão, Farol, Pórtico, Satélite e um GLB particular com quatro meshes alcançaram repouso com limite inferior em Y=0 e base canônica intacta. Os limites locais foram reutilizados. Uma sessão local confirmou o bloqueio de exportação e ingresso com física configurada e entrou depois na sala pública com SignalR real e SQLite descartável, sem descritor físico nas invocações observadas.
+
+| Cena de 100 objetos, 120 quadros por cenário | Física desligada | Física em execução |
+| --- | ---: | ---: |
+| Atualização de animação e física, P50 | ≤ 0,10 ms | 0,20 ms |
+| Atualização de animação e física, P95 | 0,10 ms | 0,40 ms |
+| Intervalo entre quadros, P95 | 18,10 ms | 17,50 ms |
+| Subpassos agregados por quadro, média / máximo | 0 / 0 | 182,93 / 294 |
+
+Foram usados 100 objetos configurados a 0 m/s² para manter a carga durante a janela, com integração e projeção ativas nos objetos acima do piso. As diferenças de tempo de quadro não demonstram ganho de desempenho. Em oito ciclos de restauração e reprodução, os contadores permaneceram em 114 geometrias, uma textura e quatro programas. As medições são curtas, feitas em renderização por software. O bundle principal passou de 1.135,25 para 1.144,16 kB e de 335,04 para 337,81 kB gzip.
+
+**Parecer.** A 09.4B pode começar. O motor usa uma caixa delimitadora e um piso horizontal, com aproximação do contato durante a rotação. A validação externa em GPU física e a integração dos controles e da ajuda continuam nas etapas seguintes. Pacote 2.1.1, protocolo 13, schema JSON 1, 11 migrations e chat desativado por padrão foram preservados.

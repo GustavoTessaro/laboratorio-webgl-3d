@@ -291,6 +291,7 @@ try {
     canImport: () => !roomRequested,
     backup: (trigger) => {
       const source = currentExportSource();
+      if (source.localPhysics) return 'physics.exportBlocked';
       if (source.localPublicAppearance) return false;
       exportDialog.open(source, trigger);
       return true;
@@ -311,12 +312,15 @@ try {
 
   function currentExportSource() {
     const localPublicAppearance = !activeRoom && sceneControls.hasLocalPublicAppearance();
+    const localPhysics = !activeRoom && sceneControls.hasLocalPhysics();
     return {
-      entities: activeRoom ? [...serverEntities.values()] : localPublicAppearance ? [] : sceneControls.getSharedEntities(),
+      entities: activeRoom ? [...serverEntities.values()] :
+        localPublicAppearance || localPhysics ? [] : sceneControls.getSharedEntities(),
       lighting: lightingSession.confirmed,
       particles: particleSession.confirmed,
       privateNames: sceneControls.getPrivateModelNames(),
       localPublicAppearance,
+      localPhysics,
       pending: Boolean(activeRoom && hasPendingRoomOperations()),
       suggestedName: activeRoom?.temporaryRoom?.name ?? (activeRoom ? 'sala-publica' : 'laboratorio-webgl-3d'),
     };
@@ -1173,6 +1177,10 @@ try {
   collaborationForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (connectionAttemptInProgress) return;
+    if (sceneControls.hasLocalPhysics()) {
+      showOperation('physics.roomBlocked');
+      return;
+    }
     if (sceneControls.hasLocalPublicAppearance()) {
       showOperation('modelAppearance.roomBlocked');
       return;

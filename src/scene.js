@@ -481,6 +481,7 @@ export function createScene(container, {
 
   const clock = new THREE.Clock();
   document.addEventListener('visibilitychange', () => {
+    entityRegistry.resetPhysicsTiming();
     if (document.hidden) {
       clock.stop();
     } else {
@@ -489,8 +490,9 @@ export function createScene(container, {
   }, { signal });
 
   function render() {
-    const delta = Math.min(clock.getDelta(), MAX_FRAME_DELTA);
-    entityRegistry.updateAnimations(delta);
+    const elapsed = clock.getDelta();
+    const delta = Math.min(elapsed, MAX_FRAME_DELTA);
+    entityRegistry.updateAnimations(delta, document.hidden ? 0 : elapsed);
     particles.update(delta);
     const selectedEntity = entityRegistry.getSelectedEntity();
     trajectoryHelper.update(selectedEntity);

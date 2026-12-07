@@ -48,7 +48,10 @@ function material(input) {
   return result;
 }
 
-export function createSceneExport({ entities, lighting, particles, localPublicAppearance = false }) {
+export function createSceneExport({ entities, lighting, particles, localPublicAppearance = false, localPhysics = false }) {
+  if (localPhysics) {
+    throw new GraphicValidationError('physics.exportBlocked', 'Schema 1 does not store gravity.');
+  }
   if (localPublicAppearance) {
     throw new GraphicValidationError('modelAppearance.exportBlocked', 'Restaure a aparência original antes de exportar.');
   }

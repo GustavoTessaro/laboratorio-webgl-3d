@@ -75,7 +75,8 @@ export function bindImportDialog(dialog, { apply, backup, canImport }, signal) {
   dialog.addEventListener('cancel', reset, { signal });
   dialog.addEventListener('close', () => { reset(); open.focus(); }, { signal });
   dialog.querySelector('[data-import-export-backup]').addEventListener('click', (event) => {
-    if (backup(event.currentTarget) === false) updateMessage(() => t('modelAppearance.exportBlocked'));
+    const result = backup(event.currentTarget);
+    if (result !== true) updateMessage(() => t(result || 'modelAppearance.exportBlocked'));
   }, { signal });
   signal.addEventListener('abort', reset, { once: true });
   return { sync() { open.disabled = !canImport(); } };

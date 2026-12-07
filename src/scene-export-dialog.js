@@ -41,6 +41,10 @@ export function bindSceneExportDialog(dialog, status, signal) {
       if (dialog.open) return;
       opener = trigger;
       showLocalizedStatus(status);
+      if (source.localPhysics) {
+        showLocalizedStatus(status, 'physics.exportBlocked');
+        return;
+      }
       if (source.localPublicAppearance) {
         showLocalizedStatus(status, 'modelAppearance.exportBlocked');
         return;
