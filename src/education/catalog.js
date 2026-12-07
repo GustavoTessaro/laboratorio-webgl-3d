@@ -9,6 +9,7 @@ import { modelTopic } from './models.js';
 import { particleTopic } from './particles.js';
 import { sceneTopic } from './scenes.js';
 import { shaderTopic } from './shaders.js';
+import { physicsTopic } from './physics.js';
 
 export function createEducationCatalog(topics) {
   const registry = new Map();
@@ -22,5 +23,5 @@ export function createEducationCatalog(topics) {
 export const educationCatalog = createEducationCatalog([
   geometryTopic, transformsTopic, cameraTopic,
   materialTopic, textureTopic, lightingTopic, shaderTopic, particleTopic,
-  animationTopic, trajectoryTopic, modelTopic, inspectionTopic, sceneTopic,
+  animationTopic, trajectoryTopic, modelTopic, inspectionTopic, sceneTopic, physicsTopic,
 ]);

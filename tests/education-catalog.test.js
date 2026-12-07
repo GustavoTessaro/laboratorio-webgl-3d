@@ -22,11 +22,11 @@ const lesson = (id, context = {}) => {
   return topic.present(snapshot);
 };
 
-test('all thirteen topics follow the presentation contract and use available Three.js r180 classes', () => {
+test('all fourteen topics follow the presentation contract and use available Three.js r180 classes', () => {
   assert.equal(THREE.REVISION, '180');
   assert.equal(typeof GLTFLoader.prototype.parseAsync, 'function');
   const ids = ['geometry', 'transforms', 'camera', 'materials', 'textures', 'lighting', 'shaders',
-    'particles', 'animation', 'trajectories', 'models', 'inspection', 'scene'];
+    'particles', 'animation', 'trajectories', 'models', 'inspection', 'scene', 'physics'];
   for (const id of ids) {
     const context = { camera: createViewCamera().state() };
     const current = lesson(id, context);

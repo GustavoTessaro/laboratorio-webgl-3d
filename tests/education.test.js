@@ -47,7 +47,7 @@ test('geometry examples follow selection, current segments and the draft or conf
   assert.equal(topic.read({ entity: { geometrySpec: changed }, confirmed }).source, 'education.geometry.pending');
 });
 
-test('all thirteen localized lessons change prose without changing URLs or executable examples', () => {
+test('all fourteen localized lessons change prose without changing URLs or executable examples', () => {
   const samples = [
     ['geometry', { entity: { geometrySpec: describeGeometry('pyramid') } }],
     ['transforms', {}],
@@ -64,6 +64,7 @@ test('all thirteen localized lessons change prose without changing URLs or execu
     ['particles', {}],
     ['animation', {}],
     ['trajectories', {}],
+    ['physics', { entity: { name: 'do-not-display.glb', physics: { enabled: true, gravity: 3.73, restitution: 0.8, floor: false } } }],
     ['scene', { mode: 'public', environmentId: 'geometry-lab', objectCount: 3, effectCount: 0 }],
   ];
   const prior = i18n.locale;

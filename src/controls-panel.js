@@ -7,6 +7,8 @@ import { bindMaterialControls } from './material-controls.js';
 import { bindModelAppearanceControls } from './model-appearance-controls.js';
 import { bindCameraControls } from './camera-controls.js';
 import { bindTrajectoryControls } from './trajectory-controls.js';
+import { bindPhysicsControls } from './physics-controls.js';
+import { bindBaseFields } from './base-transform-fields.js';
 import { bindEducationHelp } from './education/help-panel.js';
 import { createEducationContext } from './education/control-context.js';
 import { bindControlNavigation } from './control-navigation.js';
@@ -47,7 +49,11 @@ export function createControlsPanel(root, sceneControls, {
     () => refreshEducation('materials', 'models', 'textures', 'shaders', 'inspection'));
   const cameraControls = bindCameraControls(root, sceneControls, signal, refreshEducation);
   const trajectoryControls = bindTrajectoryControls(root.querySelector('[data-trajectory-controls]'), sceneControls,
-    signal, { canDragPoints, beginPointEdit, onChange: () => refreshEducation('trajectories') });
+    signal, { canDragPoints, beginPointEdit, onChange: () => refreshEducation('trajectories'),
+      onPhysicsTransition: () => syncSelectedEntity() });
+  const physicsControls = bindPhysicsControls(root.querySelector('[data-control-section=physics]'), sceneControls, signal,
+    syncSelectedEntity);
+  const baseFields = bindBaseFields(root.querySelector('[data-base-fields]'), sceneControls, signal, syncSelectedEntity);
   const objects = bindSceneObjectList(root.querySelector('#scene-object-list'), {
     onSelect: sceneControls.selectEntity,
     focusFallback: () => root.querySelector('#scene-objects-title').focus(),
@@ -114,7 +120,9 @@ export function createControlsPanel(root, sceneControls, {
     sceneControls.setSelectedEntityEditable(!lockedByAnotherParticipant);
     syncPointEditors(entity, lockedByAnotherParticipant);
     materialControls.sync(entity?.model ? null : entity, lockedByAnotherParticipant);
-    refreshEducation('transforms', 'materials', 'textures', 'shaders', 'animation', 'models');
+    physicsControls.sync(entity, lockedByAnotherParticipant);
+    baseFields.sync(entity, lockedByAnotherParticipant);
+    refreshEducation('transforms', 'materials', 'textures', 'shaders', 'animation', 'models', 'physics');
     modelAppearanceControls.sync(entity, lockedByAnotherParticipant);
     const selectionDependentControls = [
       ...colorButtons,
@@ -265,7 +273,7 @@ export function createControlsPanel(root, sceneControls, {
       reportObjectAction(applied ? '' : () => t('validation.propertiesBounds'));
       if (applied && entity.model) {
         modelAppearanceControls.sync(entity, Boolean(isLocked(entity.id)));
-        refreshEducation('materials', 'models', 'textures', 'shaders', 'inspection');
+        syncSelectedEntity();
       }
     } catch (error) { reportObjectAction(() => validationMessage(error)); }
   }, { signal });

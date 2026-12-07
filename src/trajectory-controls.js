@@ -12,7 +12,7 @@ export function movePlanarPoint(point, plane, [first, second]) {
 }
 
 export function bindTrajectoryControls(root, scene, signal, {
-  canDragPoints = () => true, beginPointEdit = () => null, onChange = () => {},
+  canDragPoints = () => true, beginPointEdit = () => null, onChange = () => {}, onPhysicsTransition = () => {},
 } = {}) {
   const document = root.ownerDocument;
   const fields = root.querySelector('[data-trajectory-fields]');
@@ -49,7 +49,11 @@ export function bindTrajectoryControls(root, scene, signal, {
     if (!target || locked) return;
     graphic.cancel();
     try {
-      scene.setTrajectory(target, { ...settings(), ...change }, preview);
+      const next = { ...settings(), ...change };
+      if (!preview && change.enabled && target.physics?.enabled) {
+        if (document.defaultView.confirm(t('physics.replaceGravity')) &&
+            scene.transitionToTrajectory(target.id, next)) onPhysicsTransition();
+      } else scene.setTrajectory(target, next, preview);
       report('');
     } catch (error) {
       scene.cancelTrajectoryPreview(target);

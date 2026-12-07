@@ -20,6 +20,8 @@ const poseLabels = {
   basePosition: 'inspector.basePosition', baseRotation: 'inspector.baseRotation', baseScale: 'inspector.baseScale',
   visualPosition: 'inspector.visualPosition', visualRotation: 'inspector.visualRotation', visualScale: 'inspector.visualScale',
   camera: 'inspector.projection',
+  gravity: 'physics.gravity', physicsStatus: 'physics.status', offset: 'physics.offset',
+  velocity: 'physics.velocity', lowerBound: 'physics.lowerBound',
 };
 const performanceKeys = ['fps', 'frame', 'calls', 'triangles', 'points', 'lines', 'geometries', 'textures', 'objects', 'particles', 'lights'];
 const matrixKeys = ['base', 'local', 'world', 'view', 'projection'];
@@ -168,7 +170,7 @@ export function bindInspectorControls(root, inspector, signal) {
       }));
   }
 
-  function updateTransforms({ entity, base, baseMatrix, camera }) {
+  function updateTransforms({ entity, base, baseMatrix, camera, physics }) {
     if (!transforms.open) return;
     const degrees = 180 / Math.PI;
     display(pose.basePosition, vector(base?.position));
@@ -177,6 +179,13 @@ export function bindInspectorControls(root, inspector, signal) {
     display(pose.visualPosition, vector(entity?.mesh.position));
     display(pose.visualRotation, vector(entity?.mesh.rotation, degrees));
     display(pose.visualScale, vector(entity?.mesh.scale));
+    const state = physics?.state;
+    display(pose.gravity, physics ? `${numeric(physics.settings.gravity)} m/s²` : null);
+    display(pose.physicsStatus, physics ? t(`physics.${state?.status ?? 'disabled'}`) : null);
+    display(pose.offset, state ? i18n.unit(state.offset, 'meter', { maximumFractionDigits: 3 }) : null);
+    display(pose.velocity, state ? `${numeric(state.velocity)} m/s` : null);
+    display(pose.lowerBound, physics?.lowerBound == null ? null :
+      i18n.unit(physics.lowerBound + entity.mesh.position.y, 'meter', { maximumFractionDigits: 3 }));
     display(pose.camera, t(camera.isOrthographicCamera ? 'controls.orthographic' : 'controls.perspective'));
     renderMatrix(matrices.base, baseMatrix);
     renderMatrix(matrices.local, entity?.mesh.matrix);

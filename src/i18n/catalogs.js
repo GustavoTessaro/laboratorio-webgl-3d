@@ -134,7 +134,8 @@ const domains = { shell, interface: { ...interfaceTexts, ...finalInterfaceTexts 
   models: modelTexts, inspector: inspectorTexts, validation: validationTexts, modelAppearance: modelAppearanceTexts,
   physics: physicsTexts,
   room: { ...room, ...roomTexts }, chat: { ...chat, ...chatTexts }, recovery: recoveryTexts,
-  education: { ...education, ...educationTexts, ...spatialLessons, ...modelLessons, ...inspectionLessons, ...motionLessons, ...sceneLessons }, errors };
+  education: { ...education, ...educationTexts, ...spatialLessons, ...modelLessons, ...inspectionLessons,
+    ...motionLessons, ...sceneLessons, 'topic.physics': physicsTexts.title }, errors };
 export const catalogs = Object.fromEntries(Object.keys(locales).map((locale, index) => [
   locale, Object.fromEntries(Object.entries(domains).flatMap(([domain, entries]) =>
     Object.entries(entries).map(([key, values]) => [`${domain}.${key}`, values[index]]))),

@@ -15,12 +15,12 @@ class Element extends EventTarget {
   setAttribute(key, value) { this.attributes.set(key, value); }
 }
 
-test('control headings and dynamic light groups give access to only the thirteen registered topics', () => {
+test('control headings and dynamic light groups give access to the fourteen registered topics', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const buttons = [...html.matchAll(/<button[^>]*data-education-topic="([^"]+)"[^>]*>/g)];
   const expected = [
     'animation', 'camera', 'geometry', 'inspection', 'lighting', 'materials', 'models',
-    'particles', 'scene', 'shaders', 'textures', 'trajectories', 'transforms',
+    'particles', 'physics', 'scene', 'shaders', 'textures', 'trajectories', 'transforms',
   ];
   for (const [markup, id] of buttons) {
     assert.ok(educationCatalog.resolve(id));

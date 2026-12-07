@@ -417,6 +417,11 @@
                   <option value="local" data-i18n="controls.local">Locais (Local)</option>
                 </select>
                 <p id="transform-space-status" class="geometry-description" aria-live="polite">Em uso: globais.</p>
+                <details class="inspection-group" data-base-fields>
+                  <summary><span data-i18n="physics.baseFields">Transformação base</span></summary>
+                  <fieldset class="appearance-group" data-base-inputs></fieldset>
+                  <p class="object-action-message" role="status" data-base-error></p>
+                </details>
               </details>
 
               </div>
@@ -709,6 +714,31 @@
                 </details>
                 </div>
               </details>
+              <div class="education-anchor">
+                <button class="education-trigger object-action" type="button" data-education-topic="physics"
+                  aria-label="Ajuda sobre física e gravidade" title="Ajuda sobre física e gravidade"
+                  aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
+                <details class="control-category" name="controls-motion" data-control-section="physics">
+                  <summary class="control-section-title"><span data-i18n="physics.title">Física e gravidade</span></summary>
+                  <fieldset class="appearance-group" data-physics-fields>
+                    <legend data-i18n="physics.title">Física e gravidade</legend>
+                    <label class="custom-color-control"><span data-i18n="physics.enabled">Habilitar gravidade</span><input type="checkbox" data-physics-enabled /></label>
+                    <label class="geometry-field"><span data-i18n="physics.preset">Preset gravitacional</span><select class="geometry-select" data-physics-preset></select></label>
+                    <div data-physics-numbers></div>
+                    <label class="custom-color-control"><span data-i18n="physics.floor">Colisão com o piso</span><input type="checkbox" data-physics-floor /></label>
+                    <p class="geometry-description" data-i18n="physics.gasGiants"></p>
+                    <p class="geometry-description" data-i18n="physics.configureHint"></p>
+                    <div class="point-editor-actions">
+                      <button class="object-action" type="button" data-physics-command="play"><span data-i18n="physics.play">Iniciar</span><span data-i18n="physics.resume" hidden>Retomar</span></button>
+                      <button class="object-action" type="button" data-physics-command="pause" data-i18n="physics.pause">Pausar</button>
+                      <button class="object-action" type="button" data-physics-command="reset" data-i18n="physics.reset">Restaurar simulação</button>
+                      <button class="object-action" type="button" data-physics-remove data-i18n="physics.remove">Remover configuração</button>
+                    </div>
+                  </fieldset>
+                  <p class="animation-status" role="status" data-physics-status></p>
+                  <p class="object-action-message" role="status" data-physics-error></p>
+                </details>
+              </div>
             </div>
             <div id="controls-camera" role="tabpanel" aria-labelledby="controls-tab-camera" data-control-panel="camera" hidden>
               <div class="education-anchor">
@@ -801,6 +831,7 @@
                 <details class="inspection-group" data-inspector-transforms>
                   <summary><span data-i18n="controls.matrices">Transformações e matrizes</span></summary>
                   <p class="geometry-description" data-i18n="interface.matrixHint">A matriz local combina escala, rotação e translação (T × R × S). A matriz global leva as coordenadas da malha ao mundo. A base é o estado editável, e a pose visual inclui a animação.</p>
+                  <p class="geometry-description" data-i18n="physics.matrixHint"></p>
                   <dl class="inspection-readout" data-inspector-pose></dl>
                   <p class="geometry-description" data-i18n="interface.projectionHint">A matriz de visualização leva o mundo às coordenadas da câmera. A projeção leva essas coordenadas ao volume de recorte. As tabelas mostram linhas e colunas matemáticas.</p>
                   <div data-inspector-matrices></div>

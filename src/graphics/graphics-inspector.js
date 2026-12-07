@@ -59,7 +59,7 @@ export function readRendererCounters(info, result) {
 }
 
 export function createGraphicsInspector(scene, {
-  renderer, readBaseTransform, countObjects, countParticles, countLights,
+  renderer, readBaseTransform, readPhysics, countObjects, countParticles, countLights,
   now = () => performance.now(),
 }) {
   const helpers = createInspectionHelpers(scene);
@@ -124,6 +124,7 @@ export function createGraphicsInspector(scene, {
       sample.entity = entity ?? null;
       sample.facts = entity?.model?.facts ?? (entity ? inspectGeometry(entity.mesh.geometry) : null);
       sample.base = authored ? base : null;
+      sample.physics = entity && readPhysics?.(entity.id);
       sample.baseMatrix = authored ? baseMatrix.compose(base.position, quaternion.setFromEuler(base.rotation), base.scale) : null;
       sample.camera = camera;
       readRendererCounters(renderer.info, sample.counters);

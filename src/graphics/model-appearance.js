@@ -144,7 +144,7 @@ export function createModelAppearance(root, { pool, compile, checkPixels } = {})
       wireframe: value.wireframe, ...(value.material ? { material: advanced } : {}) });
   }
 
-  function apply(value, inheritedMap) {
+  function apply(value, inheritedMap, beforeTextureCommit) {
     cancelLoad?.();
     if (!value) { restore(); return; }
     const { tint, opacity, transparent, wireframe, material } = value;
@@ -209,7 +209,15 @@ export function createModelAppearance(root, { pool, compile, checkPixels } = {})
       const cleanup = pool.acquire(advanced.textureId, texture => {
         cancelLoad = undefined;
         if (!texture) { cleanup(); reject(error('modelAppearance.textureFailed')); return; }
-        try { use(texture, cleanup); resolve(true); }
+        try {
+          if (beforeTextureCommit && !beforeTextureCommit()) {
+            cleanup();
+            resolve(false);
+            return;
+          }
+          use(texture, cleanup);
+          resolve(true);
+        }
         catch (failure) { reject(failure); }
       });
       cancelLoad = () => { cancelLoad = undefined; cleanup(); resolve(false); };

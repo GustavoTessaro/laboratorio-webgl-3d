@@ -265,3 +265,31 @@ test('model inspector bounds hierarchy overlays and disposes them when hidden', 
   assert.equal(scene.children.length, 1);
   inspector.dispose();
 });
+
+test('physics telemetry is only read on visible inspector samples', () => {
+  const inspectorScene = new THREE.Scene();
+  let samples = 0;
+  let time = 0;
+  const inspector = createGraphicsInspector(inspectorScene, {
+    renderer: { info: {} }, readBaseTransform: () => false, readPhysics: () => { samples++; return { state: null }; },
+    countObjects: () => 1, countParticles: () => 0, countLights: () => 0, now: () => time,
+  });
+  const entity = { id: 'body', mesh: new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()) };
+  inspector.setOpen(true);
+  inspector.beforeRender(entity);
+  inspector.afterRender(null);
+  time = 100;
+  inspector.afterRender(null);
+  assert.equal(samples, 1);
+  time = 200;
+  inspector.afterRender(null);
+  assert.equal(samples, 2);
+  inspector.setOpen(false);
+  time = 500;
+  inspector.beforeRender(entity);
+  inspector.afterRender(null);
+  assert.equal(samples, 2);
+  inspector.dispose();
+  entity.mesh.geometry.dispose();
+  entity.mesh.material.dispose();
+});

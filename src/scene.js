@@ -180,6 +180,8 @@ export function createScene(container, {
     onEnd(id, snapshot) {
       controls.enabled = orbitWasEnabled;
       collaborationHandlers.onEditStateChange?.(id, false, snapshot);
+      const selected = entityRegistry.getSelectedEntity();
+      if (snapshot && selected?.id === id && entityRegistry.canEditModelAppearance()) selectionChangeObserver(selected);
     },
   });
 
@@ -415,6 +417,7 @@ export function createScene(container, {
   const inspector = createGraphicsInspector(scene, {
     renderer,
     readBaseTransform: entityRegistry.readBaseTransform,
+    readPhysics: entityRegistry.readPhysics,
     countObjects: entityRegistry.count,
     countParticles: particles.countVisible,
     countLights: lighting.countActive,
@@ -480,8 +483,11 @@ export function createScene(container, {
   resizeRenderer();
 
   const clock = new THREE.Clock();
+  let physicsObserver;
+  let nextPhysicsObservation = 0;
   document.addEventListener('visibilitychange', () => {
     entityRegistry.resetPhysicsTiming();
+    nextPhysicsObservation = 0;
     if (document.hidden) {
       clock.stop();
     } else {
@@ -493,6 +499,10 @@ export function createScene(container, {
     const elapsed = clock.getDelta();
     const delta = Math.min(elapsed, MAX_FRAME_DELTA);
     entityRegistry.updateAnimations(delta, document.hidden ? 0 : elapsed);
+    if (physicsObserver && clock.elapsedTime >= nextPhysicsObservation) {
+      nextPhysicsObservation = clock.elapsedTime + 0.2;
+      physicsObserver();
+    }
     particles.update(delta);
     const selectedEntity = entityRegistry.getSelectedEntity();
     trajectoryHelper.update(selectedEntity);
@@ -549,6 +559,7 @@ export function createScene(container, {
 
   return {
     ...entityRegistry,
+    setPhysicsObserver(observer) { physicsObserver = observer; },
     setPrivateModelsVisible(visible) {
       transformEdit.cancel();
       return entityRegistry.setPrivateModelsVisible(visible);
