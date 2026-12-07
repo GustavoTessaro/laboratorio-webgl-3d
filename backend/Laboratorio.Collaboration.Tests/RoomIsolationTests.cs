@@ -244,7 +244,7 @@ public sealed partial class RoomIsolationTests
     }
 
     [Fact]
-    public async Task Protocol13CreatesAndAdmitsTemporaryRoomsWithScopedCredentials()
+    public async Task CurrentProtocolCreatesAndAdmitsTemporaryRoomsWithScopedCredentials()
     {
         var path = Path.Combine(Path.GetTempPath(), $"lab-room-{Guid.NewGuid():N}.db");
         var clock = new TestClock();
@@ -258,8 +258,12 @@ public sealed partial class RoomIsolationTests
                 await using var client = await Client.ConnectAsync(Endpoint(disabled), "", token);
                 Assert.Contains("desativadas", (await client.Invoke("JoinTemporaryRoom", CollaborationProtocol.Version, new { code = "ABCDEFGH" })).Error);
                 Assert.Contains("desativadas", (await client.Invoke("CreateTemporaryRoom", CollaborationProtocol.Version, new { })).Error);
-                Assert.Contains("[ROOM:protocol]", (await client.Invoke("JoinRoom", "Ana", 12,
-                    Array.Empty<EntityDto>(), Array.Empty<InitialCreationDto>())).Error);
+                foreach (var oldProtocol in new[] { 12, 13 })
+                {
+                    Assert.Contains("[ROOM:protocol]", (await client.Invoke("JoinRoom", "Ana", oldProtocol,
+                        Array.Empty<EntityDto>(), Array.Empty<InitialCreationDto>())).Error);
+                    Assert.Contains("[ROOM:validation]", (await client.Invoke("AcquireEditLock", Guid.NewGuid().ToString())).Error);
+                }
                 Assert.Null((await client.Join("Ana")).Error);
             }
             var original = Request("Primeira");

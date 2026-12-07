@@ -75,3 +75,28 @@ test('applying repeated confirmed snapshots preserves the clock and independent 
   assert.equal(registry.readPhysics(entity.id).state.offset, 0);
   registry.dispose();
 });
+
+test('a failed schema 2 model texture leaves the existing scene and its physical phase untouched', async () => {
+  let released = 0;
+  const registry = createEntityRegistry(new Scene(), {
+    acquire(id, ready) {
+      assert.equal(id, 'wood');
+      queueMicrotask(() => ready(null));
+      return () => { released++; };
+    },
+  });
+  const entity = registry.createEntity('box', { x: 0, y: 5, z: 0 });
+  registry.setPhysics(entity.id, { enabled: true });
+  registry.physicsCommand(entity.id, 'play');
+  registry.updateAnimations(1 / 30);
+  const previous = registry.readPhysics(entity.id);
+  const snapshot = registry.serializeEntity(entity.id);
+  const replacement = { ...snapshot, id: crypto.randomUUID(), type: 'model-arch', geometryParameters: null,
+    modelAppearance: { material: { kind: 'standard', textureId: 'wood' } } };
+  await assert.rejects(registry.importEntities([replacement], new AbortController().signal));
+  assert.equal(released, 1);
+  assert.equal(registry.getSelectedEntity(), entity);
+  assert.equal(registry.count(), 1);
+  assert.deepEqual(registry.readPhysics(entity.id), previous);
+  registry.dispose();
+});

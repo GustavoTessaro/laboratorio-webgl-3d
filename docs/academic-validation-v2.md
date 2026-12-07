@@ -70,3 +70,30 @@ Com as dependências instaladas, iniciar `npm run dev`, abrir a URL local inform
 - Os shaders usam presets próprios. A ondulação altera a superfície na GPU e o inspetor e a seleção usam aproximações da geometria na CPU. A projeção de sombra incompatível fica desativada para esse efeito.
 - Colaboração depende do backend. A demonstração principal funciona em modo individual. Capacidade real e publicação na Azure, GPU física, ensaio ao vivo e testes manuais finais permanecem pendentes. A V2-15G está adiada por decisão do usuário.
 - Na V2-16 passaram 107 testes JavaScript, 72 testes .NET, build Vite e build .NET Release. O Vite manteve os avisos de anotações do SignalR e de tamanho do bundle. Estes resultados sustentam a revisão técnica. O roteiro é uma proposta de demonstração a ser ensaiada.
+
+## Complemento V2.2 · evidências e roteiro acadêmico
+
+A matriz acima continua como referência dos critérios transcritos do trabalho. A V2.2 acrescenta as evidências abaixo. A avaliação do professor e o ensaio presencial seguem como verificações manuais.
+
+| Critério | Evidência adicional da V2.2 |
+| --- | --- |
+| Cena 3D, câmeras e interação | Navegação em seis categorias mantém o canvas e a câmera montados. As projeções, vistas e gizmos locais e globais têm regressões no frontend. |
+| Geometrias e modelagem | Os 15 geradores têm testes. Revolução e Extrusão usam editor de pontos, e as curvas Bézier e Catmull-Rom têm projeções planárias. Nos três planos, a terceira coordenada de Catmull-Rom ficou intacta no ensaio colaborativo. |
+| Transformações e matrizes | O Inspetor distingue a base editável da pose visual durante animação e queda. As matrizes local, global e da câmera mostram como a pose chega à tela. |
+| Materiais, cores, luz e texturas | Materiais convencionais e GLSL, oito texturas, luzes e sombras são demonstráveis no canvas. Modelos públicos conservam hierarquia e mapas compatíveis na personalização. |
+| Animações e recursos avançados | Partículas, trajetórias e física local permitem comparar animação por curva com integração de velocidade. A ajuda contextual apresenta 14 exemplos e os limites de cada técnica. |
+| Organização modular | Editores, física, aparência, educação, i18n e transporte são módulos separados. O schema 2 exporta transformações base e configurações confirmadas. |
+
+### Roteiro V2.2 · 10 minutos
+
+| Tempo | Demonstração |
+| --- | --- |
+| 0:00–1:30 | Orbitar, selecionar uma esfera e alterar subdivisões. Em Revolução e Extrusão, arrastar um ponto e relacionar perfil ou contorno à malha resultante. |
+| 1:30–3:00 | Mover e girar com o gizmo, comparar eixos globais e locais e inspecionar matriz base e matriz visual. Alternar perspectiva e ortográfica. |
+| 3:00–4:30 | Comparar Basic e Standard com uma textura. Alterar repetição UV. Ajustar luz direcional e observar a sombra no piso. |
+| 4:30–6:00 | Mostrar um padrão GLSL e a fonte de partículas. Editar uma trajetória em dois planos e explicar a coordenada preservada. |
+| 6:00–7:30 | Carregar um modelo do catálogo, personalizar e restaurar a aparência. Demonstrar gravidade em outro objeto, comparando base, velocidade e pose no Inspetor. |
+| 7:30–8:30 | Abrir ajuda de Física, comparar os parâmetros do exemplo com o painel e explicar o passo fixo e a colisão aproximada. |
+| 8:30–10:00 | Se o backend estiver pronto, entrar com duas sessões para mostrar uma alteração confirmada e fases físicas independentes. No modo individual, usar esse tempo para exportar e reimportar o JSON, mantendo a explicação de base e pose. |
+
+**Contingência local.** Preparar as dependências e uma cópia JSON schema 2 antes da apresentação. Executar `npm run dev`, abrir o endereço local e permanecer no modo individual. Ensaiar o roteiro com a internet indisponível e o servidor local ativo. Verificar a GPU e o leitor de tela separadamente conforme o plano de implementação.
