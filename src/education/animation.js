@@ -26,7 +26,7 @@ export const animationTopic = {
         t('education.animation.loop'),
         t('education.animation.base'),
       ],
-      values: localizedRows(value, key => t({ enabled: 'controls.autoRotate', axis: 'education.animation.axis', speed: 'particle.speed' }[key]), { speed: '?/s ? rad/s' }),
+      values: localizedRows(value, key => t({ enabled: 'controls.autoRotate', axis: 'education.animation.axis', speed: 'particle.speed' }[key]), { speed: '°/s → rad/s' }),
       notes: t('education.animation.notes'),
       code: [
         importThree, '',

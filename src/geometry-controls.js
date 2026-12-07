@@ -1,3 +1,4 @@
+import { validationMessage } from './i18n/validation.js';
 import { bindLocalInput } from './edit-gestures.js';
 import { geometries } from './graphics/geometries.js';
 import { createModelingControls } from './modeling-controls.js';
@@ -5,13 +6,13 @@ import { i18n, t } from './i18n/index.js';
 
 function geometryHint(type) {
   switch (type) {
-    case 'lathe': return 'Cada ponto informa raio e altura. A revolução gira o perfil em torno de Y, com 0° em +Z e ângulos positivos em direção a +X.';
-    case 'extrude': return 'O contorno fechado no plano XY é extrudado ao longo de Z. O chanfro suaviza a transição entre as faces frontal e lateral. Arredondar cantos aproxima curvas quadráticas por segmentos.';
-    case 'pyramid': return 'A base da pirâmide tem sempre quatro lados.';
-    case 'plane': return 'A malha começa no plano XY e tem uma face visível.';
-    case 'capsule': return 'O comprimento mede a parte reta. As duas pontas somam dois raios.';
-    case 'torusKnot': return 'P e Q controlam as voltas da curva em torno do eixo e do tubo imaginário.';
-    default: return 'Mais segmentos ou maior detalhamento aumentam o número de faces da malha.';
+    case 'lathe': return t('interface.latheHint');
+    case 'extrude': return t('interface.extrusionHint');
+    case 'pyramid': return t('interface.pyramidHint');
+    case 'plane': return t('interface.planeHint');
+    case 'capsule': return t('interface.capsuleHint');
+    case 'torusKnot': return t('interface.knotHint');
+    default: return t('interface.meshDetail');
   }
 }
 
@@ -29,6 +30,8 @@ export function bindGeometryControls(root, scene, signal, {
   let fieldLifetime = new AbortController();
   let renderedEntity;
   let renderedType;
+  let geometryDescription;
+  let showingModel = false;
   let controls = [];
   let modelingControls;
 
@@ -48,6 +51,8 @@ export function bindGeometryControls(root, scene, signal, {
   }
   add.replaceChildren(conventional, advanced);
   function translate() {
+    if (renderedType && geometryDescription) geometryDescription.textContent = geometryHint(renderedType);
+    if (showingModel) report(t('interface.modelGeometry'));
     conventional.label = t('geometry.conventional');
     advanced.label = t('geometry.advanced');
     for (const option of options) {
@@ -62,17 +67,22 @@ export function bindGeometryControls(root, scene, signal, {
   translate();
   i18n.subscribe(translate, signal);
 
-  function report(text = '') {
-    message.textContent = text;
-    message.hidden = !text;
+  let validationError;
+  function report(text = '', error) {
+    validationError = error;
+    message.textContent = error ? validationMessage(error) : text;
+    message.hidden = !message.textContent;
   }
+  i18n.subscribe(() => {
+    if (validationError) report('', validationError);
+  }, signal);
 
   function attempt(action) {
     try {
       action();
       report();
     } catch (error) {
-      report(error.message);
+      report('', error);
     }
   }
 
@@ -85,6 +95,7 @@ export function bindGeometryControls(root, scene, signal, {
 
   function sync(entity, locked) {
     const imported = Boolean(entity?.model);
+    showingModel = imported;
     if (imported) entity = null;
     const disabled = !entity || locked;
     shape.disabled = reset.disabled = disabled;
@@ -101,7 +112,7 @@ export function bindGeometryControls(root, scene, signal, {
       report();
       if (entity) renderFields(entity);
     }
-    if (imported) report('A geometria original do modelo é preservada. Ajuste a escala no gizmo.');
+    if (imported) report(t('interface.modelGeometry'));
     modelingControls?.sync(disabled);
     for (const { key, input, output, gesture, label } of controls) {
       input.disabled = disabled;
@@ -128,7 +139,7 @@ export function bindGeometryControls(root, scene, signal, {
       return true;
     } catch (error) {
       if (!fromDrag) scene.cancelGeometryPreview(target);
-      report(error.message);
+      report('', error);
       return false;
     } finally {
       onChange();
@@ -144,6 +155,7 @@ export function bindGeometryControls(root, scene, signal, {
     const hint = document.createElement('p');
     hint.className = 'geometry-description';
     hint.textContent = geometryHint(entity.type);
+    geometryDescription = hint;
     fields.append(hint);
     const { parameters, modeling } = geometries[entity.type];
     if (modeling) modelingControls = createModelingControls(fields, entity, modeling, {
@@ -221,7 +233,7 @@ export function bindGeometryControls(root, scene, signal, {
     }
     catch (error) {
       const status = root.querySelector('#object-action-message');
-      status.textContent = error.message;
+      status.textContent = validationMessage(error);
       status.hidden = false;
     }
   }, { signal });

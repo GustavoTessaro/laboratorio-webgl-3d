@@ -1,5 +1,6 @@
+import { GraphicValidationError, validationMessage } from './i18n/validation.js';
 import { bindSceneObjectList } from './scene-object-list.js';
-import { CAPACITY_MESSAGE, MAX_ENTITIES } from './graphics/entity-capacity.js';
+import { MAX_ENTITIES } from './graphics/entity-capacity.js';
 import { bindLocalInput } from './edit-gestures.js';
 import { bindGeometryControls } from './geometry-controls.js';
 import { bindMaterialControls } from './material-controls.js';
@@ -69,12 +70,12 @@ export function createControlsPanel(root, sceneControls, {
   const rotationAxisButtons = root.querySelectorAll('[data-rotation-axis]');
   const resetOrientationButton = root.querySelector('[data-reset-orientation]');
   const modelAppearance = root.querySelector('[data-model-appearance]');
+  let objectActionPresentation;
+  let rotationError;
 
   root.ownerDocument.addEventListener('trajectory-out-of-bounds', () => {
-    const message = 'A transformação faria a geometria ou a trajetória ultrapassar os limites da cena.';
-    trajectoryControls.report(message);
-    objectActionMessage.hidden = false;
-    objectActionMessage.textContent = message;
+    trajectoryControls.report('', new GraphicValidationError('validation.sceneBounds', 'Transformação fora dos limites.'));
+    reportObjectAction(() => t('validation.sceneBounds'));
   }, { signal });
 
   function updateColorSelection(color) {
@@ -99,6 +100,7 @@ export function createControlsPanel(root, sceneControls, {
   }
 
   function syncSelectedEntity() {
+    rotationError = undefined;
     const entity = sceneControls.getSelectedEntity();
     renderSelectionName(entity);
     const hasSelection = Boolean(entity);
@@ -145,10 +147,10 @@ export function createControlsPanel(root, sceneControls, {
       });
       customColorInput.value = '#6c8cff';
       rotationToggleButton.setAttribute('aria-pressed', 'false');
-      rotationToggleButton.textContent = 'Iniciar rotação';
+      rotationToggleButton.textContent = t('controls.startRotation');
       rotationSpeedInput.value = '45';
-      rotationSpeedOutput.value = '45°/s';
-      rotationStatus.textContent = 'Nenhum objeto selecionado';
+      rotationSpeedOutput.value = `${i18n.number(45)}°/s`;
+      rotationStatus.textContent = t('controls.selection.empty');
       return;
     }
 
@@ -159,15 +161,11 @@ export function createControlsPanel(root, sceneControls, {
       ));
     });
     rotationToggleButton.setAttribute('aria-pressed', String(entity.animation.enabled));
-    rotationToggleButton.textContent = entity.animation.enabled
-      ? 'Pausar rotação'
-      : 'Iniciar rotação';
-    rotationStatus.textContent = entity.animation.enabled
-      ? 'Animação ativa'
-      : 'Animação pausada';
+    rotationToggleButton.textContent = t(entity.animation.enabled ? 'interface.pauseRotation' : 'controls.startRotation');
+    rotationStatus.textContent = t(entity.animation.enabled ? 'interface.rotationActive' : 'controls.paused');
     if (!speedGesture.entity) {
       rotationSpeedInput.value = String(entity.animation.speed);
-      rotationSpeedOutput.value = `${entity.animation.speed}°/s`;
+      rotationSpeedOutput.value = `${i18n.number(entity.animation.speed)}°/s`;
     }
     rotationAxisButtons.forEach((button) => {
       button.setAttribute('aria-pressed', String(button.dataset.rotationAxis === entity.animation.axis));
@@ -178,9 +176,6 @@ export function createControlsPanel(root, sceneControls, {
     const count = sceneControls.count();
     const full = atCapacity();
     renderCapacity(count);
-    entityCapacityMessage.textContent = count > MAX_ENTITIES
-      ? `A cena existente tem ${count} objetos. Os dados foram preservados. Reduza para menos de ${MAX_ENTITIES} para adicionar outro objeto.`
-      : CAPACITY_MESSAGE;
     entityCapacityMessage.hidden = !full;
     addObjectButton.disabled = full;
     const selected = sceneControls.getSelectedEntity();
@@ -194,6 +189,10 @@ export function createControlsPanel(root, sceneControls, {
   }
 
   function renderCapacity(count) {
+    const limit = i18n.number(MAX_ENTITIES);
+    entityCapacityMessage.textContent = count > MAX_ENTITIES
+      ? t('validation.existingObjectLimit', { count: i18n.number(count), limit })
+      : t('validation.objectLimit', { limit });
     const capacity = t('controls.capacity', { count: i18n.number(count), max: i18n.number(MAX_ENTITIES) });
     if (entityCapacity.textContent !== capacity) entityCapacity.textContent = capacity;
   }
@@ -201,6 +200,12 @@ export function createControlsPanel(root, sceneControls, {
   i18n.subscribe(() => {
     renderSelectionName(sceneControls.getSelectedEntity());
     renderCapacity(sceneControls.count());
+    const selected = sceneControls.getSelectedEntity();
+    rotationToggleButton.textContent = t(selected?.animation?.enabled ? 'interface.pauseRotation' : 'controls.startRotation');
+    rotationStatus.textContent = rotationError ? validationMessage(rotationError)
+      : t(!selected ? 'controls.selection.empty' : selected.animation?.enabled ? 'interface.rotationActive' : 'controls.paused');
+    rotationSpeedOutput.value = `${i18n.number(Number(rotationSpeedInput.value))}°/s`;
+    if (objectActionPresentation) reportObjectAction(objectActionPresentation);
   }, signal);
 
   function focusAfterDelete(id) {
@@ -229,18 +234,14 @@ export function createControlsPanel(root, sceneControls, {
 
     let duplicate;
     try { duplicate = sceneControls.duplicateEntity(entity.id); }
-    catch (error) { reportObjectAction(error.message); return; }
-    objectActionMessage.hidden = Boolean(duplicate);
-    objectActionMessage.textContent = duplicate
-      ? ''
-      : 'Não foi possível duplicar: não há uma posição válida dentro dos limites.';
+    catch (error) { reportObjectAction(() => validationMessage(error)); return; }
+    reportObjectAction(duplicate ? '' : () => t('validation.duplicateBounds'));
   }, { signal });
 
   deleteObjectButton.addEventListener('click', () => {
     const entity = sceneControls.getSelectedEntity();
     if (!entity) return;
-    objectActionMessage.hidden = true;
-    objectActionMessage.textContent = '';
+    reportObjectAction('');
     onDelete(entity.id);
   }, { signal });
 
@@ -249,16 +250,14 @@ export function createControlsPanel(root, sceneControls, {
     if (!entity) return;
     sceneControls.copyEntityProperties(entity.id);
     applyPropertiesButton.disabled = false;
-    objectActionMessage.hidden = true;
-    objectActionMessage.textContent = '';
+    reportObjectAction('');
   }, { signal });
 
   applyPropertiesButton.addEventListener('click', () => {
     const entity = sceneControls.getSelectedEntity();
     if (!entity || !sceneControls.hasCopiedProperties()) return;
     const applied = sceneControls.applyCopiedProperties(entity.id);
-    objectActionMessage.hidden = applied;
-    objectActionMessage.textContent = applied ? '' : 'As propriedades copiadas ultrapassam os limites da cena neste objeto.';
+    reportObjectAction(applied ? '' : () => t('validation.propertiesBounds'));
   }, { signal });
 
   colorButtons.forEach((button) => {
@@ -306,13 +305,15 @@ export function createControlsPanel(root, sceneControls, {
   }, { signal });
 
   function updateRotation(action) {
+    rotationError = undefined;
     try {
       action();
       trajectoryControls.report('');
       syncSelectedEntity();
     } catch (error) {
-      rotationStatus.textContent = error.message;
-      trajectoryControls.report(error.message);
+      rotationError = error;
+      rotationStatus.textContent = validationMessage(error);
+      trajectoryControls.report('', error);
     }
   }
 
@@ -325,14 +326,14 @@ export function createControlsPanel(root, sceneControls, {
     getEntity: sceneControls.getSelectedEntity,
     preview: (value, entity) => {
       entity.previewRotationSpeed = Number(value);
-      rotationSpeedOutput.value = `${value}°/s`;
+      rotationSpeedOutput.value = `${i18n.number(Number(value))}°/s`;
       refreshEducation('animation');
     },
     restore: (entity) => {
       entity.previewRotationSpeed = undefined;
       if (sceneControls.getSelectedEntity() === entity) {
         rotationSpeedInput.value = String(entity.animation.speed);
-        rotationSpeedOutput.value = `${entity.animation.speed}°/s`;
+        rotationSpeedOutput.value = `${i18n.number(entity.animation.speed)}°/s`;
       }
       refreshEducation('animation');
     },
@@ -362,7 +363,9 @@ export function createControlsPanel(root, sceneControls, {
     }
   }
 
-  function reportObjectAction(message) {
+  function reportObjectAction(presentation) {
+    objectActionPresentation = typeof presentation === 'function' ? presentation : undefined;
+    const message = objectActionPresentation ? objectActionPresentation() : presentation;
     objectActionMessage.textContent = message;
     objectActionMessage.hidden = !message;
   }

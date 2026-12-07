@@ -1,4 +1,4 @@
-import { t } from './i18n/index.js';
+import { i18n, t } from './i18n/index.js';
 
 export const GLOBAL_CHAT = 0;
 export const ROOM_CHAT = 1;
@@ -28,16 +28,28 @@ function channel(scope) {
     scope, wanted: false, subscriptionId: null, generation: null, messages: new Map(), unread: new Set(),
     own: new Set(), seen: new Set(), readThrough: 0, cursor: 0, floor: 1, visible: PAGE_SIZE, draft: '', name: '',
     latest: 0, attemptedGap: null, hasMore: false, truncated: false, status: 'idle', errorKey: '',
-    get error() { return this.errorKey ? t(this.errorKey) : ''; },
+    get error() {
+      const args = this.errorKey === 'recovery.retry' ? { delay: i18n.unit(this.retryAfterMs / 1000, 'second') } : undefined;
+      return this.errorKey ? t(this.errorKey, args) : '';
+    },
     sending: null, uncertain: null, joining: null, loading: false,
   };
 }
 
 function chatError(error) {
-  const code = String(error?.message ?? '').match(/\[(?:CHAT|ROOM):([a-zA-Z]+)(?::\d+)?\]/)?.[1];
+  const [, code, milliseconds] = String(error?.message ?? '').match(/\[(?:CHAT|ROOM):([a-zA-Z]+)(?::(\d{1,6}))?\]/) ?? [];
   const definitive = ['validation', 'rate', 'capacity', 'disabled', 'subscription', 'expired',
     'closed', 'conflict', 'transient'].includes(code);
-  return { code, definitive, key: definitive ? `errors.${code}` : 'chat.connectionLost' };
+  const label = code === 'generation' ? 'recovery.chatGeneration'
+    : code === 'operationExpired' ? 'recovery.chatOperationExpired' : undefined;
+  const retryAfterMs = code === 'rate' && milliseconds ? Number(milliseconds) : undefined;
+  const key = retryAfterMs ? 'recovery.retry' : definitive ? `errors.${code}` : label ?? 'chat.connectionLost';
+  return { code, definitive, key, label, retryAfterMs };
+}
+
+function showChatFailure(state, result, uncertain = false) {
+  state.retryAfterMs = result.retryAfterMs;
+  state.errorKey = uncertain && !result.definitive ? result.label ?? 'chat.uncertain' : result.key;
 }
 
 export function createChatSession({
@@ -210,7 +222,7 @@ export function createChatSession({
         page(state, data);
       }
     } catch (error) {
-      if (valid()) state.errorKey = chatError(error).key;
+      if (valid()) showChatFailure(state, chatError(error));
     } finally {
       if (valid()) {
         state.loading = false;
@@ -263,7 +275,7 @@ export function createChatSession({
           return;
         }
         state.status = 'error';
-        state.errorKey = result.key;
+        showChatFailure(state, result);
         if (state.scope === GLOBAL_CHAT) void release({ failed: true });
       }
     } finally {
@@ -422,8 +434,7 @@ export function createChatSession({
         const result = chatError(error);
         const received = [...state.messages.values()].some(message => message.id === messageId);
         if (received && state.draft === text) state.draft = '';
-        if (!received) state.errorKey = result.definitive ? result.key :
-          'chat.uncertain';
+        if (!received) showChatFailure(state, result, true);
         if (!received && !result.definitive) state.uncertain = { id: messageId, text, generation };
       } finally {
         state.sending = null;

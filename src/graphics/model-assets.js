@@ -1,3 +1,4 @@
+import { GraphicValidationError } from '../i18n/validation.js';
 import { Box3, Group, LoadingManager, Sphere, Vector3 } from 'three';
 import { validateGltf } from './gltf-validation.js';
 import { modelCatalog, modelLimits, modelUrl } from './model-settings.js';
@@ -61,7 +62,7 @@ export async function loadModelAsset(input, name, signal) {
     document.images = images.map(({ bytes, type }) => ({ uri: localUrl(bytes, type), mimeType: type }));
     const manager = new LoadingManager();
     manager.setURLModifier((url) => {
-      if (!urls.has(url)) throw new Error('Recurso não autorizado pelo importador local.');
+      if (!urls.has(url)) throw new GraphicValidationError('validation.modelFormat', 'Recurso não autorizado pelo importador local.');
       return url;
     });
     const loader = new GLTFLoader(manager);
@@ -70,7 +71,7 @@ export async function loadModelAsset(input, name, signal) {
       const getDependency = parser.getDependency.bind(parser);
       const loadGeometry = parser.loadGeometries.bind(parser);
       parser.getDependency = (type, index) => getDependency(type, index).then((dependency) => {
-        if (type === 'texture' && !dependency) throw new Error('Não foi possível decodificar uma textura do modelo.');
+        if (type === 'texture' && !dependency) throw new GraphicValidationError('validation.modelTexture', 'Não foi possível decodificar uma textura do modelo.');
         resources.visit(dependency);
         return dependency;
       });
@@ -89,12 +90,12 @@ export async function loadModelAsset(input, name, signal) {
     for (const texture of attached.textures) {
       const { width, height } = texture.image ?? {};
       if (!(width > 0 && height > 0 && width <= modelLimits.textureSide && height <= modelLimits.textureSide)) {
-        throw new Error('Textura decodificada fora dos limites.');
+        throw new GraphicValidationError('validation.modelTexture', 'Textura decodificada fora dos limites.');
       }
       pixels += width * height;
     }
     if (attached.materials.size > modelLimits.materials || attached.textures.size > modelLimits.textures ||
-        pixels > modelLimits.pixels) throw new Error('O modelo excede o orçamento de materiais, texturas ou pixels decodificados.');
+        pixels > modelLimits.pixels) throw new GraphicValidationError('validation.modelBudget', 'O modelo excede o orçamento de materiais, texturas ou pixels decodificados.');
     return normalizedAsset(result.scene, name, {
       ...info, materials: Math.max(info.materials, attached.materials.size),
       textures: Math.max(info.textures, attached.textures.size), pixels: Math.max(info.pixels, pixels),
@@ -114,7 +115,7 @@ function normalizedAsset(source, name, info, resources) {
   const extent = Math.max(size.x, size.y, size.z);
   if (bounds.isEmpty() || ![...bounds.min, ...bounds.max].every((v) => Number.isFinite(v) && Math.abs(v) <= 1e7) ||
       extent <= 1e-7) {
-    throw new Error('O modelo possui dimensões degeneradas ou excessivas.');
+    throw new GraphicValidationError('validation.modelComplexity', 'O modelo possui dimensões degeneradas ou excessivas.');
   }
   const factor = 2 / extent;
   const normalization = new Group();
@@ -146,7 +147,7 @@ function normalizedAsset(source, name, info, resources) {
     for (const key of Object.keys(object.geometry.attributes)) attributes.add(key);
   });
   if (vertices !== info.vertices || triangles !== info.triangles || meshNames.length !== info.meshes) {
-    throw new Error('A malha decodificada não corresponde à complexidade validada.');
+    throw new GraphicValidationError('validation.modelComplexity', 'A malha decodificada não corresponde à complexidade validada.');
   }
   const box = new Box3(halfSize.clone().negate(), halfSize.clone());
   const facts = { type: 'glTF 2.0', vertices, indices, triangles, box,
@@ -178,15 +179,15 @@ export function createModelLibrary() {
       if (assets.has(type)) return Promise.resolve(assets.get(type));
       if (pending.has(type)) return pending.get(type);
       const entry = modelCatalog[type];
-      if (!Object.hasOwn(modelCatalog, type)) throw new Error('Modelo de catálogo desconhecido.');
+      if (!Object.hasOwn(modelCatalog, type)) throw new GraphicValidationError('validation.modelCatalog', 'Modelo de catálogo desconhecido.');
       const task = (async () => {
         const response = await fetch(modelUrl(type), { signal: lifetime.signal, redirect: 'error' });
-        if (!response.ok) throw new Error('Não foi possível carregar o exemplo local.');
+        if (!response.ok) throw new GraphicValidationError('validation.modelCatalog', 'Não foi possível carregar o exemplo local.');
         const asset = await loadModelAsset(await response.arrayBuffer(), entry.name, lifetime.signal);
         if (['bytes', 'vertices', 'triangles', 'meshes', 'materials', 'textures', 'pixels'].some((k) => asset.info[k] !== entry[k]) ||
             asset.halfSize.toArray().some((value, i) => value > entry.halfSize[i] || entry.halfSize[i] - value > 0.00001)) {
           asset.release();
-          throw new Error('O arquivo de exemplo não corresponde aos limites do catálogo.');
+          throw new GraphicValidationError('validation.modelCatalog', 'O arquivo de exemplo não corresponde aos limites do catálogo.');
         }
         assets.set(type, asset);
         return asset;

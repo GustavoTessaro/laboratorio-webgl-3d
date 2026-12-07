@@ -74,11 +74,11 @@ export function bindShaderControls(root, scene, signal, update, report, onPrevie
   root.querySelector('[data-shader-copy]').addEventListener('click', async () => {
     try {
       await document.defaultView.navigator.clipboard.writeText(`// Vertex Shader\n${vertex.value}\n\n// Fragment Shader\n${fragment.value}`);
-      report(t('education.copied'));
+      report(t('education.copied'), 'education.copied');
     } catch {
       vertex.focus();
       vertex.select();
-      report(t('education.copySelection'));
+      report(t('education.copySelection'), 'education.copySelection');
     }
   }, { signal });
 

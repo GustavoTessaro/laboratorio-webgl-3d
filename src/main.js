@@ -1,3 +1,4 @@
+import { GraphicValidationError } from './i18n/validation.js';
 import { bindRoomDialog, bindRoomPanel } from './room-ui.js';
 import { bindSceneExportDialog } from './scene-export-dialog.js';
 import { createSceneExport } from './scene-export.js';
@@ -182,7 +183,7 @@ try {
         return;
       }
       if (!collaborationConnected) {
-        panel.reportObjectAction('Reconecte à sala ou volte ao modo local para excluir o objeto.');
+        panel.reportObjectAction(() => t('recovery.offline'));
         return;
       }
       if ([...scheduledOperations, ...pendingOperations].some((item) => item.kind === 'delete' && item.id === id)) return;
@@ -191,10 +192,10 @@ try {
   });
   const deleteConfirmation = bindDeleteConfirmation(document.querySelector('#delete-entity-dialog'), {
     validate(id) {
-      if (!collaborationConnected) return 'A conexão com a sala foi interrompida.';
-      if (!serverEntities.has(id)) return 'O objeto não está confirmado na sala.';
-      if (sceneControls.getSelectedEntity()?.id !== id) return 'A seleção mudou. Solicite a exclusão novamente.';
-      if (isLockedByAnother(id)) return 'O objeto está bloqueado por outro participante.';
+      if (!collaborationConnected) return () => t('errors.transient');
+      if (!serverEntities.has(id)) return () => t('validation.deleteMissing');
+      if (sceneControls.getSelectedEntity()?.id !== id) return () => t('validation.deleteSelection');
+      if (isLockedByAnother(id)) return () => t('recovery.locked');
       return null;
     },
     deleteEntity: (id) => enqueueOperation({ kind: 'delete', id, confirmedByUser: true }),
@@ -224,7 +225,7 @@ try {
       panel.refreshEducation('lighting');
     },
     send: (command) => collaborationClient.updateLighting(command),
-    onError: (error) => lightingControls.report(error),
+    onError: (_, result) => lightingControls.report('', result),
   });
   const lightingControls = bindLightingControls(
     document.querySelector('.lighting-controls'), lightingSession, sceneControls.setLightingHelper, signal,
@@ -241,7 +242,7 @@ try {
       panel.refreshEducation('particles', 'scene');
     },
     send: (command) => collaborationClient.updateParticles(command),
-    onError: (error) => particleControls.report(error),
+    onError: (_, result) => particleControls.report('', result),
   });
   const particleControls = bindParticleControls(
     document.querySelector('.particle-controls'), particleSession, sceneControls.particles, signal,
@@ -348,16 +349,16 @@ try {
   async function loadEnvironment(preset, mode) {
     const client = collaborationClient;
     if (roomRequested && !client?.connected) {
-      throw new Error('Reconecte à sala ou escolha continuar no modo local.');
+      throw new GraphicValidationError('recovery.offline', 'Reconecte à sala ou escolha continuar no modo local.');
     }
     if (performance.now() < environmentRetryAt) {
-      throw new Error('Aguarde antes de aplicar outro ambiente.');
+      throw new GraphicValidationError('errors.rate', 'Aguarde antes de aplicar outro ambiente.');
     }
     if (mode === 'replace' && activeRoom?.temporaryRoom && !manager) {
-      throw new Error('Somente o criador pode substituir a cena temporária.');
+      throw new GraphicValidationError('environment.creatorOnly', 'Somente o criador pode substituir a cena temporária.');
     }
     if (mode === 'replace' && (activeEdits.size || lightingSession.pending || particleSession.pending)) {
-      throw new Error('Conclua as edições em andamento antes de substituir a cena.');
+      throw new GraphicValidationError('interface.finishEdits', 'Conclua as edições em andamento antes de substituir a cena.');
     }
     if (!client?.connected) {
       const change = prepareEnvironment(preset.id, mode, {
@@ -373,13 +374,13 @@ try {
       ? unresolvedEnvironment
       : { environmentId: preset.id, mode, operationId: crypto.randomUUID(), catalogVersion: ENVIRONMENT_VERSION };
     if (unresolvedEnvironment && unresolvedEnvironment !== command) {
-      throw new Error('Confirme primeiro a tentativa anterior usando o mesmo ambiente e modo.');
+      throw new GraphicValidationError('interface.retryEnvironment', 'Confirme primeiro a tentativa anterior usando o mesmo ambiente e modo.');
     }
     const epoch = roomEpoch;
     await operationQueue;
-    if (epoch !== roomEpoch) throw new Error('A aplicação do ambiente foi encerrada neste navegador.');
+    if (epoch !== roomEpoch) throw new GraphicValidationError('environment.cancelled', 'A aplicação do ambiente foi encerrada neste navegador.');
     if (pendingOperations.length || activeEdits.size) {
-      throw new Error('Conclua a sincronização das edições antes de aplicar um ambiente.');
+      throw new GraphicValidationError('interface.finishEdits', 'Conclua a sincronização das edições antes de aplicar um ambiente.');
     }
     if (mode === 'add' && !unresolvedEnvironment) {
       requireEntityCapacity(sceneControls.capacityUsed(), preset.objects.length);
@@ -387,7 +388,7 @@ try {
     unresolvedEnvironment = command;
     try {
       const ids = await client.applyEnvironment(command);
-      if (epoch !== roomEpoch) throw new Error('A aplicação do ambiente foi encerrada neste navegador.');
+      if (epoch !== roomEpoch) throw new GraphicValidationError('environment.cancelled', 'A aplicação do ambiente foi encerrada neste navegador.');
       unresolvedEnvironment = null;
       return ids;
     } catch (error) {
@@ -395,13 +396,13 @@ try {
       const result = classifyRoomFailure(error, client.connected);
       if (result.status === 'rate') {
         environmentRetryAt = performance.now() + result.retryAfterMs;
-        throw new Error(result.message);
+        throw error;
       }
       if (result.terminal) {
         unresolvedEnvironment = null;
-        throw new Error(result.message);
+        throw error;
       }
-      throw new Error('A confirmação do ambiente está pendente. Após reconectar, repita o mesmo ambiente e modo.');
+      throw new GraphicValidationError('interface.retryEnvironment', 'A confirmação do ambiente está pendente. Após reconectar, repita o mesmo ambiente e modo.');
     }
   }
 
@@ -649,7 +650,7 @@ try {
       : status === 'offline' ? 'recovery.offline' : status === 'ambiguous' ? 'recovery.pending' : 'errors.unknown');
     const args = status === 'rate' ? { delay: i18n.unit(result.retryAfterMs / 1000, 'second') } : result.args;
     showOperation(key, args);
-    panel.reportObjectAction(t(key, args));
+    panel.reportObjectAction(() => t(key, args));
   }
 
   function retryOperation(operation, result) {
@@ -949,14 +950,18 @@ try {
       edit.acquisition = operationQueue.then(async () => {
         if (!edit.current() || !edit.connected()) return false;
         const lock = await client.acquireEditLock(id);
-        if (!lock.granted) throw new Error(lock.reason ?? `Objeto bloqueado por ${lock.ownerName}.`);
+        if (!lock.granted) {
+          throw new GraphicValidationError(lock.ownerName ? 'recovery.lockedBy' : 'recovery.locked',
+            'Bloqueio do objeto não concedido.', lock.ownerName ? { name: lock.ownerName } : undefined);
+        }
         if (!edit.current() || !edit.connected()) return false;
         edit.leaseReady = true;
         return true;
       }).catch((error) => {
         if (edit.current()) {
           cancelContinuousEdit(id);
-          showOperation(backendErrorKey(error));
+          if (error instanceof GraphicValidationError) showOperation(error.key, error.values);
+          else showOperation(backendErrorKey(error));
         }
         return false;
       });
@@ -1175,7 +1180,7 @@ try {
     if (!activeRoom && choice.mode === 'create') {
       try {
         if (choice.seedType === 'file') {
-          if (!choice.seed) throw new Error('Selecione um arquivo de cena válido.');
+          if (!choice.seed) throw new GraphicValidationError('interface.chooseFile', 'Selecione um arquivo de cena válido.');
           seedDocument = choice.seed;
         } else if (choice.seedType === 'current') {
           const source = currentExportSource();

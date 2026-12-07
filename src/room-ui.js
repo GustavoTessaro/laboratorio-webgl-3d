@@ -40,6 +40,7 @@ export function bindRoomDialog(dialog, signal) {
   let invitation;
   let availabilityKey;
   let capacity;
+  let describeSeed = () => '';
 
   function sync() {
     const create = mode.value === 'create';
@@ -66,11 +67,13 @@ export function bindRoomDialog(dialog, signal) {
   function showAvailability(key) {
     availabilityKey = key;
     message.textContent = key ? t(key) : '';
-    if (capacity) dialog.querySelector('[data-room-create-capacity]').textContent = i18n.number(capacity);
+    dialog.querySelector('[data-room-create-capacity]').textContent =
+      t('interface.roomLifetime', { count: i18n.number(capacity ?? 10) });
   }
   i18n.subscribe(() => {
     translateSubmit();
     showAvailability(availabilityKey);
+    seedStatus.textContent = describeSeed();
   }, signal);
 
   mode.addEventListener('change', sync, { signal });
@@ -79,17 +82,21 @@ export function bindRoomDialog(dialog, signal) {
     const current = ++fileGeneration;
     seed = null;
     sync();
-    seedStatus.textContent = '';
+    const present = (describe) => {
+      describeSeed = describe;
+      seedStatus.textContent = describeSeed();
+    };
+    present(() => '');
     if (!seedFile.files[0]) return;
-    seedStatus.textContent = t('files.validating');
+    present(() => t('files.validating'));
     try {
       const { raw, snapshot } = await readSceneFile(seedFile.files[0]);
       checkSharedSceneSize(raw);
       if (fileGeneration !== current) return;
       seed = raw;
-      seedStatus.textContent = t('files.seedReady', { summary: sceneSummary(snapshot) });
+      present(() => t('files.seedReady', { summary: sceneSummary(snapshot) }));
     } catch (error) {
-      if (fileGeneration === current) seedStatus.textContent = sceneFileMessage(error);
+      if (fileGeneration === current) present(() => sceneFileMessage(error));
     } finally { if (fileGeneration === current) sync(); }
   }, { signal });
   code.addEventListener('change', () => { code.value = normalizeRoomCode(code.value); }, { signal });

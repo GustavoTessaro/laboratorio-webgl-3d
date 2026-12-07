@@ -637,6 +637,34 @@ public sealed partial class RoomIsolationTests
     }
 
     [Fact]
+    public async Task ObjectCapacityIsReportedThroughSignalRWithoutPreventingRejoin()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"lab-capacity-{Guid.NewGuid():N}.db");
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var token = timeout.Token;
+            await using var app = await StartHostAsync(path, new TestClock(), new AmbiguousEnvironment(), token);
+            var address = app.Urls.Single().Replace("http://", "ws://");
+            await using var client = await Client.ConnectAsync(address, "", token);
+            var entities = Enumerable.Range(0, RoomLimits.Entities).Select(index => NewEntity($"Objeto {index}")).ToArray();
+            var joined = await client.Invoke("JoinRoom", "Ana", 13, entities, Array.Empty<InitialCreationDto>());
+            Assert.Null(joined.Error);
+            Assert.Equal(RoomLimits.Entities, joined.Result.GetProperty("entities").GetArrayLength());
+
+            var rejected = await client.Invoke("CreateEntity", new EntityCreationDto(Guid.NewGuid(), NewEntity("Excedente")));
+            Assert.Contains("[ROOM:capacity]", rejected.Error);
+            var recovered = await client.Join("Ana");
+            Assert.Null(recovered.Error);
+            Assert.Equal(RoomLimits.Entities, recovered.Result.GetProperty("entities").GetArrayLength());
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public async Task SignalRIsolatesSnapshotsCommandsAndEventsBetweenAdmittedRooms()
     {
         var path = Path.Combine(Path.GetTempPath(), $"lab-room-{Guid.NewGuid():N}.db");

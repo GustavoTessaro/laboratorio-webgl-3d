@@ -1,3 +1,4 @@
+import { GraphicValidationError } from '../i18n/validation.js';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { modelLimits as limits } from './model-settings.js';
 
@@ -12,7 +13,7 @@ const finiteVector = (value, length, max) => Array.isArray(value) && value.lengt
   value.every((component) => Number.isFinite(component) && Math.abs(component) <= max);
 
 function requireValid(condition, message = 'Estrutura glTF inválida ou fora dos limites.') {
-  if (!condition) throw new Error(message);
+  if (!condition) throw new GraphicValidationError('validation.modelFormat', message);
 }
 
 function list(document, key, max) {
@@ -49,7 +50,7 @@ function parseContainer(bytes) {
   requireValid(json.byteLength <= limits.jsonBytes, 'Metadados glTF excedem 512 KiB.');
   let document;
   try { document = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(json)); }
-  catch { throw new Error('Os metadados JSON do modelo são inválidos.'); }
+  catch { throw new GraphicValidationError('validation.modelFormat', 'Os metadados JSON do modelo são inválidos.'); }
   requireValid(document?.asset?.version === '2.0' && !document.asset.minVersion &&
     typeof document === 'object', 'Somente glTF 2.0 é aceito.');
   return { document, binary };
@@ -76,7 +77,7 @@ function imageSize({ bytes, type }) {
       }
       offset = next;
     }
-    throw new Error('PNG incompleto.');
+    throw new GraphicValidationError('validation.modelFormat', 'PNG incompleto.');
   }
   requireValid(type === 'image/jpeg' && bytes.length >= 4 && data.getUint16(0) === 0xffd8, 'Cabeçalho JPEG inválido.');
   let dimensions;
@@ -91,7 +92,7 @@ function imageSize({ bytes, type }) {
     if (marker === 0xffda && dimensions) return dimensions;
     offset += length + 2;
   }
-  throw new Error('A imagem JPEG não possui dimensões reconhecíveis.');
+  throw new GraphicValidationError('validation.modelFormat', 'A imagem JPEG não possui dimensões reconhecíveis.');
 }
 
 function validateTree(document, nodes, meshes) {

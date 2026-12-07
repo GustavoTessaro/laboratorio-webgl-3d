@@ -81,9 +81,9 @@ export function auditCatalogs(messages = catalogs, used = []) {
       else if (typeof base === 'object' && typeof translated === 'object' && translated) {
         for (const form of new Intl.PluralRules(locale).resolvedOptions().pluralCategories) {
           const text = translated[form] ?? translated.other;
-          if (!text || parameters(text) !== parameters(base[form] ?? base.other)) issues.push(`${locale}: invalid ${key}.${form}`);
+          if (typeof text !== 'string' || !text.trim() || parameters(text) !== parameters(base[form] ?? base.other)) issues.push(`${locale}: invalid ${key}.${form}`);
         }
-      } else if (!translated || parameters(translated) !== parameters(base)) issues.push(`${locale}: invalid ${key}`);
+      } else if (typeof translated !== 'string' || !translated.trim() || parameters(translated) !== parameters(base)) issues.push(`${locale}: invalid ${key}`);
     }
     for (const key of Object.keys(catalog)) if (!Object.hasOwn(baseline, key)) issues.push(`${locale}: unexpected ${key}`);
   }

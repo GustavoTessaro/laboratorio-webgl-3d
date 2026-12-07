@@ -1,5 +1,5 @@
 import { createSceneExport, downloadSceneExport, normalizeSceneFilename } from './scene-export.js';
-import { t } from './i18n/index.js';
+import { bindLocalizedStatus, showLocalizedStatus } from './i18n/interface.js';
 
 export function bindSceneExportDialog(dialog, status, signal) {
   const form = dialog.querySelector('form');
@@ -10,6 +10,8 @@ export function bindSceneExportDialog(dialog, status, signal) {
   const confirm = exclusions.querySelector('input');
   const submit = form.querySelector('[type="submit"]');
   const error = dialog.querySelector('[data-export-error]');
+  bindLocalizedStatus(status, signal);
+  bindLocalizedStatus(error, signal);
   let draft;
   let opener;
 
@@ -20,10 +22,10 @@ export function bindSceneExportDialog(dialog, status, signal) {
     try {
       const file = normalizeSceneFilename(filename.value);
       downloadSceneExport(draft, file);
-      status.textContent = t('files.download', { name: file });
+      showLocalizedStatus(status, 'files.download', { name: file });
       dialog.close();
     } catch {
-      error.textContent = t('files.downloadFailed');
+      showLocalizedStatus(error, 'files.downloadFailed');
       submit.disabled = false;
     }
   }, { signal });
@@ -38,10 +40,10 @@ export function bindSceneExportDialog(dialog, status, signal) {
     open(source, trigger) {
       if (dialog.open) return;
       opener = trigger;
-      status.textContent = '';
+      showLocalizedStatus(status);
       try { draft = source.document ?? createSceneExport(source); }
       catch {
-        status.textContent = t('files.exportFailed');
+        showLocalizedStatus(status, 'files.exportFailed');
         return;
       }
       filename.value = normalizeSceneFilename(source.suggestedName);
@@ -52,7 +54,7 @@ export function bindSceneExportDialog(dialog, status, signal) {
         Object.assign(document.createElement('li'), { textContent: name })));
       confirm.required = !exclusions.hidden;
       confirm.checked = false;
-      error.textContent = '';
+      showLocalizedStatus(error);
       submit.disabled = false;
       dialog.showModal();
       filename.focus();

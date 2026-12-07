@@ -1,3 +1,4 @@
+import { GraphicValidationError, validationMessage } from './i18n/validation.js';
 import { i18n, t } from './i18n/index.js';
 import { MAX_ENTITIES } from './graphics/entity-capacity.js';
 import { loadModelAsset } from './graphics/model-assets.js';
@@ -19,8 +20,10 @@ export function bindModelControls(root, { scene, library, allowsPrivate, onExamp
   let statusKey;
   let statusValues;
   let statusModelId;
+  let validationError;
   const options = [];
   function show(key, values, modelId) {
+    validationError = undefined;
     statusKey = key;
     statusValues = values;
     statusModelId = modelId;
@@ -28,7 +31,7 @@ export function bindModelControls(root, { scene, library, allowsPrivate, onExamp
   }
   function renderStatus() {
     const values = statusModelId ? { name: t(`models.${statusModelId}`) } : statusValues;
-    status.textContent = statusKey ? t(statusKey, values) : '';
+    status.textContent = validationError ? validationMessage(validationError) : statusKey ? t(statusKey, values) : '';
   }
 
   for (const id of Object.keys(modelCatalog)) {
@@ -78,8 +81,13 @@ export function bindModelControls(root, { scene, library, allowsPrivate, onExamp
       const result = await action(controller.signal);
       controller.signal.throwIfAborted();
       show('models.added', { name: result.name }, modelId);
-    } catch {
-      if (!controller.signal.aborted) show('models.loadFailed');
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        if (error instanceof GraphicValidationError) {
+          validationError = error;
+          renderStatus();
+        } else show('models.loadFailed');
+      }
     } finally {
       if (pending === controller) {
         pending = undefined;
@@ -98,7 +106,7 @@ export function bindModelControls(root, { scene, library, allowsPrivate, onExamp
       const asset = await loadModelAsset(await input.arrayBuffer(), name, loadSignal);
       try {
         loadSignal.throwIfAborted();
-        if (!allowsPrivate()) throw new Error('Arquivos particulares estão disponíveis somente no modo local.');
+        if (!allowsPrivate()) throw new GraphicValidationError('validation.privateModel', 'Arquivos particulares estão disponíveis somente no modo local.');
         return scene.createEntity(PRIVATE_MODEL, { modelAsset: asset });
       } finally {
         asset.release();

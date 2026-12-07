@@ -1,3 +1,5 @@
+import { roomFailureMessage } from './room-operation-result.js';
+import { validationMessage } from './i18n/validation.js';
 import { i18n, t } from './i18n/index.js';
 import { bindLocalInput } from './edit-gestures.js';
 import { PARTICLE_BUDGET, PARTICLE_TYPES, particleRules } from './graphics/particle-settings.js';
@@ -38,12 +40,17 @@ export function bindParticleControls(root, session, system, signal, onSelection 
     select.replaceChildren(...options);
   }
 
-  function report(text = '') {
-    message.hidden = !text;
-    message.textContent = text;
+  let validationError;
+  function report(text = '', error) {
+    validationError = error;
+    message.textContent = error ? (error instanceof Error ? validationMessage(error) : roomFailureMessage(error)) : text;
+    message.hidden = !message.textContent;
   }
+  i18n.subscribe(() => {
+    if (validationError) report('', validationError);
+  }, signal);
   function attempt(action) {
-    try { action(); report(); } catch (error) { report(error.message); }
+    try { action(); report(); } catch (error) { report('', error); }
   }
   function cancel() {
     for (const { gesture } of controls) gesture?.cancel();

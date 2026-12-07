@@ -1,3 +1,4 @@
+import { GraphicValidationError } from '../i18n/validation.js';
 import catalog from '../../backend/Laboratorio.Collaboration/Contracts/ShaderCatalog.json' with { type: 'json' };
 
 export const shaderCatalog = catalog;
@@ -17,25 +18,25 @@ export function normalizeShader(input) {
   if (input == null) return null;
   if (typeof input !== 'object' || Array.isArray(input) || !Object.hasOwn(shaderCatalog, input.id) ||
       Object.keys(input).some((key) => key !== 'id' && key !== 'parameters')) {
-    throw new Error('Identificador ou descritor de shader inválido.');
+    throw new GraphicValidationError('validation.shader', 'Identificador ou descritor de shader inválido.');
   }
   const { id, parameters } = input;
   const fields = shaderCatalog[id].fields;
   if (parameters != null && (typeof parameters !== 'object' || Array.isArray(parameters))) {
-    throw new Error('Os parâmetros do shader devem ser um objeto.');
+    throw new GraphicValidationError('validation.shader', 'Os parâmetros do shader devem ser um objeto.');
   }
   const overrides = {};
   for (const [key, value] of Object.entries(parameters ?? {})) {
-    if (!Object.hasOwn(fields, key)) throw new Error('Parâmetro incompatível com este shader.');
+    if (!Object.hasOwn(fields, key)) throw new GraphicValidationError('validation.shader', 'Parâmetro incompatível com este shader.');
     const rule = fields[key];
     if (Array.isArray(rule)) {
       if (!Number.isFinite(value) || value < rule[1] || value > rule[2]) {
-        throw new Error('Parâmetro do shader fora dos limites.');
+        throw new GraphicValidationError('validation.shader', 'Parâmetro do shader fora dos limites.');
       }
       if (value !== rule[0]) overrides[key] = value;
     } else {
       if (typeof value !== 'string' || value.length !== 7 || !/^#[0-9a-f]{6}$/i.test(value)) {
-        throw new Error('Use uma cor hexadecimal com seis dígitos.');
+        throw new GraphicValidationError('validation.color', 'Use uma cor hexadecimal com seis dígitos.');
       }
       if (value.toLowerCase() !== rule) overrides[key] = value.toLowerCase();
     }

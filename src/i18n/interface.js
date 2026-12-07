@@ -1,5 +1,20 @@
 import { i18n, t } from './index.js';
 import { locales } from './catalogs.js';
+import { POSITION_PRECISION } from '../graphics/inspection-data.js';
+
+const messages = new WeakMap();
+
+export function showLocalizedStatus(node, key, values) {
+  messages.set(node, { key, values });
+  node.textContent = key ? t(key, values) : '';
+}
+
+export function bindLocalizedStatus(node, signal) {
+  i18n.subscribe(() => {
+    const message = messages.get(node);
+    if (message) showLocalizedStatus(node, message.key, message.values);
+  }, signal);
+}
 
 export function bindStaticTranslations(document, signal) {
   const attributes = { Title: 'title', Placeholder: 'placeholder', Label: 'aria-label' };
@@ -8,7 +23,13 @@ export function bindStaticTranslations(document, signal) {
     document.documentElement.lang = i18n.locale;
     document.title = t('shell.title');
     for (const element of items) {
-      if (element.dataset.i18n !== undefined) element.textContent = t(element.dataset.i18n);
+      if (element.dataset.i18n !== undefined) {
+        const key = element.dataset.i18n;
+        const values = key === 'interface.uniqueHint' ? {
+          precision: i18n.number(1 / POSITION_PRECISION, { maximumFractionDigits: 6 }),
+        } : undefined;
+        element.textContent = t(key, values);
+      }
       for (const [suffix, attribute] of Object.entries(attributes)) {
         const key = element.dataset[`i18n${suffix}`];
         if (key) element.setAttribute(attribute, t(key, { title: document.title }));

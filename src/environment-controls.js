@@ -1,5 +1,7 @@
 import { environments } from './graphics/environment-presets.js';
 import { backendErrorKey, i18n, t } from './i18n/index.js';
+import { GraphicValidationError, validationMessage } from './i18n/validation.js';
+import { classifyRoomFailure, roomFailureMessage } from './room-operation-result.js';
 
 const icons = {
   geometry: 'M34 70V40l26-13 26 13v30L60 83zM34 40l26 14 26-14M60 54v29 M100 75l19-48 19 48z M168 51a20 20 0 1 0 40 0a20 20 0 1 0-40 0',
@@ -24,6 +26,7 @@ export function bindEnvironmentControls(root, { load, frame, onSelection = () =>
   let canReplace = true;
   let statusKey;
   let appliedId;
+  let statusError;
   const options = [];
   for (const preset of environments) {
     const option = root.ownerDocument.createElement('option');
@@ -34,11 +37,14 @@ export function bindEnvironmentControls(root, { load, frame, onSelection = () =>
   const selected = () => environments.find((preset) => preset.id === select.value);
   function renderStatus() {
     const args = appliedId ? { name: t(`environment.${appliedId}.name`) } : undefined;
-    status.textContent = statusKey ? t(statusKey, args) : '';
+    status.textContent = statusError instanceof GraphicValidationError ? validationMessage(statusError)
+      : statusError && statusKey === 'errors.rate' ? roomFailureMessage(classifyRoomFailure(statusError))
+      : statusKey ? t(statusKey, args) : '';
   }
-  function setStatus(key, id) {
+  function setStatus(key, id, error) {
     statusKey = key;
     appliedId = id;
+    statusError = error;
     renderStatus();
   }
   function translateOptions() {
@@ -71,7 +77,7 @@ export function bindEnvironmentControls(root, { load, frame, onSelection = () =>
       installed = { preset, ids };
       setStatus('environment.applied', preset.id);
     } catch (error) {
-      setStatus(backendErrorKey(error));
+      setStatus(backendErrorKey(error), undefined, error);
     } finally {
       busy = false;
       sync();

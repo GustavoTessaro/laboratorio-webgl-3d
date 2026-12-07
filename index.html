@@ -84,7 +84,7 @@
               <input type="file" id="temporary-scene-file" accept=".json,application/json" />
               <p data-room-seed-status role="status"></p>
             </div>
-            <p>A sala dura até 24 horas e expira após duas horas sem participantes. Capacidade de até <span data-room-create-capacity>10</span> participantes.</p>
+            <p data-room-create-capacity>A sala dura até 24 horas e expira após duas horas sem participantes. Capacidade: 10.</p>
           </div>
           <div data-room-join hidden>
             <label for="temporary-room-code" data-i18n="dialog.code">Código de oito caracteres</label>
@@ -101,7 +101,7 @@
       <dialog id="delete-entity-dialog" class="collaboration-dialog" aria-labelledby="delete-entity-title" aria-describedby="delete-entity-description">
         <form method="dialog">
           <h2 id="delete-entity-title" data-i18n="dialog.deleteTitle">Excluir objeto compartilhado?</h2>
-          <p id="delete-entity-description">O objeto <strong data-delete-entity-name></strong> será excluído para todos os participantes. A ação não poderá ser desfeita.</p>
+          <p id="delete-entity-description"><span data-i18n="interface.deleteObjectLead">O objeto</span> <strong data-delete-entity-name></strong> <span data-i18n="interface.deleteObjectTail">será excluído para todos os participantes. A ação não poderá ser desfeita.</span></p>
           <div class="collaboration-dialog-actions">
             <button class="object-action" type="button" data-delete-entity-cancel autofocus data-i18n="dialog.cancel">Cancelar</button>
             <button class="object-action object-action--danger" type="submit"><span data-i18n="controls.delete">Excluir objeto</span></button>
@@ -120,7 +120,7 @@
             <ul></ul>
             <label class="scene-export-consent">
               <input type="checkbox" />
-              Exportar mesmo sem esses modelos
+              <span data-i18n="interface.confirmExclusion">Exportar mesmo sem esses modelos</span>
             </label>
           </div>
           <p class="collaboration-message" data-export-error role="status"></p>
@@ -157,7 +157,7 @@
           <button class="object-action" type="button" data-education-copy data-i18n="education.copy">Copiar código</button>
         </div>
         <p data-education-feedback role="status"></p>
-        <pre tabindex="0" aria-label="Código JavaScript"><code></code></pre>
+        <pre tabindex="0" aria-label="Código JavaScript" data-i18n-label="interface.code"><code></code></pre>
         <p data-education-notes></p>
         <nav class="education-links" aria-label="Documentação oficial do Three.js" data-education-links></nav>
       </dialog>
@@ -187,7 +187,7 @@
               </label>
               <button class="object-action" type="submit" data-chat-connect>Conectar ao Global</button>
             </form>
-            <div class="chat-history" tabindex="0" aria-label="Histórico de mensagens">
+            <div class="chat-history" tabindex="0" aria-label="Histórico de mensagens" data-i18n-label="interface.history">
               <button class="object-action" type="button" data-chat-older hidden>Carregar mensagens anteriores</button>
               <p data-chat-empty hidden data-i18n="chat.empty">Nenhuma mensagem neste canal.</p>
               <ol data-chat-messages></ol>
@@ -217,7 +217,7 @@
             <div
               id="scene-container"
               class="scene-container"
-              aria-label="Cena 3D interativa. Clique ou toque em um objeto para selecioná-lo."
+              aria-label="Cena 3D interativa. Clique ou toque em um objeto para selecioná-lo." data-i18n-label="interface.canvas"
             >
               <div id="webgl-message" class="webgl-message" role="status" hidden>
                 <span class="message-icon" aria-hidden="true">!</span>
@@ -290,14 +290,14 @@
             <div id="controls-scene" role="tabpanel" aria-labelledby="controls-tab-scene" data-control-panel="scene">
               <details class="control-category scene-objects-controls" name="controls-scene" data-control-section="entities" open>
                 <summary id="scene-objects-title" tabindex="-1" class="control-section-title"><span data-i18n="controls.sceneObjects">Objetos da cena</span></summary>
-                <div class="add-object-options" role="group" aria-label="Adicionar objeto à cena">
+                <div class="add-object-options" role="group" aria-label="Adicionar objeto à cena" data-i18n-label="interface.addObject">
                   <select id="add-object-shape" class="geometry-select" aria-label="Forma do novo objeto" data-i18n-label="controls.form"></select>
                   <button class="add-object-option" type="button" data-add-object data-i18n="controls.add">Adicionar</button>
                 </div>
                 <ul
                   id="scene-object-list"
                   class="scene-object-list"
-                  aria-label="Objetos presentes na cena"
+                  aria-label="Objetos presentes na cena" data-i18n-label="interface.objects"
                 ></ul>
                 <p data-entity-capacity aria-live="polite"></p>
                 <p class="object-action-message" data-entity-capacity-message role="status" hidden></p>
@@ -323,10 +323,10 @@
                 <summary class="control-section-title"><span data-i18n="controls.models">Modelos 3D</span></summary>
                 <p class="geometry-description" data-i18n="interface.modelFormat">GLB reúne a hierarquia e os recursos em um arquivo binário. O glTF em JSON precisa trazer buffers e imagens em Base64. Arquivos particulares ficam somente no modo local.</p>
                 <p class="geometry-description" data-i18n="interface.modelLimits">Malhas triangulares estáticas, PNG/JPEG incorporados, até 4 MiB por arquivo e até 512 KiB de JSON. Animações internas, recursos separados, URLs externas e extensões não são aceitos.</p>
-                <label class="geometry-field">Importar arquivo particular
+                <label class="geometry-field"><span data-i18n="interface.importPrivate">Importar arquivo particular</span>
                   <input class="geometry-select" type="file" accept=".glb,.gltf" data-model-file />
                 </label>
-                <label class="geometry-field">Exemplos próprios do Laboratório · CC0
+                <label class="geometry-field"><span data-i18n="interface.catalogCredit">Exemplos próprios do Laboratório · CC0</span>
                   <select class="geometry-select" data-model-example></select>
                 </label>
                 <div class="environment-actions">
@@ -348,7 +348,7 @@
                     <p><span data-i18n="controls.code">Código</span> <code data-active-room-code></code></p>
                     <p><span data-i18n="controls.remaining">Tempo restante</span> <output data-room-remaining aria-live="off"></output></p>
                     <div class="room-copy-actions">
-                      <button type="button" class="object-action" data-copy-room-code>Copiar código</button>
+                      <button type="button" class="object-action" data-copy-room-code data-i18n="education.copy">Copiar código</button>
                       <button type="button" class="object-action" data-copy-room-link><span data-i18n="controls.copyInvite">Copiar convite</span></button>
                     </div>
                     <p data-room-copy-message role="status"></p>
@@ -453,7 +453,7 @@
                   <option value="shader" data-i18n="controls.shader">Shader · efeito procedural</option>
                 </select>
 
-                <div class="color-presets" role="group" aria-label="Cores predefinidas">
+                <div class="color-presets" role="group" aria-label="Cores predefinidas" data-i18n-label="interface.colors">
                   <button class="color-option" type="button" data-object-color="#6c8cff" aria-pressed="true">
                     <span class="color-swatch color-swatch--blue" aria-hidden="true"></span>
                     <span data-i18n="controls.blue">Azul</span>
@@ -478,12 +478,12 @@
 
                 <label class="custom-color-control" for="custom-object-color">
                   <span><span data-i18n="controls.customColor">Cor personalizada</span></span>
-                  <input id="custom-object-color" type="color" value="#6c8cff" aria-label="Escolha uma cor personalizada para o objeto" />
+                  <input id="custom-object-color" type="color" value="#6c8cff" aria-label="Escolha uma cor personalizada para o objeto" data-i18n-label="interface.objectColor" />
                 </label>
 
                 <div class="material-mode-control">
                   <span class="mode-label"><span data-i18n="controls.meshDisplay">Exibição da malha</span></span>
-                  <div class="material-mode-options" role="group" aria-label="Modo de exibição do material">
+                  <div class="material-mode-options" role="group" aria-label="Modo de exibição do material" data-i18n-label="interface.displayMode">
                     <button class="mode-option" type="button" data-material-mode="solid" aria-pressed="true">
                       <span data-i18n="controls.solid">Sólido</span>
                     </button>
@@ -510,9 +510,9 @@
                   <button class="object-action" type="button" data-shader-reset><span data-i18n="controls.restoreShader">Restaurar parâmetros do shader</span></button>
                   <details class="inspection-group shader-source">
                     <summary><span data-i18n="controls.viewGLSL">Consultar código GLSL</span></summary>
-                    <p class="geometry-description">O Vertex Shader lê atributos como posição, normal e UV. A GPU interpola os valores enviados ao Fragment Shader, que calcula a cor. Uniforms são parâmetros constantes durante cada desenho, como cores e fase.</p>
-                    <label>Vertex Shader<textarea rows="8" spellcheck="false" data-shader-source="vertexShader" readonly></textarea></label>
-                    <label>Fragment Shader<textarea rows="8" spellcheck="false" data-shader-source="fragmentShader" readonly></textarea></label>
+                    <p class="geometry-description" data-i18n="interface.shaderHint">O Vertex Shader lê atributos como posição, normal e UV. A GPU interpola os valores enviados ao Fragment Shader, que calcula a cor. Uniforms são parâmetros constantes durante cada desenho, como cores e fase.</p>
+                    <label><span data-i18n="interface.vertex">Vertex Shader</span><textarea rows="8" spellcheck="false" data-shader-source="vertexShader" readonly></textarea></label>
+                    <label><span data-i18n="interface.fragment">Fragment Shader</span><textarea rows="8" spellcheck="false" data-shader-source="fragmentShader" readonly></textarea></label>
                     <button class="object-action" type="button" data-shader-copy><span data-i18n="controls.copyGLSL">Copiar código GLSL</span></button>
                   </details>
                 </fieldset>
@@ -548,7 +548,7 @@
                   aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
               <details class="control-category" data-environments name="controls-environment" data-control-section="presets" open>
                 <summary class="control-section-title"><span data-i18n="controls.environments">Ambientes e demonstrações</span></summary>
-                <label class="geometry-field">Ambiente
+                <label class="geometry-field"><span data-i18n="controls.category.environment">Ambiente</span>
                   <select class="geometry-select" data-environment-select></select>
                 </label>
                 <svg class="environment-preview" viewBox="0 0 240 100" aria-hidden="true">
@@ -591,7 +591,7 @@
                 <summary class="control-section-title"><span data-i18n="controls.particles">Partículas</span></summary>
                 <p class="geometry-description" data-i18n="interface.localParticles">Cada efeito anima pontos. A simulação roda neste navegador.</p>
                 <div class="add-object-options">
-                  <select class="geometry-select" data-particle-add-type aria-label="Tipo de efeito para adicionar"></select>
+                  <select class="geometry-select" data-particle-add-type aria-label="Tipo de efeito para adicionar" data-i18n-label="interface.effectToAdd"></select>
                   <button class="add-object-option" type="button" data-particle-add><span data-i18n="controls.addEffect">Adicionar efeito</span></button>
                 </div>
                 <p class="geometry-description"><output data-particle-count aria-live="polite"></output></p>
@@ -623,7 +623,7 @@
                     aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
                 <details class="inspection-group" open>
                   <summary><span data-i18n="controls.autoRotate">Rotação automática</span></summary>
-                <p class="animation-description">
+                <p class="animation-description" data-i18n="interface.rotationHint">
                   A rotação é atualizada a cada quadro com base no tempo decorrido,
                   mantendo um movimento consistente em diferentes telas. Ela começa
                   pausada e só é ativada por você.
@@ -653,13 +653,13 @@
                     max="120"
                     step="5"
                     value="45"
-                    aria-label="Velocidade de rotação em graus por segundo"
+                    aria-label="Velocidade de rotação em graus por segundo" data-i18n-label="interface.degreesPerSecond"
                   />
                 </label>
 
                 <div class="rotation-axis-control">
                   <span class="mode-label"><span data-i18n="controls.rotationAxis">Eixo de rotação</span></span>
-                  <div class="rotation-axis-options" role="group" aria-label="Escolha o eixo de rotação">
+                  <div class="rotation-axis-options" role="group" aria-label="Escolha o eixo de rotação" data-i18n-label="interface.rotationAxis">
                     <button class="axis-option" type="button" data-rotation-axis="x" aria-pressed="false">
                       X
                     </button>
@@ -683,7 +683,7 @@
                     aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
                 <details class="inspection-group" data-trajectory-controls>
                   <summary><span data-i18n="controls.motionPath">Trajetória de movimento</span></summary>
-                  <p class="geometry-description">O percurso é relativo à posição base, nos eixos da cena. A duração mede uma travessia. O comprimento de arco distribui o movimento aproximadamente pela distância percorrida, mesmo quando o parâmetro da curva avança de forma irregular.</p>
+                  <p class="geometry-description" data-i18n="interface.pathHint">O percurso é relativo à posição base, nos eixos da cena. A duração mede uma travessia. O comprimento de arco distribui o movimento aproximadamente pela distância percorrida, mesmo quando o parâmetro da curva avança de forma irregular.</p>
                   <div data-trajectory-fields></div>
                   <p class="animation-status" data-trajectory-status role="status" aria-live="polite"></p>
                 </details>
@@ -732,7 +732,7 @@
                 <fieldset class="appearance-group view-group">
                   <legend><span data-i18n="controls.positionTarget">Posição e alvo</span></legend>
                   <p class="geometry-description"><span data-i18n="controls.cameraPosition">Posição da câmera</span> <output id="camera-position"></output></p>
-                  <div class="view-target" role="group" aria-label="Coordenadas do alvo">
+                  <div class="view-target" role="group" aria-label="Coordenadas do alvo" data-i18n-label="interface.target">
                     <label for="camera-target-x"><span data-i18n="controls.targetX">Alvo X</span><input id="camera-target-x" data-camera-target="x" type="number" min="-10" max="10" step="any" inputmode="decimal" /></label>
                     <label for="camera-target-y"><span data-i18n="controls.targetY">Alvo Y</span><input id="camera-target-y" data-camera-target="y" type="number" min="0" max="10" step="any" inputmode="decimal" /></label>
                     <label for="camera-target-z"><span data-i18n="controls.targetZ">Alvo Z</span><input id="camera-target-z" data-camera-target="z" type="number" min="-10" max="10" step="any" inputmode="decimal" /></label>
@@ -763,8 +763,8 @@
                 <details class="inspection-group" open>
                   <summary><span data-i18n="controls.geometry">Geometria</span></summary>
                   <dl class="inspection-readout" data-inspector-geometry></dl>
-                  <p class="geometry-description">Um vértice armazenado pode repetir uma posição com UV ou normal diferente. Posições únicas são agrupadas na precisão de 0,000001 unidade.</p>
-                  <p class="geometry-description">A caixa e a esfera medem os vértices da malha no espaço local. A caixa conservadora é usada para limitar o posicionamento na cena.</p>
+                  <p class="geometry-description" data-i18n="interface.uniqueHint">Um vértice armazenado pode repetir uma posição com UV ou normal diferente. Posições únicas são agrupadas na precisão de 0,000001 unidade.</p>
+                  <p class="geometry-description" data-i18n="interface.boundsHint">A caixa e a esfera medem os vértices da malha no espaço local. A caixa conservadora é usada para limitar o posicionamento na cena.</p>
                 </details>
 
                 <details class="inspection-group" open>
@@ -775,23 +775,23 @@
                   <label class="custom-color-control"><span data-i18n="controls.boundingBox">Caixa envolvente</span><input type="checkbox" data-inspector-overlay="box" disabled /></label>
                   <label class="custom-color-control"><span data-i18n="controls.boundingSphere">Esfera envolvente</span><input type="checkbox" data-inspector-overlay="sphere" disabled /></label>
                   <p class="geometry-description" data-inspector-sampling></p>
-                  <p class="geometry-description">A esfera local acompanha a escala e pode aparecer como elipsoide. As arestas são uma sobreposição independente do material.</p>
+                  <p class="geometry-description" data-i18n="interface.overlayHint">A esfera local acompanha a escala e pode aparecer como elipsoide. As arestas são uma sobreposição independente do material.</p>
                 </details>
 
                 <details class="inspection-group" data-inspector-transforms>
                   <summary><span data-i18n="controls.matrices">Transformações e matrizes</span></summary>
-                  <p class="geometry-description">A matriz local combina escala, rotação e translação (T × R × S). A matriz global leva as coordenadas da malha ao mundo. A base é o estado editável, e a pose visual inclui a animação.</p>
+                  <p class="geometry-description" data-i18n="interface.matrixHint">A matriz local combina escala, rotação e translação (T × R × S). A matriz global leva as coordenadas da malha ao mundo. A base é o estado editável, e a pose visual inclui a animação.</p>
                   <dl class="inspection-readout" data-inspector-pose></dl>
-                  <p class="geometry-description">A matriz de visualização leva o mundo às coordenadas da câmera. A projeção leva essas coordenadas ao volume de recorte. As tabelas mostram linhas e colunas matemáticas.</p>
+                  <p class="geometry-description" data-i18n="interface.projectionHint">A matriz de visualização leva o mundo às coordenadas da câmera. A projeção leva essas coordenadas ao volume de recorte. As tabelas mostram linhas e colunas matemáticas.</p>
                   <div data-inspector-matrices></div>
                 </details>
 
                 <details class="inspection-group" open>
                   <summary><span data-i18n="controls.performance">Desempenho da cena</span></summary>
                   <dl class="inspection-readout" data-inspector-performance></dl>
-                  <canvas class="inspection-history" data-inspector-history width="220" height="44" role="img" aria-label="Histórico recente dos intervalos entre quadros"></canvas>
-                  <p class="geometry-description">Histórico dos últimos 60 intervalos de quadro, com escala vertical automática.</p>
-                  <p class="geometry-description">Os contadores do renderer referem-se à renderização principal e podem incluir auxiliares. Objetos, partículas e luzes são contagens da cena. Recursos contabilizados não indicam bytes de memória.</p>
+                  <canvas class="inspection-history" data-inspector-history width="220" height="44" role="img" aria-label="Histórico recente dos intervalos entre quadros" data-i18n-label="interface.frameHistory"></canvas>
+                  <p class="geometry-description" data-i18n="interface.frameHint">Histórico dos últimos 60 intervalos de quadro, com escala vertical automática.</p>
+                  <p class="geometry-description" data-i18n="interface.performanceHint">Os contadores do renderer referem-se à renderização principal e podem incluir auxiliares. Objetos, partículas e luzes são contagens da cena. Recursos contabilizados não indicam bytes de memória.</p>
                 </details>
               </details>
               </div>

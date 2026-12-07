@@ -3,6 +3,8 @@ import test from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { i18n } from '../src/i18n/index.js';
 import { locales } from '../src/i18n/catalogs.js';
+import { shaderSources } from '../src/graphics/shader-sources.js';
+import { shaderExample } from '../src/education/shaders.js';
 import { createEducationCatalog, educationCatalog } from '../src/education/catalog.js';
 import { bindEducationHelp, exampleTokens } from '../src/education/help-panel.js';
 import { createGeometry, describeGeometry, geometries } from '../src/graphics/geometries.js';
@@ -83,6 +85,22 @@ test('all thirteen localized lessons change prose without changing URLs or execu
         if (locale !== 'pt-BR') assert.notDeepEqual(lesson.details, baseline.details);
         const checked = spawnSync(process.execPath, ['--input-type=module', '--check'], { input: lesson.code, encoding: 'utf8' });
         assert.equal(checked.status, 0, checked.stderr);
+      }
+    }
+  } finally {
+    i18n.setLocale(prior);
+  }
+});
+
+test('all localized shader examples embed unchanged GLSL sources', () => {
+  const prior = i18n.locale;
+  try {
+    for (const locale of Object.keys(locales)) {
+      i18n.setLocale(locale);
+      for (const [id, { vertexShader, fragmentShader }] of Object.entries(shaderSources)) {
+        const code = shaderExample({ id }, { color: '#ffffff', opacity: 1, transparent: false, wireframe: false, side: 'FrontSide' });
+        assert.ok(code.includes(vertexShader), `${locale} ${id} vertex source`);
+        assert.ok(code.includes(fragmentShader), `${locale} ${id} fragment source`);
       }
     }
   } finally {

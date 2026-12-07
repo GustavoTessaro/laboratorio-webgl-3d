@@ -1,3 +1,12 @@
+import { i18n, t } from './i18n/index.js';
+
+export function roomFailureMessage({ status, retryAfterMs }) {
+  if (status === 'rate') return t('recovery.retry', { delay: i18n.unit(retryAfterMs / 1000, 'second') });
+  const known = ['capacity', 'validation', 'conflict', 'transient', 'protocol', 'expired', 'closed'];
+  if (known.includes(status)) return t(`errors.${status}`);
+  return t(status === 'offline' ? 'recovery.offline' : status === 'ambiguous' ? 'recovery.pending' : 'errors.unknown');
+}
+
 export function classifyRoomFailure(error, sameConnection = true) {
   const message = error?.message ?? '';
   const rate = /\[ROOM:rate:(\d{1,6})\] (.*)/s.exec(message);

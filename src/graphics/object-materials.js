@@ -1,3 +1,4 @@
+import { GraphicValidationError } from '../i18n/validation.js';
 import * as THREE from 'three';
 import textureCatalog from '../../backend/Laboratorio.Collaboration/Contracts/TextureCatalog.json' with { type: 'json' };
 import { normalizeShader, sameShader, shaderDisplacement } from './shader-settings.js';
@@ -29,27 +30,27 @@ export function sameMaterialSettings(first, second) {
 export function normalizeMaterialSettings(input) {
   if (input != null && (typeof input !== 'object' || Array.isArray(input) ||
       Object.keys(input).some((key) => !Object.hasOwn(MATERIAL_DEFAULTS, key)))) {
-    throw new Error('Configuração de material inválida.');
+    throw new GraphicValidationError('validation.material', 'Configuração de material inválida.');
   }
   const settings = { ...MATERIAL_DEFAULTS, ...input };
   if ((!Object.hasOwn(constructors, settings.kind) && settings.kind !== 'shader') || !Object.hasOwn(sides, settings.side) ||
       typeof settings.transparent !== 'boolean' ||
       (settings.textureId !== null && !Object.hasOwn(textureCatalog, settings.textureId))) {
-    throw new Error('Tipo, face, transparência ou identificador de textura inválido.');
+    throw new GraphicValidationError('validation.material', 'Tipo, face, transparência ou identificador de textura inválido.');
   }
   for (const key of ['specular', 'emissive']) {
     if (typeof settings[key] !== 'string' || settings[key].length !== 7 || !/^#[0-9a-f]{6}$/i.test(settings[key])) {
-      throw new Error('Use uma cor hexadecimal com seis dígitos.');
+      throw new GraphicValidationError('validation.color', 'Use uma cor hexadecimal com seis dígitos.');
     }
     settings[key] = settings[key].toLowerCase();
   }
   for (const [key, [min, max]] of Object.entries(MATERIAL_RANGES)) {
     if (!Number.isFinite(settings[key]) || settings[key] < min || settings[key] > max) {
-      throw new Error(`Valor fora dos limites de ${key}.`);
+      throw new GraphicValidationError('validation.material', `Valor fora dos limites de ${key}.`);
     }
   }
   settings.shader = normalizeShader(settings.shader);
-  if (settings.kind === 'shader' && settings.shader === null) throw new Error('Selecione um shader predefinido.');
+  if (settings.kind === 'shader' && settings.shader === null) throw new GraphicValidationError('validation.shader', 'Selecione um shader predefinido.');
   return settings;
 }
 

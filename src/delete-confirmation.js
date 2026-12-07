@@ -1,3 +1,5 @@
+import { t } from './i18n/index.js';
+
 export function bindDeleteConfirmation(dialog, { validate, deleteEntity, report, restoreFocus }, signal) {
   const form = dialog.querySelector('form');
   const cancel = dialog.querySelector('[data-delete-entity-cancel]');
@@ -33,7 +35,7 @@ export function bindDeleteConfirmation(dialog, { validate, deleteEntity, report,
     checkExists(exists) {
       if (dialog.open && !exists(target)) {
         dialog.close();
-        report('O objeto foi removido da sala antes da confirmação.');
+        report(() => t('validation.deleteMissing'));
       }
     },
     cancel() { if (dialog.open) dialog.close(); },

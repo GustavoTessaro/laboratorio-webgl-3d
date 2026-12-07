@@ -1,5 +1,6 @@
 import { readSceneFile, sceneFileMessage, sceneSummary } from './scene-import.js';
 import { i18n, t } from './i18n/index.js';
+import { showLocalizedStatus } from './i18n/interface.js';
 
 export function bindImportDialog(dialog, { apply, backup, canImport }, signal) {
   const open = document.querySelector('[data-import-scene]');
@@ -59,7 +60,7 @@ export function bindImportDialog(dialog, { apply, backup, canImport }, signal) {
     try {
       await apply(snapshot, attempt.signal);
       if (attempt.signal.aborted) return;
-      status.textContent = t('files.imported');
+      showLocalizedStatus(status, 'files.imported');
       dialog.close();
     } catch {
       if (!attempt.signal.aborted) {

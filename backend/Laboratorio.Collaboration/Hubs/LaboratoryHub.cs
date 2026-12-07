@@ -212,7 +212,8 @@ public sealed partial class LaboratoryHub(RoomDirectory rooms, TemporaryRooms te
         }
         catch (Exception error) when (error is RoomPersistenceException or InvalidOperationException)
         {
-            throw new HubException(error.Message);
+            throw Failure(error is RoomPersistenceException persistenceError
+                ? PersistenceCode(persistenceError) : RoomOperationFailure.Code((InvalidOperationException)error), error.Message);
         }
     }
 
@@ -230,7 +231,8 @@ public sealed partial class LaboratoryHub(RoomDirectory rooms, TemporaryRooms te
         }
         catch (Exception error) when (error is RoomPersistenceException or InvalidOperationException)
         {
-            throw new HubException(error.Message);
+            throw Failure(error is RoomPersistenceException persistenceError
+                ? PersistenceCode(persistenceError) : RoomOperationFailure.Code((InvalidOperationException)error), error.Message);
         }
     }
 

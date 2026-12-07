@@ -1,4 +1,5 @@
 import { i18n, t } from './i18n/index.js';
+import { GraphicValidationError, validationMessage } from './i18n/validation.js';
 import { bindLocalInput } from './edit-gestures.js';
 import { bindShaderControls } from './shader-controls.js';
 import {
@@ -30,6 +31,7 @@ export function bindMaterialControls(root, scene, signal, refresh, onPreview = (
   materialFields.append(hint, opacityHint);
   let selected;
   let statusKey;
+  let statusError;
   const controls = [];
   const translations = [];
   function bindText(node, key, attribute = 'textContent') {
@@ -37,8 +39,9 @@ export function bindMaterialControls(root, scene, signal, refresh, onPreview = (
     translations.push({ node, key, attribute });
   }
 
-  function report(message = '', key) {
+  function report(message = '', key, error) {
     statusKey = key;
+    statusError = error;
     shaderStatus.textContent = message;
     shaderStatus.hidden = !message;
   }
@@ -48,8 +51,11 @@ export function bindMaterialControls(root, scene, signal, refresh, onPreview = (
       showShaderStatus(entity);
     } catch (error) {
       scene.setMaterialSettings(entity, entity.materialSettings, true);
-      const key = error.code === 'shaderWaveBounds' ? 'shader.waveBounds' : 'errors.validation';
-      report(t(key), key);
+      if (error instanceof GraphicValidationError) report(validationMessage(error), undefined, error);
+      else {
+        const key = error?.code === 'shaderWaveBounds' ? 'shader.waveBounds' : 'errors.validation';
+        report(t(key), key);
+      }
     }
     if (preview) onPreview();
     else refresh();
@@ -181,7 +187,8 @@ export function bindMaterialControls(root, scene, signal, refresh, onPreview = (
     hint.textContent = t(`appearance.lesson.${selected?.materialSettings.kind ?? MATERIAL_DEFAULTS.kind}`);
     for (const { limits, output, input } of controls) if (limits) output.value = format(input.value);
     showTextureStatus();
-    if (statusKey) report(t(statusKey), statusKey);
+    if (statusError) report(validationMessage(statusError), undefined, statusError);
+    else if (statusKey) report(t(statusKey), statusKey);
     else if (selected?.mesh.userData?.shaderFallback) showShaderStatus();
   }, signal);
 

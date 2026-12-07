@@ -1,3 +1,4 @@
+import { GraphicValidationError } from '../i18n/validation.js';
 import * as THREE from 'three';
 
 const TICKS = 10000;
@@ -23,13 +24,13 @@ function readPoints(type, info, overrides) {
   const count = overrides?.pointCount;
   if (count === undefined) return info.presets[info.defaultPreset].points;
   if (!Number.isInteger(count) || count < (type === 'lathe' ? 2 : 3) || count > info.maxPoints) {
-    throw new Error('Quantidade de pontos inválida.');
+    throw new GraphicValidationError('validation.pointCount', 'Quantidade de pontos inválida.');
   }
   return Array.from({ length: count }, (_, index) => {
     const x = overrides[`x${index}`];
     const y = overrides[`y${index}`];
     if (!Number.isInteger(x) || !Number.isInteger(y) || Math.abs(x) > allowed || Math.abs(y) > allowed) {
-      throw new Error('Cada ponto deve ter duas coordenadas válidas dentro dos limites.');
+      throw new GraphicValidationError('validation.pointCoordinates', 'Cada ponto deve ter duas coordenadas válidas dentro dos limites.');
     }
     return [x / TICKS, y / TICKS];
   });
@@ -69,31 +70,31 @@ function validatePolygon(points, bevelClearance = 0, separation = 0.001) {
     const length = distance(a, b);
     const previousLength = distance(a, prev);
     if (length < separation || previousLength < separation) {
-      throw new Error('O contorno contém pontos repetidos ou próximos demais.');
+      throw new GraphicValidationError('validation.duplicatePoints', 'O contorno contém pontos repetidos ou próximos demais.');
     }
     twiceArea += a[0] * b[1] - a[1] * b[0];
     const dot = (prev[0] - a[0]) * (b[0] - a[0]) + (prev[1] - a[1]) * (b[1] - a[1]);
     if (Math.abs(cross(prev, a, b)) <= EPS && dot > 0) {
-      throw new Error('O contorno contém arestas sobrepostas.');
+      throw new GraphicValidationError('validation.overlappingEdges', 'O contorno contém arestas sobrepostas.');
     }
     if (bevelClearance) {
       const sineHalf = Math.sqrt(Math.max(0, (1 - dot / (length * previousLength)) / 2));
       if (Math.min(length, previousLength) * sineHalf <= bevelClearance + EPS) {
-        throw new Error('Reduza o tamanho do chanfro para manter folga entre as arestas.');
+        throw new GraphicValidationError('validation.bevelClearance', 'Reduza o tamanho do chanfro para manter folga entre as arestas.');
       }
     }
     for (let j = i + 2; j < n; j += 1) {
       if (i === 0 && j === n - 1) continue;
       const c = points[j];
       const d = points[(j + 1) % n];
-      if (intersects(a, b, c, d)) throw new Error('O contorno não pode se cruzar nem tocar a si mesmo.');
+      if (intersects(a, b, c, d)) throw new GraphicValidationError('validation.crossedOutline', 'O contorno não pode se cruzar nem tocar a si mesmo.');
       if (bevelClearance && Math.min(pointSegmentDistance(a, c, d), pointSegmentDistance(b, c, d),
         pointSegmentDistance(c, a, b), pointSegmentDistance(d, a, b)) <= bevelClearance + EPS) {
-        throw new Error('Reduza o tamanho do chanfro para manter folga no contorno.');
+        throw new GraphicValidationError('validation.bevelClearance', 'Reduza o tamanho do chanfro para manter folga no contorno.');
       }
     }
   }
-  if (Math.abs(twiceArea) < 2 * MIN_AREA) throw new Error('A área do contorno é insuficiente.');
+  if (Math.abs(twiceArea) < 2 * MIN_AREA) throw new GraphicValidationError('validation.outlineArea', 'A área do contorno é insuficiente.');
 }
 
 function roundOutline(points, segments) {
@@ -113,7 +114,7 @@ export function describeModelingGeometry(type, info, p, overrides, budget) {
   const encoded = encodeModelingPoints(points);
   const pointKeys = overrides && Object.keys(overrides).filter((key) => !Object.hasOwn(p, key));
   if (pointKeys?.some((key) => !Object.hasOwn(encoded, key)) || (pointKeys?.length && !Object.hasOwn(overrides, 'pointCount'))) {
-    throw new Error('O descritor deve informar a quantidade e os pares de coordenadas dos pontos.');
+    throw new GraphicValidationError('validation.pointCount', 'O descritor deve informar a quantidade e os pares de coordenadas dos pontos.');
   }
   const defaults = info.presets[info.defaultPreset].points;
   const pointOverrides = points.length === defaults.length &&
@@ -123,7 +124,7 @@ export function describeModelingGeometry(type, info, p, overrides, budget) {
         (i > 0 && height - points[i - 1][1] < 0.01 - EPS) ||
         (i > 0 && i < points.length - 1 && radius < 0.01)) ||
         Math.max(...points.map(([radius]) => radius)) < 0.05) {
-      throw new Error('Use alturas crescentes e raios positivos. Só as extremidades podem tocar o eixo.');
+      throw new GraphicValidationError('validation.latheProfile', 'Use alturas crescentes e raios positivos. Só as extremidades podem tocar o eixo.');
     }
     const vertices = (p.radialSegments + 1) * points.length;
     const triangles = 2 * p.radialSegments * (points.length - 1);
@@ -154,7 +155,7 @@ export function describeModelingGeometry(type, info, p, overrides, budget) {
 
 function validateBudget(vertices, triangles, budget) {
   if (vertices > budget.vertices || triangles > budget.triangles) {
-    throw new Error('Reduza a quantidade de pontos ou segmentos para respeitar o orçamento da malha.');
+    throw new GraphicValidationError('validation.meshBudget', 'Reduza a quantidade de pontos ou segmentos para respeitar o orçamento da malha.');
   }
 }
 

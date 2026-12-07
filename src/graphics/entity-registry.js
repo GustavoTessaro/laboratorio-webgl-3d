@@ -1,3 +1,4 @@
+import { GraphicValidationError } from '../i18n/validation.js';
 import { MAX_ENTITIES, requireEntityCapacity } from './entity-capacity.js';
 import * as THREE from 'three';
 import {
@@ -98,7 +99,7 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
 
   function requireTrajectoryFit(settings, pose, halfSize, animation, position) {
     if (!fitsTrajectory(settings, pose, halfSize, animation, position)) {
-      throw new Error('A trajetória completa, incluindo as dimensões do objeto, ultrapassa os limites da cena.');
+      throw new GraphicValidationError('validation.pathBounds', 'A trajetória completa, incluindo as dimensões do objeto, ultrapassa os limites da cena.');
     }
   }
 
@@ -603,7 +604,7 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
 
   function setGeometry(entity, type, parameters, previewOnly = false, pointEdit = false) {
     if (entity.model) return false;
-    if (entity.editingTransform) throw new Error('Conclua a transformação antes de editar a geometria.');
+    if (entity.editingTransform) throw new GraphicValidationError('validation.finishTransform', 'Conclua a transformação antes de editar a geometria.');
     const spec = describeGeometry(type, parameters);
     const committed = entity.geometrySpec;
     if (committed.type === type && sameGeometryParameters(committed.overrides, spec.overrides)) {
@@ -616,15 +617,15 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     const halfSize = halfSizeFor(entity, spec);
     measureBounds(halfSize, baseMatrix);
     if (!getPositionCorrection()) {
-      throw new Error('A geometria não cabe na cena com a escala e a rotação atuais.');
+      throw new GraphicValidationError('validation.sceneBounds', 'A geometria não cabe na cena com a escala e a rotação atuais.');
     }
     const wave = shaderDisplacement(effectiveSettings(entity));
     const activeTrajectory = entity.trajectory?.enabled || entity.trajectoryPreview?.settings.enabled || wave;
     if ((activeTrajectory || pointEdit) && positionCorrection.lengthSq() > BOUNDS_EPSILON ** 2) {
-      throw new Error('A geometria ultrapassaria os limites da cena na posição base da trajetória.');
+      throw new GraphicValidationError('validation.pathBounds', 'A geometria ultrapassaria os limites da cena na posição base da trajetória.');
     }
     const correctedPosition = previewOnly || activeTrajectory ? base.position : base.position.clone().add(positionCorrection);
-    if (wave && !baseEnvelopeFits(halfSize, base, entity.animation)) throw new Error('A geometria ondulada ultrapassa os limites da cena.');
+    if (wave && !baseEnvelopeFits(halfSize, base, entity.animation)) throw new GraphicValidationError('validation.sceneBounds', 'A geometria ondulada ultrapassa os limites da cena.');
     requireTrajectoryFit(entity.trajectory, base, halfSize, entity.animation, correctedPosition);
     if (entity.trajectoryPreview?.settings) {
       requireTrajectoryFit(entity.trajectoryPreview.settings, base, halfSize, entity.animation, correctedPosition);
@@ -749,7 +750,7 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
     if ((entity.model || shaderDisplacement(effectiveSettings(entity))) &&
         (!baseEnvelopeFits(halfSizeFor(entity), base, animation) ||
         !baseEnvelopeFits(halfSizeFor(entity, entity.geometryPreview?.spec ?? entity.geometrySpec), base, animation))) {
-      throw new Error('A rotação completa ultrapassa os limites da cena. Eleve o objeto ou reduza a escala.');
+      throw new GraphicValidationError('validation.rotationBounds', 'A rotação completa ultrapassa os limites da cena. Eleve o objeto ou reduza a escala.');
     }
     requireTrajectoryFit(entity.trajectory, base, halfSizeFor(entity), animation);
     if (entity.geometryPreview) {

@@ -64,12 +64,12 @@ export function createRoomSettingsSession({ initial, change, equal, stateValue, 
             const backoff = 2000 * 2 ** Math.min(rateRetries, 4);
             rateRetries = Math.min(rateRetries + 1, 4);
             retryAt = timers.performance.now() + Math.max(backoff, result.retryAfterMs);
-            onError(result.message);
+            onError(result.message, result);
             return;
           }
           queued.shift();
           rateRetries = 0;
-          onError(result.message);
+          onError(result.message, result);
           refresh();
         }
       }

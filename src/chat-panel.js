@@ -219,7 +219,7 @@ export function bindChatPanel(root, toggle, session, signal, { displayName = () 
   listen(joinForm, 'submit', (event) => {
     event.preventDefault();
     if (active === GLOBAL_CHAT && !nameInput.value.trim()) {
-      nameInput.setCustomValidity('Informe um nome de exibição.');
+      nameInput.setCustomValidity(t('dialog.requiredDisplayName'));
       nameInput.reportValidity();
       return;
     }
@@ -281,6 +281,7 @@ export function bindChatPanel(root, toggle, session, signal, { displayName = () 
   const removeListener = session.listen(render);
   signal.addEventListener('abort', removeListener, { once: true });
   i18n.subscribe(() => {
+    if (nameInput.validity.customError) nameInput.setCustomValidity(t('dialog.requiredDisplayName'));
     for (const time of list.querySelectorAll('time')) setText(time, i18n.date(new Date(time.dateTime), dateFormat));
     render();
   }, signal);

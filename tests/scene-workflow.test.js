@@ -98,7 +98,7 @@ test('deletion confirmation is safe by default and revalidates identity, existen
   const confirmation = bindDeleteConfirmation(dialog, {
     validate: (id) => { assert.equal(id, entity.id); return rejection; },
     deleteEntity: (id) => sent.push(id),
-    report: (message) => messages.push(message),
+    report: (message) => messages.push(typeof message === 'function' ? message() : message),
     restoreFocus: (id) => restored.push(id),
   }, new AbortController().signal);
   const submit = () => form.dispatchEvent(new Event('submit', { cancelable: true }));

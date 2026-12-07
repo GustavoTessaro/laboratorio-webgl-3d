@@ -1,3 +1,4 @@
+import { validationMessage } from './i18n/validation.js';
 import { bindLocalInput } from './edit-gestures.js';
 import { DEFAULT_TRAJECTORY, MAX_CONTROL_POINTS, TRAJECTORY_TYPES } from './graphics/trajectory-settings.js';
 import { createTrajectoryCurve } from './graphics/trajectory-motion.js';
@@ -30,7 +31,14 @@ export function bindTrajectoryControls(root, scene, signal, {
   let drawnPlane;
   let drawnCurve;
 
-  function report(message) { status.textContent = message; }
+  let validationError;
+  function report(text = '', error) {
+    validationError = error;
+    status.textContent = error ? validationMessage(error) : text;
+  }
+  i18n.subscribe(() => {
+    if (validationError) report('', validationError);
+  }, signal);
   function bindText(node, key, values) {
     node.textContent = t(key, values);
     localized.push({ node, key, values });
@@ -45,7 +53,7 @@ export function bindTrajectoryControls(root, scene, signal, {
       report('');
     } catch (error) {
       scene.cancelTrajectoryPreview(target);
-      report(error.message);
+      report('', error);
     }
     sync(entity, locked);
   }
@@ -179,7 +187,7 @@ export function bindTrajectoryControls(root, scene, signal, {
         sync(entity, locked);
         return true;
       } catch (error) {
-        report(error.message);
+        report('', error);
         return false;
       }
     },
@@ -241,7 +249,7 @@ export function bindTrajectoryControls(root, scene, signal, {
     try {
       scene.setTrajectory(entity, null);
       report('');
-    } catch (error) { report(error.message); }
+    } catch (error) { report('', error); }
     sync(entity, locked);
   });
   fields.append(form);

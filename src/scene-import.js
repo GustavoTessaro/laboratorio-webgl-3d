@@ -1,3 +1,4 @@
+import { GraphicValidationError, validationMessage } from './i18n/validation.js';
 import { i18n, t } from './i18n/index.js';
 import * as THREE from 'three';
 import { describeGeometry } from './graphics/geometries.js';
@@ -31,7 +32,7 @@ function object(value, allowed, label, required = []) {
 
 function vector(value) {
   object(value, axes, 'transformação ou ponto', axes);
-  if (!axes.every((key) => Number.isFinite(value[key]))) throw new Error('Use somente coordenadas finitas.');
+  if (!axes.every((key) => Number.isFinite(value[key]))) throw new GraphicValidationError('validation.finiteCoordinates', 'Use somente coordenadas finitas.');
   return value;
 }
 
@@ -51,11 +52,11 @@ function verifyBounds(entity, half, catalogModel) {
     const maximum = axis === 'y' ? WORKSPACE_HEIGHT : WORKSPACE_LIMIT;
     const center = entity.position[axis];
     if (center - authored[axis] < minimum - BOUNDS_EPSILON || center + authored[axis] > maximum + BOUNDS_EPSILON)
-      throw new Error('A transformação ultrapassa os limites do cenário.');
+      throw new GraphicValidationError('validation.sceneBounds', 'A transformação ultrapassa os limites do cenário.');
   }
   if (!trajectoryFits(entity.trajectory, entity.position, extents,
     entity.animation.enabled || entity.trajectory?.orient ? radius : null))
-    throw new Error('A trajetória ultrapassa os limites do cenário.');
+    throw new GraphicValidationError('validation.pathBounds', 'A trajetória ultrapassa os limites do cenário.');
 }
 
 function validateEntity(input) {
@@ -65,7 +66,7 @@ function validateEntity(input) {
       typeof type !== 'string' || typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color) ||
       !['solid', 'wireframe'].includes(materialMode)) throw new Error('Objeto com identificação ou aparência inválida.');
   vector(position); vector(rotation); vector(scale);
-  if (axes.some((axis) => scale[axis] < .2 || scale[axis] > 3)) throw new Error('A escala deve ficar entre 0,2 e 3.');
+  if (axes.some((axis) => scale[axis] < .2 || scale[axis] > 3)) throw new GraphicValidationError('validation.geometryRange', 'A escala deve ficar entre 0,2 e 3.', { min: 0.2, max: 3 });
   object(animation, ['enabled', 'axis', 'speed'], 'animação', ['enabled', 'axis', 'speed']);
   if (typeof animation.enabled !== 'boolean' || !axes.includes(animation.axis) ||
       !Number.isFinite(animation.speed) || animation.speed < 0 || animation.speed > 360)
@@ -74,7 +75,7 @@ function validateEntity(input) {
     object(input.trajectory, trajectoryFields, 'trajetória');
     if (input.trajectory.points != null) {
       if (!Array.isArray(input.trajectory.points) || input.trajectory.points.length > 8)
-        throw new Error('Pontos da trajetória inválidos.');
+        throw new GraphicValidationError('validation.pathSettings', 'Pontos da trajetória inválidos.');
       input.trajectory.points.forEach(vector);
     }
   }
@@ -83,7 +84,7 @@ function validateEntity(input) {
   const material = normalizeMaterialSettings(input.materialSettings);
   const catalogModel = isCatalogModel(type);
   if (catalogModel && (input.geometryParameters !== null || materialMode !== 'solid' || !sameMaterialSettings(material, null)))
-    throw new Error('Modelos de catálogo preservam a aparência original.');
+    throw new GraphicValidationError('validation.modelAppearance', 'Modelos de catálogo preservam a aparência original.');
   const spec = catalogModel ? null : describeGeometry(type, input.geometryParameters);
   const half = catalogModel ? new THREE.Vector3(...modelCatalog[type].halfSize) :
     materialHalfSize(spec.halfSize, material, new THREE.Vector3());
@@ -102,10 +103,10 @@ export function parseSceneDocument(raw) {
     throw new SceneFileError('files.incompatible');
   const { objects, lighting, particles } = object(raw.scene, ['objects', 'lighting', 'particles'], 'cena',
     ['objects', 'lighting', 'particles']);
-  if (!Array.isArray(objects) || objects.length > MAX_ENTITIES) throw new Error(`A cena aceita até ${MAX_ENTITIES} objetos.`);
-  if (!Array.isArray(particles) || particles.length > 4) throw new Error('A cena aceita até quatro efeitos de partículas.');
+  if (!Array.isArray(objects) || objects.length > MAX_ENTITIES) throw new GraphicValidationError('validation.objectLimit', `A cena aceita até ${MAX_ENTITIES} objetos.`, { limit: MAX_ENTITIES });
+  if (!Array.isArray(particles) || particles.length > 4) throw new GraphicValidationError('validation.effectLimit', 'A cena aceita até quatro efeitos de partículas.', { limit: 4 });
   const entities = objects.map(validateEntity);
-  if (new Set(entities.map(({ id }) => id)).size !== entities.length) throw new Error('Há objetos com IDs duplicados.');
+  if (new Set(entities.map(({ id }) => id)).size !== entities.length) throw new GraphicValidationError('validation.duplicateIds', 'Há objetos com IDs duplicados.');
   validateModelBudget(entities.filter(({ type }) => isCatalogModel(type)).map(({ type }) => modelCatalog[type]));
   object(lighting, Object.keys(lightingCatalog), 'iluminação');
   let lights = DEFAULT_LIGHTING;
@@ -119,7 +120,7 @@ export function parseSceneDocument(raw) {
         !uuid.test(effect.id)) throw new Error('ID de partículas inválido.');
     const { id, ...patch } = effect;
     const key = id.toLowerCase();
-    if (Object.hasOwn(effects, key)) throw new Error('Há efeitos com IDs duplicados.');
+    if (Object.hasOwn(effects, key)) throw new GraphicValidationError('validation.duplicateIds', 'Há efeitos com IDs duplicados.');
     effects = changeParticles(effects, { operation: 'add', id: key, patch });
   }
   return { entities, lighting: lights, particles: effects };
@@ -134,7 +135,8 @@ class SceneFileError extends Error {
 }
 
 export function sceneFileMessage(error) {
-  return error instanceof SceneFileError ? t(error.key, error.values) : t('files.invalidScene');
+  return error instanceof SceneFileError ? t(error.key, error.values)
+    : error instanceof GraphicValidationError ? validationMessage(error) : t('files.invalidScene');
 }
 
 export async function readSceneFile(file) {

@@ -1,3 +1,4 @@
+import { GraphicValidationError } from '../i18n/validation.js';
 import * as THREE from 'three';
 import catalog from '../../backend/Laboratorio.Collaboration/Contracts/GeometryCatalog.json' with { type: 'json' };
 import { createModelingGeometry, describeModelingGeometry } from './modeling-geometries.js';
@@ -27,13 +28,13 @@ export function geometryConstructor({ type, parameters }) {
 }
 
 export function describeGeometry(type, overrides = null) {
-  if (!Object.hasOwn(catalog, type)) throw new Error(`Forma geométrica desconhecida: ${type}`);
+  if (!Object.hasOwn(catalog, type)) throw new GraphicValidationError('validation.geometryInput', `Forma geométrica desconhecida: ${type}`);
   const { parameters: fields, modeling } = catalog[type];
   if (overrides !== null && (typeof overrides !== 'object' || Array.isArray(overrides))) {
-    throw new Error('Os parâmetros da geometria devem ser um objeto.');
+    throw new GraphicValidationError('validation.geometryInput', 'Os parâmetros da geometria devem ser um objeto.');
   }
   for (const key of modeling ? [] : Object.keys(overrides ?? {})) {
-    if (!Object.hasOwn(fields, key)) throw new Error(`Parâmetro incompatível com a forma: ${key}`);
+    if (!Object.hasOwn(fields, key)) throw new GraphicValidationError('validation.geometryInput', `Parâmetro incompatível com a forma: ${key}`);
   }
 
   const parameters = {};
@@ -41,7 +42,7 @@ export function describeGeometry(type, overrides = null) {
   for (const [key, [defaultValue, min, max, step]] of Object.entries(fields)) {
     const value = overrides && Object.hasOwn(overrides, key) ? overrides[key] : defaultValue;
     if (!Number.isFinite(value) || value < min || value > max || (step === 1 && !Number.isInteger(value))) {
-      throw new Error(`Valor inválido para ${key}. Use valores entre ${min} e ${max}.`);
+      throw new GraphicValidationError('validation.geometryRange', `Valor inválido para ${key}. Use valores entre ${min} e ${max}.`, { min, max });
     }
     parameters[key] = value;
     if (value !== defaultValue) custom[key] = value;
@@ -80,7 +81,7 @@ export function createGeometry(spec) {
   const triangles = (geometry.index?.count ?? vertices) / 3;
   if (vertices > GEOMETRY_BUDGET.vertices || triangles > GEOMETRY_BUDGET.triangles) {
     geometry.dispose();
-    throw new Error('A geometria ultrapassa o limite de vértices ou triângulos.');
+    throw new GraphicValidationError('validation.meshBudget', 'A geometria ultrapassa o limite de vértices ou triângulos.');
   }
   return geometry;
 }

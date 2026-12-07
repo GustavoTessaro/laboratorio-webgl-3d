@@ -5,6 +5,11 @@ import { catalogs, locales } from '../src/i18n/catalogs.js';
 import { geometries } from '../src/graphics/geometries.js';
 import { environments } from '../src/graphics/environment-presets.js';
 import { TRAJECTORY_TYPES } from '../src/graphics/trajectory-settings.js';
+import { validationMessage } from '../src/i18n/validation.js';
+import { i18n } from '../src/i18n/index.js';
+import { classifyRoomFailure, roomFailureMessage } from '../src/room-operation-result.js';
+import { describeGeometry } from '../src/graphics/geometries.js';
+import { encodeModelingPoints } from '../src/graphics/modeling-geometries.js';
 import { auditCatalogs, backendErrorKey, createI18n, LOCALE_STORAGE_KEY } from '../src/i18n/index.js';
 
 test('locale preference is the only persisted datum and failed storage leaves a usable language', () => {
@@ -52,7 +57,7 @@ test('catalog audit identifies missing and divergent keys referenced by markup a
   const files = readdirSync(new URL('../src/', import.meta.url), { recursive: true }).filter(file => file.endsWith('.js'));
   for (const file of files) {
     const source = readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
-    keys.push(...[...source.matchAll(/\bt\('([a-z]+\.[\w.-]+)'/g)].map(match => match[1]));
+    keys.push(...[...source.matchAll(/\b(?:t|GraphicValidationError)\('([a-z]+\.[\w.-]+)'/g)].map(match => match[1]));
   }
   assert.deepEqual(auditCatalogs(catalogs, keys), []);
   const bad = { ...catalogs, fr: { ...catalogs.fr, 'room.presenceLast': '{wrong}' } };
@@ -81,6 +86,56 @@ test('localized point presets and trajectory options cover the full canonical re
   assert.equal(presets.length, 10);
   assert.equal(Object.keys(TRAJECTORY_TYPES).length, 5);
   assert.deepEqual(auditCatalogs(catalogs, keys), []);
+});
+
+test('accessible strings in index have an explicit static binding or a dynamic control owner', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  for (const [tag] of html.matchAll(/<[a-z][^>]*\b(?:aria-label|placeholder|title)="[^"]*"[^>]*>/gi)) {
+    if (/data-education-(?:topic|links)|\bid="language-toggle"/.test(tag)) continue;
+    for (const [name, suffix] of [['aria-label', 'label'], ['placeholder', 'placeholder'], ['title', 'title']]) {
+      if (new RegExp(`\\s${name}="`).test(tag)) assert.ok(tag.includes(`data-i18n-${suffix}="`), tag);
+    }
+  }
+});
+
+test('literal markup text is either bound or belongs to a documented display control', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const productTerms = new Set(['WebGL 3D', 'Three.js', 'WebGL', 'Chat', 'Standard · PBR', '&lt;/&gt;']);
+  const languageLabels = new Set(Object.values(locales).flatMap(locale => [locale.label, locale.short]));
+  const owned = /<title\b|\bid="(?:collaboration-status|collaboration-open|transform-space-status)"|\bdata-(?:room-create-capacity|chat-connect|chat-older|chat-send)(?:\s|$)|\bclass="collaboration-submit"/;
+  for (const match of html.matchAll(/>([^<>]+)</g)) {
+    const value = match[1].trim().replace(/\s+/g, ' ');
+    if (!/[a-z]{2}/i.test(value) || /^data:image/.test(value)) continue;
+    const tag = html.slice(html.lastIndexOf('<', match.index), match.index);
+    if (/\bdata-i18n(?:-empty)?=/.test(tag) || owned.test(tag) || productTerms.has(value) || languageLabels.has(value)) continue;
+    if (value === 'Nenhuma conexão ativa' && tag === '<li') continue; // Participant placeholder owned by bindRoomPanel.
+    assert.fail(`Unbound HTML text: ${value} (${tag})`);
+  }
+});
+
+test('graphical validation retains its diagnostic while presentation follows the locale', () => {
+  const prior = i18n.locale;
+  let failure;
+  try {
+    describeGeometry('lathe', encodeModelingPoints([[1, -1], [1, -1]]));
+  } catch (error) {
+    failure = error;
+  }
+  assert.equal(failure?.key, 'validation.latheProfile');
+  try {
+    for (const locale of Object.keys(locales)) {
+      i18n.setLocale(locale);
+      assert.equal(validationMessage(failure), catalogs[locale]['validation.latheProfile']);
+      const rate = classifyRoomFailure(new Error('[ROOM:rate:1250] provider detail'));
+      assert.equal(rate.retryAfterMs, 1250);
+      assert.ok(roomFailureMessage(rate).includes(i18n.unit(1.25, 'second')));
+      for (const code of ['capacity', 'validation', 'transient', 'conflict']) {
+        assert.equal(roomFailureMessage(classifyRoomFailure(new Error(`[ROOM:${code}] provider detail`))), catalogs[locale][`errors.${code}`]);
+      }
+    }
+  } finally {
+    i18n.setLocale(prior);
+  }
 });
 
 test('one notification per change, with abort cleanup and safe backend keys', () => {

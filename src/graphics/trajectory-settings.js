@@ -1,3 +1,4 @@
+import { GraphicValidationError } from '../i18n/validation.js';
 import { WORKSPACE_LIMIT, WORKSPACE_HEIGHT, BOUNDS_EPSILON } from './scene-assets.js';
 
 export const TRAJECTORY_TYPES = {
@@ -17,7 +18,7 @@ const axes = ['x', 'y', 'z'];
 
 export function normalizeTrajectory(input) {
   if (input == null) return null;
-  const invalid = () => { throw new Error('Parâmetros da trajetória inválidos.'); };
+  const invalid = () => { throw new GraphicValidationError('validation.pathSettings', 'Parâmetros da trajetória inválidos.'); };
   if (typeof input !== 'object' || Array.isArray(input)) invalid();
   const { enabled, type, duration, reverse, mode, plane, radius, radiusB, height, turns, orient, points } =
     { ...DEFAULT_TRAJECTORY, ...input };
@@ -32,7 +33,7 @@ export function normalizeTrajectory(input) {
       controls.length > MAX_CONTROL_POINTS || (type === 'bezier' && controls.length !== 4) ||
       controls.some((p) => !p || !axes.every((k) => within(p[k], -8, 8))))) invalid();
   if (spline && !controls.some((p) => Math.hypot(...axes.map((k) => p[k] - controls[0][k])) >= 1e-4)) {
-    throw new Error('A trajetória precisa de pelo menos duas posições distintas.');
+    throw new GraphicValidationError('validation.pathDistinct', 'A trajetória precisa de pelo menos duas posições distintas.');
   }
   return {
     enabled, type, duration, reverse, mode, plane, radius, radiusB, height, turns, orient,
