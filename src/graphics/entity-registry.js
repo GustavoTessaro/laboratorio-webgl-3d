@@ -132,7 +132,9 @@ export function createEntityRegistry(scene, texturePool = createTexturePool(), f
       if (!baseEnvelopeFits(halfSize, base, entity.animation) ||
           !fitsTrajectory(entity.trajectory, base, halfSize, entity.animation) ||
           !fitsTrajectory(entity.trajectoryPreview?.settings, base, halfSize, entity.animation)) {
-        throw new Error('A ondulação, incluindo toda a rotação ou trajetória, ultrapassa os limites da cena. Eleve o objeto ou reduza a amplitude ou a escala.');
+        throw Object.assign(new Error('A ondulação, incluindo toda a rotação ou trajetória, ultrapassa os limites da cena. Eleve o objeto ou reduza a amplitude ou a escala.'), {
+          code: 'shaderWaveBounds',
+        });
       }
     }
   }

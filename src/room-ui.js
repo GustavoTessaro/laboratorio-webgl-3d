@@ -1,5 +1,5 @@
 import { normalizeRoomCode, temporaryInviteUrl } from './temporary-room-access.js';
-import { readSceneFile, checkSharedSceneSize, sceneSummary } from './scene-import.js';
+import { readSceneFile, checkSharedSceneSize, sceneFileMessage, sceneSummary } from './scene-import.js';
 import { backendErrorKey, i18n, t } from './i18n/index.js';
 
 export function roomClock(info, now = performance.now()) {
@@ -81,15 +81,15 @@ export function bindRoomDialog(dialog, signal) {
     sync();
     seedStatus.textContent = '';
     if (!seedFile.files[0]) return;
-    seedStatus.textContent = 'Validando arquivo…';
+    seedStatus.textContent = t('files.validating');
     try {
       const { raw, snapshot } = await readSceneFile(seedFile.files[0]);
       checkSharedSceneSize(raw);
       if (fileGeneration !== current) return;
       seed = raw;
-      seedStatus.textContent = sceneSummary(snapshot) + '. A cena individual será preservada se a criação falhar.';
+      seedStatus.textContent = t('files.seedReady', { summary: sceneSummary(snapshot) });
     } catch (error) {
-      if (fileGeneration === current) seedStatus.textContent = error.message;
+      if (fileGeneration === current) seedStatus.textContent = sceneFileMessage(error);
     } finally { if (fileGeneration === current) sync(); }
   }, { signal });
   code.addEventListener('change', () => { code.value = normalizeRoomCode(code.value); }, { signal });

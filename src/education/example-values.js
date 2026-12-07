@@ -1,4 +1,5 @@
 import { REVISION } from 'three';
+import { t } from '../i18n/index.js';
 
 export const threeVersion = `Three.js r${REVISION}`;
 export const importThree = "import * as THREE from 'three';";
@@ -10,10 +11,10 @@ export function selectedFields(source, keys) {
   return Object.fromEntries(keys.map((key) => [key, source[key]]));
 }
 
-export function valueRows(values, labels, units = {}) {
+export function localizedRows(values, label, units = {}) {
   return Object.entries(values).map(([key, value]) => ({
-    label: labels[key] ?? key,
-    value: typeof value === 'boolean' ? (value ? 'Sim' : 'Não') : value,
+    label: label(key),
+    value: typeof value === 'boolean' ? t(value ? 'education.geometry.enabled' : 'education.geometry.disabled') : value,
     unit: units[key],
   }));
 }

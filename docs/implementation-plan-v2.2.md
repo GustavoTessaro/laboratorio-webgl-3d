@@ -372,3 +372,36 @@ O bundle principal passou de **929,64 / 266,57 kB** para **1.012,06 / 295,22 kB*
 Duas sessões independentes em sala pública com SignalR real e SQLite descartável confirmaram a propagação de um objeto de Revolução. Com rotação, câmera ortográfica, editor, ajuda e rascunho ativos, cinco mudanças de idioma preservaram a cena em memória, as linhas persistidas em `RoomEntities` e a mesma conexão, sem novas invocações SignalR observadas. Um ingresso direto por cliente SignalR usando um código inexistente retornou `[ROOM:validation]`. O mapeamento da falha real produziu mensagens nos cinco idiomas no navegador. Os demais erros, as salas temporárias, os quatro editores e os 13 tópicos ainda precisam da matriz ponta a ponta completa. Foram geradas dez capturas da ajuda de Revolução em 390 e 1.920 px no diretório `%TEMP%/lab-i18n-v2292c-screens`.
 
 **Parecer.** A V2.2-09.2C continua aberta. A aprovação para a V2.2-09.3A depende de completar as traduções ainda pendentes e executar as regressões correspondentes. Não houve revisão humana por falantes nativos.
+
+#### V2.2-09.2C · continuação do checkpoint
+
+A extensão mantém a arquitetura da etapa anterior e resulta em **775 chaves em cada um dos cinco idiomas**. A contagem considera uma entrada por chave plural, independentemente do número de formas.
+
+| Domínio | Chaves por idioma | Cobertura acrescentada |
+| --- | ---: | --- |
+| Estrutura e interface | 8 + 22 | Mensagens WebGL, instruções do canvas, descrições de modelos e ações de cena. |
+| Controles, geometria, ambientes, pontos, trajetórias e iluminação | 129 + 42 + 25 + 27 + 31 + 49 | Catálogos do checkpoint anterior preservados. Conteúdo de trajetória também usado pela ajuda. |
+| Aparência, shaders e partículas | 50 + 34 + 36 | Propriedades, presets, descrições, métricas, leitura de parâmetros e mensagens representativas. Rótulos atualizados nos elementos montados. |
+| Diálogos e arquivos | 31 + 17 | Importação e exportação, resumo pluralizado, estados de preparação, limites de tamanho, JSON corrompido ou incompatível. Validações sem código próprio recebem mensagem localizada genérica. |
+| Modelos e inspetor | 12 + 51 | Catálogo por ID, carregamento, recuperação de particulares, estatísticas, matrizes, projeção, topologia e diagnósticos visuais. |
+| Sala, chat, recuperação e erros | 32 + 24 + 15 + 12 | Saída com operações pendentes, aviso de encerramento, conflitos de bloqueio, recuperação e prazo de reenvio por frequência. Os códigos e as decisões de reenvio do protocolo 13 permanecem iguais. |
+| Ajuda | 128 | Geometrias, Transformações, Câmera, Materiais, Texturas, Shaders, Iluminação, Partículas, Animação, Trajetórias, Modelos 3D, Inspetor e Cena têm conteúdo nos cinco idiomas. Cada tópico também usa chaves dos domínios pertinentes. |
+
+Os novos catálogos estão em `src/i18n/`. Foram atualizados `index.html`, os módulos de educação em `src/education/`, os controles de materiais, shaders, partículas, modelos e inspeção, os diálogos de cena, o importador, `main.js`, `room-ui.js` e `local-mode-exit.js`. `src/graphics/entity-registry.js` fornece o código estável da falha de limites de ondulação. Os testes educacionais foram ampliados em `tests/education.test.js` e `tests/education-integration.test.js`.
+
+A validação educacional gera 65 exemplos representativos, um por tópico e idioma. Ela verifica a sintaxe JavaScript, os links oficiais e a igualdade do código executável após excluir os comentários didáticos localizados. No Chrome headless, o ensaio abriu os 13 painéis nas cinco larguras em cada idioma e exercitou a mudança contextual na cena compartilhada. O ensaio de salas temporárias criou uma sala descartável, ingressou com outro navegador, enviou mensagem no chat da sala, propagou um objeto, alternou os idiomas, reconectou o convidado, saiu voluntariamente e encerrou pelo criador. Uma falha real de ingresso com código inexistente foi mapeada nos cinco idiomas a partir de `[ROOM:validation]`. Capturas fora do repositório em `%TEMP%/lab-i18n-v2292c-final-screens`.
+
+Identificadores e nomes técnicos, APIs JavaScript/GLSL, nomes personalizados e históricos, arquivos, URLs, mensagens do chat, códigos de convite e valores canônicos continuam literais. A calibração dos bundles pode considerar divisão por idioma quando a cobertura restante estiver definida. Esta execução manteve os catálogos locais junto ao aplicativo para disponibilidade imediata e uso offline. A revisão foi técnica.
+
+| Saída Vite | Checkpoint anterior | Continuação | Diferença |
+| --- | ---: | ---: | ---: |
+| JavaScript principal | 1.012,06 kB | 1.076,10 kB | +64,04 kB |
+| JavaScript principal, gzip | 295,22 kB | 315,83 kB | +20,61 kB |
+| HTML, bruto/gzip | 62,63 / 11,78 kB | 63,36 / 11,92 kB | +0,73 / +0,14 kB |
+| CSS, bruto/gzip | 29,96 / 6,97 kB | 29,96 / 6,97 kB | 0 / 0 kB |
+
+Passaram **170 testes JavaScript**, **95 testes .NET**, os builds Vite e Release e `git diff --check`. A primeira tentativa do build Release coincidiu com o processo SignalR do ensaio e encontrou a DLL bloqueada no Windows. O build e a suíte passaram após o encerramento do processo. `git status --short` foi conferido.
+
+O ensaio individual complementar mudou o idioma com os editores de Revolução, Extrusão, Bézier e Catmull-Rom montados e preservou os elementos SVG. Exercitou material Standard, textura de madeira, shader quadriculado, falha real de limites da ondulação, adição de partículas e carregamento de um modelo público e outro particular. O nome do particular permaneceu literal. O teste importou um JSON válido, trocou o idioma com o diálogo aberto e transferiu a cena por exportação. A leitura do arquivo baixado confirmou o identificador de formato, o schema 1 e a cena vazia escolhida para o ensaio.
+
+**Parecer da continuação.** A V2.2-09.2C permanece aberta. Ainda há textos explicativos e atributos de acessibilidade em `index.html`, validações específicas em módulos gráficos e notificações de interação em `main.js`. A matriz comprova os painéis educacionais e os fluxos descritos. Ela não cobre todos os fluxos em cada combinação de idioma e largura. Faltam cenários reais representativos de capacidade e persistência e uma auditoria completa de referências e literais. A V2.2-09.3A ainda depende desses critérios.

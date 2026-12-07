@@ -1,23 +1,15 @@
+import { i18n, t } from '../i18n/index.js';
 import { MATERIAL_DEFAULTS, textureCatalog, textureUrl } from '../graphics/object-materials.js';
-import { capture, importThree, literal, official, selectedFields, valueRows } from './example-values.js';
+import { capture, importThree, literal, official, selectedFields, localizedRows } from './example-values.js';
 import { shaderExample } from './shaders.js';
 import { materialSides, readMaterial } from './material-context.js';
 
 const kinds = {
-  basic: ['MeshBasicMaterial', [], 'Basic combina cor e textura e não reage às luzes da cena.'],
-  phong: ['MeshPhongMaterial', ['shininess', 'specular', 'emissive', 'emissiveIntensity'],
-    'Phong calcula um brilho especular. Shininess maior concentra o reflexo e specular define sua cor.'],
-  standard: ['MeshStandardMaterial', ['roughness', 'metalness', 'emissive', 'emissiveIntensity'],
-    'Standard usa PBR. A rugosidade espalha o reflexo e a metalicidade muda a relação entre cor da superfície e reflexo.'],
-  shader: ['ShaderMaterial', [], 'Os efeitos procedurais do laboratório calculam a cor em GLSL, independentemente das luzes.'],
+  basic: ['MeshBasicMaterial', []],
+  phong: ['MeshPhongMaterial', ['shininess', 'specular', 'emissive', 'emissiveIntensity'],],
+  standard: ['MeshStandardMaterial', ['roughness', 'metalness', 'emissive', 'emissiveIntensity'],],
+  shader: ['ShaderMaterial', []],
 };
-const labels = {
-  color: 'Cor', opacity: 'Opacidade', transparent: 'Transparência', side: 'Lado renderizado',
-  wireframe: 'Armação de triângulos', roughness: 'Rugosidade', metalness: 'Metalicidade',
-  shininess: 'Brilho especular', specular: 'Cor especular', emissive: 'Cor emissiva',
-  emissiveIntensity: 'Intensidade emissiva',
-};
-
 export const materialTopic = {
   id: 'materials',
   read(context) {
@@ -31,21 +23,21 @@ export const materialTopic = {
     } }, source);
   },
   present({ value: { kind, shader, properties }, source }) {
-    const [name, , description] = kinds[kind];
+    const [name] = kinds[kind];
     const code = kind === 'shader' ? shaderExample(shader, properties) : [
       importThree, '', `const material = new THREE.${name}({`,
       ...Object.entries(properties).map(([key, value]) => `  ${key}: ${key === 'side' ? `THREE.${value}` : literal(value)},`),
       `  depthWrite: ${!properties.transparent},`, '});',
     ].join('\n');
     return {
-      title: `Materiais · ${name}`, source,
+      title: t('appearance.lesson.material', { type: name }), source: t(source),
       details: [
-        description,
-        'Opacidade vai de zero a um. A transparência mistura o objeto com o que está atrás. Wireframe mostra as arestas dos triângulos e a opção de lados decide quais faces são desenhadas.',
-        'Os controles variam porque cada material usa um modelo de iluminação diferente. A emissão de Phong e Standard clareia a própria superfície sem iluminar objetos vizinhos.',
+        t(`appearance.lesson.${kind}`),
+        t('appearance.lesson.surface'),
+        t('appearance.lesson.emission'),
       ],
-      values: valueRows(properties, labels),
-      notes: 'O exemplo configura um material; o laboratório também controla o mapa de imagem, o descarte de recursos e a escrita de profundidade. Esta é desativada ao tornar o material transparente.',
+      values: localizedRows(properties, key => t(`appearance.${key}`)),
+      notes: t('appearance.lesson.materialNotes'),
       code, links: [official(name), official('Material')],
     };
   },
@@ -59,22 +51,22 @@ export const textureTopic = {
     const id = applied ? settings.textureId : Object.keys(textureCatalog)[0];
     const fields = ['repeatU', 'repeatV', 'offsetU', 'offsetV', 'textureRotation'];
     return capture({ id, path: textureUrl(id), ...selectedFields(applied ? settings : MATERIAL_DEFAULTS, fields) },
-      applied ? source : 'Exemplo de referência · sem mapa de imagem aplicado');
+      applied ? source : 'appearance.lesson.noTexture');
   },
   present({ value, source }) {
     const { id, path, repeatU, repeatV, offsetU, offsetV, textureRotation } = value;
     return {
-      title: `Texturas UV · ${textureCatalog[id].name}`, source,
+      title: t('appearance.lesson.texture', { name: t(`appearance.texture.${id}`) }), source: t(source),
       details: [
-        'As coordenadas U e V dizem onde a imagem é amostrada em cada vértice. A interpolação leva essa posição ao interior dos triângulos. Malhas sem UV precisam de um mapeamento antes de usar a imagem.',
-        'RepeatWrapping repete a imagem fora do intervalo 0–1. É possível repetir e deslocar em cada eixo e girar em torno do centro. As imagens de cor usam sRGB; dados como mapas de normais têm outro tratamento.',
-        `Catálogo disponível: ${Object.values(textureCatalog).map(({ name }) => name).join(', ')}.`,
+        t('appearance.lesson.uv'),
+        t('appearance.lesson.wrapping'),
+        t('appearance.lesson.texturesAvailable', { names: i18n.list(Object.keys(textureCatalog).map(key => t(`appearance.texture.${key}`))) }),
       ],
-      values: valueRows({ repeatU, repeatV, offsetU, offsetV, textureRotation }, {
-        repeatU: 'Repetição U', repeatV: 'Repetição V', offsetU: 'Deslocamento U', offsetV: 'Deslocamento V',
-        textureRotation: 'Rotação',
-      }, { offsetU: 'unidades UV', offsetV: 'unidades UV', textureRotation: '° na interface → rad' }),
-      notes: 'O caminho é público e aponta para a imagem do catálogo. O exemplo usa Standard e deixa o carregador padrão fazer a leitura; o laboratório compartilha imagens e gerencia cópias com transformações diferentes.',
+      values: localizedRows({ repeatU, repeatV, offsetU, offsetV, textureRotation },
+        key => t(`appearance.${key}`), {
+          offsetU: t('appearance.uvUnits'), offsetV: t('appearance.uvUnits'), textureRotation: t('education.geometry.angle'),
+        }),
+      notes: t('appearance.lesson.textureNotes'),
       code: [
         importThree, '', `const textura = await new THREE.TextureLoader().loadAsync(${literal(path)});`,
         'textura.colorSpace = THREE.SRGBColorSpace;',

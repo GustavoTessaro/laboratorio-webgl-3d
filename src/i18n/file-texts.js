@@ -1,0 +1,27 @@
+export const fileTexts = {
+  validating: ['Validando arquivo…', 'Validating file…', 'Validando archivo…', 'Validation du fichier…', 'Datei wird geprüft…'],
+  preparing: ['Preparando objetos e recursos…', 'Preparing objects and assets…', 'Preparando objetos y recursos…', 'Préparation des objets et ressources…', 'Objekte und Ressourcen werden vorbereitet…'],
+  imported: ['Cena importada no modo individual.', 'Scene imported in individual mode.', 'Escena importada en modo individual.', 'Scène importée en mode individuel.', 'Szene im Einzelmodus importiert.'],
+  importError: ['Não foi possível importar a cena.', 'Could not import the scene.', 'No se pudo importar la escena.', 'Impossible d’importer la scène.', 'Die Szene konnte nicht importiert werden.'],
+  invalidScene: ['A cena contém dados inválidos.', 'The scene contains invalid data.', 'La escena contiene datos no válidos.', 'La scène contient des données invalides.', 'Die Szene enthält ungültige Daten.'],
+  incompatible: ['Formato ou versão de cena incompatível.', 'Incompatible scene format or version.', 'Formato o versión de escena incompatible.', 'Format ou version de scène incompatible.', 'Inkompatibles Szenenformat oder inkompatible Version.'],
+  corrupt: ['Arquivo JSON inválido ou corrompido.', 'Invalid or corrupted JSON file.', 'Archivo JSON no válido o dañado.', 'Fichier JSON invalide ou corrompu.', 'Ungültige oder beschädigte JSON-Datei.'],
+  localLimit: ['O arquivo JSON deve ter até {limit} MiB.', 'The JSON file must be at most {limit} MiB.', 'El archivo JSON debe tener como máximo {limit} MiB.', 'Le fichier JSON doit faire au plus {limit} Mio.', 'Die JSON-Datei darf höchstens {limit} MiB groß sein.'],
+  sharedLimit: ['A cena excede {limit} KiB para criação compartilhada. Ela ainda pode ser importada no modo individual.', 'The scene exceeds {limit} KiB for shared creation. It can still be imported in individual mode.', 'La escena supera los {limit} KiB para creación compartida. Aún puede importarse en modo individual.', 'La scène dépasse {limit} Kio pour la création partagée. Elle peut toujours être importée en mode individuel.', 'Die Szene überschreitet {limit} KiB für die gemeinsame Erstellung. Sie kann weiterhin im Einzelmodus importiert werden.'],
+  confirm: ['{summary}. Confirme para substituir a cena individual.', '{summary}. Confirm to replace the individual scene.', '{summary}. Confirma para sustituir la escena individual.', '{summary}. Confirmez pour remplacer la scène individuelle.', '{summary}. Bestätige, um die Einzelszene zu ersetzen.'],
+  seedReady: ['{summary}. A cena individual será preservada se a criação falhar.', '{summary}. The individual scene is kept if creation fails.', '{summary}. La escena individual se conserva si falla la creación.', '{summary}. La scène individuelle est conservée si la création échoue.', '{summary}. Die Einzelszene bleibt erhalten, wenn die Erstellung fehlschlägt.'],
+  summary: ['{objects} · {effects}', '{objects} · {effects}', '{objects} · {effects}', '{objects} · {effects}', '{objects} · {effects}'],
+  objects: [
+    { one: '{number} objeto', other: '{number} objetos' }, { one: '{number} object', other: '{number} objects' },
+    { one: '{number} objeto', other: '{number} objetos' }, { one: '{number} objet', other: '{number} objets' },
+    { one: '{number} Objekt', other: '{number} Objekte' },
+  ],
+  effects: [
+    { one: '{number} efeito de partículas', other: '{number} efeitos de partículas' }, { one: '{number} particle effect', other: '{number} particle effects' },
+    { one: '{number} efecto de partículas', other: '{number} efectos de partículas' }, { one: '{number} effet de particules', other: '{number} effets de particules' },
+    { one: '{number} Partikeleffekt', other: '{number} Partikeleffekte' },
+  ],
+  download: ['Download solicitado para {name}.', 'Download requested for {name}.', 'Descarga solicitada para {name}.', 'Téléchargement demandé pour {name}.', 'Download für {name} angefordert.'],
+  downloadFailed: ['Não foi possível baixar o JSON. Tente novamente.', 'Could not download the JSON. Try again.', 'No se pudo descargar el JSON. Inténtalo de nuevo.', 'Impossible de télécharger le JSON. Réessayez.', 'Die JSON-Datei konnte nicht heruntergeladen werden. Versuche es erneut.'],
+  exportFailed: ['Não foi possível preparar o JSON desta cena.', 'Could not prepare the JSON for this scene.', 'No se pudo preparar el JSON de esta escena.', 'Impossible de préparer le JSON de cette scène.', 'Die JSON-Datei für diese Szene konnte nicht vorbereitet werden.'],
+};

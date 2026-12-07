@@ -1,3 +1,13 @@
+import { sceneLessons } from './education-scene.js';
+import { fileTexts } from './file-texts.js';
+import { modelTexts } from './model-texts.js';
+import { recoveryTexts } from './recovery-texts.js';
+import { interfaceTexts } from './interface-texts.js';
+import { inspectorTexts } from './inspector-texts.js';
+import { motionLessons } from './education-motion.js';
+import { particleTexts } from './particle-texts.js';
+import { appearanceTexts } from './appearance-texts.js';
+import { shaderTexts } from './shader-texts.js';
 import { controlTexts } from './control-texts.js';
 import { geometryTexts } from './geometry-texts.js';
 import { dialogTexts } from './dialog-texts.js';
@@ -114,10 +124,12 @@ const errors = {
   transient: ['O serviço está temporariamente indisponível. Tente novamente.', 'The service is temporarily unavailable. Try again.', 'El servicio no está disponible temporalmente. Vuelve a intentarlo.', 'Le service est temporairement indisponible. Réessayez.', 'Der Dienst ist vorübergehend nicht verfügbar. Versuche es erneut.'],
 };
 
-const domains = { shell, controls: { ...controls, ...controlTexts }, geometry: geometryTexts, dialog: dialogTexts,
+const domains = { shell, interface: interfaceTexts, controls: { ...controls, ...controlTexts }, geometry: geometryTexts, dialog: dialogTexts,
   environment: environmentTexts, points: pointTexts, trajectory: trajectoryTexts, lighting: lightingTexts,
-  room: { ...room, ...roomTexts }, chat: { ...chat, ...chatTexts },
-  education: { ...education, ...educationTexts, ...spatialLessons, ...modelLessons, ...inspectionLessons }, errors };
+  appearance: appearanceTexts, shader: shaderTexts, particle: particleTexts, files: fileTexts,
+  models: modelTexts, inspector: inspectorTexts,
+  room: { ...room, ...roomTexts }, chat: { ...chat, ...chatTexts }, recovery: recoveryTexts,
+  education: { ...education, ...educationTexts, ...spatialLessons, ...modelLessons, ...inspectionLessons, ...motionLessons, ...sceneLessons }, errors };
 export const catalogs = Object.fromEntries(Object.keys(locales).map((locale, index) => [
   locale, Object.fromEntries(Object.entries(domains).flatMap(([domain, entries]) =>
     Object.entries(entries).map(([key, values]) => [`${domain}.${key}`, values[index]]))),

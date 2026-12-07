@@ -1,7 +1,8 @@
-import { shaderCatalog, shaderLabels, shaderParameters } from '../graphics/shader-settings.js';
+import { t } from '../i18n/index.js';
+import { shaderCatalog, shaderParameters } from '../graphics/shader-settings.js';
 import { shaderSources } from '../graphics/shader-sources.js';
 import { uniformName } from '../graphics/shader-materials.js';
-import { capture, importThree, literal, official, valueRows } from './example-values.js';
+import { capture, importThree, literal, official, localizedRows } from './example-values.js';
 import { materialSides, readMaterial } from './material-context.js';
 
 const reference = Object.keys(shaderCatalog)[0];
@@ -21,7 +22,7 @@ export function shaderExample(shader, { color, opacity, transparent, wireframe, 
     uniforms.push(`    ${uniformName(key)}: { value: ${key === 'direction' ? `THREE.MathUtils.degToRad(${value})` : value} },`);
   }
   return [
-    importThree, '', '// Fontes GLSL do preset do laboratório.',
+    importThree, '', `// ${t('shader.lesson.sourceComment')}`,
     `const vertexShader = \`${vertexShader}\`;`,
     `const fragmentShader = \`${fragmentShader}\`;`,
     '', 'const material = new THREE.ShaderMaterial({',
@@ -29,7 +30,7 @@ export function shaderExample(shader, { color, opacity, transparent, wireframe, 
     `  transparent: ${transparent}, depthWrite: ${!transparent}, wireframe: ${wireframe},`,
     `  side: THREE.${side},`, '  uniforms: {', ...uniforms, '  },', '});',
     ...(parameters.speed === undefined ? [] : [
-      '', '// Chame durante a animação, passando o delta em segundos.',
+      '', `// ${t('shader.lesson.deltaComment')}`,
       'function atualizar(delta) {',
       '  const fase = material.uniforms.uPhase;',
       `  fase.value = (fase.value + ${parameters.speed} * delta) % (2 * Math.PI);`,
@@ -49,22 +50,22 @@ export const shaderTopic = {
       color, wireframe, opacity: settings.opacity,
       transparent: settings.transparent || settings.opacity < 1 || id === 'hologram',
       side: materialSides[settings.side],
-    } }, active ? source : 'Exemplo de referência · selecione um shader procedural');
+    } }, active ? source : 'shader.lesson.reference');
   },
   present({ value: { shader, options }, source }) {
-    const { name, description } = shaderCatalog[shader.id];
+    const name = t(`shader.${shader.id}`);
     return {
-      title: `Shaders · ${name}`, source,
+      title: t('shader.lesson.title', { name }), source: t(source),
       details: [
-        description,
-        'O Vertex Shader usa atributos como position, uv e normal. Ele calcula onde cada vértice aparece na tela. Valores enviados por varyings são interpolados até os fragmentos.',
-        'O Fragment Shader calcula cor e transparência. Uniforms passam valores como cores, intensidade e fase do JavaScript ao programa na GPU.',
-        'Os presets não recebem iluminação ou sombras da cena. A ondulação altera vértices na GPU, enquanto a seleção usa a geometria na CPU. Para evitar incompatibilidade, a malha deformada não projeta sombra e usa margem extra nos limites da cena.',
+        t(`shader.hint.${shader.id}`),
+        t('shader.lesson.vertex'),
+        t('shader.lesson.fragment'),
+        t('shader.lesson.limits'),
       ],
-      values: valueRows({ colorA: options.color, opacity: options.opacity, ...shader.parameters },
-        { colorA: 'Cor primária', opacity: 'Opacidade', ...shaderLabels },
-        { amplitude: 'unidades da cena' }),
-      notes: 'As fontes GLSL são as mesmas do preset, com um resumo didático da configuração Three.js. O laboratório mantém a fase local, aplica posições e diagnostica erros de compilação com fallback de material.',
+      values: localizedRows({ colorA: options.color, opacity: options.opacity, ...shader.parameters },
+        key => t(key === 'opacity' ? 'appearance.opacity' : `shader.${key}`),
+        { amplitude: t('education.spatial.units') }),
+      notes: t('shader.lesson.notes'),
       code: shaderExample(shader, options), links: [official('ShaderMaterial'), official('BufferAttribute')],
     };
   },

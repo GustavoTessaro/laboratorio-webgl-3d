@@ -2,7 +2,7 @@ import { bindRoomDialog, bindRoomPanel } from './room-ui.js';
 import { bindSceneExportDialog } from './scene-export-dialog.js';
 import { createSceneExport } from './scene-export.js';
 import { bindImportDialog } from './scene-import-dialog.js';
-import { checkSharedSceneSize, parseSceneDocument } from './scene-import.js';
+import { checkSharedSceneSize, parseSceneDocument, sceneFileMessage } from './scene-import.js';
 import { createTemporaryRoomRequest, isRoomCode, readTemporaryInvite } from './temporary-room-access.js';
 import { bindLocalModeExit } from './local-mode-exit.js';
 import { bindDeleteConfirmation } from './delete-confirmation.js';
@@ -97,6 +97,7 @@ try {
   let requestedMode = 'public';
   let activeRoom = null;
   let endedScene = null;
+  let endingNotice;
   let manager = false;
   let creationClient = null;
   let creationAttempt = null;
@@ -170,7 +171,7 @@ try {
       if (id === 'models') return { modelExample: modelControls.exampleId };
       return {
         environmentId: scope === 'environment' ? environmentControls.selectedId : null,
-        mode: activeRoom?.temporaryRoom ? 'temporária' : activeRoom ? 'pública' : 'individual',
+        mode: activeRoom?.temporaryRoom ? 'temporary' : activeRoom ? 'public' : 'individual',
         objectCount: sceneControls.getEntities().length,
         effectCount: particleControls.count,
       };
@@ -316,7 +317,7 @@ try {
   function applyEnvironmentChange(change, shared) {
     const replace = change.mode === 'replace';
     if (replace) {
-      modelControls.cancel('Carregamento cancelado pela troca de cena.');
+      modelControls.cancel('models.cancel');
       for (const id of activeEdits.keys()) cancelContinuousEdit(id);
       cancelLocalInputs();
       lightingControls.cancel();
@@ -482,13 +483,27 @@ try {
     sceneControls.setEntityPresence(entityId, lock?.participantName ?? null, lastEditor ?? null);
   }
 
-  function showCollaborationMessage(text, key) {
+  let operationMessageArgs;
+  function showCollaborationMessage(text, key, args) {
     operationMessageKey = key;
+    operationMessageArgs = args;
     collaborationMessage.textContent = text;
   }
   i18n.subscribe(() => {
-    if (operationMessageKey) collaborationMessage.textContent = t(operationMessageKey);
+    if (operationMessageKey) collaborationMessage.textContent = t(operationMessageKey, operationMessageArgs);
+    if (!roomEndPanel.hidden && endingNotice) renderEndingNotice();
   }, signal);
+
+  function renderEndingNotice() {
+    const { reason, pending } = endingNotice;
+    const parts = [t(reason === 'closed' ? 'recovery.creatorClosed' : 'errors.expired'), t('recovery.sceneKept')];
+    if (pending) parts.push(t('recovery.changesLost'));
+    roomEndNotice.textContent = parts.join(' ');
+  }
+
+  function showOperation(key, args) {
+    showCollaborationMessage(t(key, args), key, args);
+  }
 
   function makeRoomForConfirmedEntities(incoming) {
     const incomingIds = new Set(incoming.map(({ id }) => id));
@@ -594,13 +609,13 @@ try {
           return;
         }
         deferOperation(operation);
-        if (result.lock) showCollaborationMessage(`Edição aguardando o bloqueio de ${result.lock.ownerName}.`);
+        if (result.lock) showOperation('recovery.lockedBy', { name: result.lock.ownerName });
         return;
       }
       if (result.status === 'removed' || !serverEntities.has(entity.id)) {
-        showCollaborationMessage('A edição pendente foi descartada porque o objeto foi removido ou a sala foi substituída.');
+        showOperation('recovery.removed');
       } else if (result.status === 'locked') {
-        showCollaborationMessage(result.lock.reason ?? 'Não foi possível obter o bloqueio do objeto.');
+        showOperation('recovery.locked');
       }
       finishEdit(operation);
     } catch (error) {
@@ -622,21 +637,24 @@ try {
     } finally {
       if (final && current() && sameConnection() && !activeEdits.has(entity.id) && client.heldLocks.has(entity.id)) {
         try { await client.releaseEditLock(entity.id); }
-        catch (error) { showCollaborationMessage(`Falha ao liberar o bloqueio: ${error.message}`); }
+        catch (error) { showOperation(backendErrorKey(error)); }
       }
     }
   }
 
   function reportOperationResult(result) {
-    showCollaborationMessage(result.message);
-    panel.reportObjectAction(result.message);
+    const status = result.status;
+    const roomStatuses = ['capacity', 'validation', 'conflict', 'transient', 'protocol', 'expired', 'closed'];
+    const key = result.key ?? (status === 'rate' ? 'recovery.retry' : roomStatuses.includes(status) ? `errors.${status}`
+      : status === 'offline' ? 'recovery.offline' : status === 'ambiguous' ? 'recovery.pending' : 'errors.unknown');
+    const args = status === 'rate' ? { delay: i18n.unit(result.retryAfterMs / 1000, 'second') } : result.args;
+    showOperation(key, args);
+    panel.reportObjectAction(t(key, args));
   }
 
   function retryOperation(operation, result) {
     deferOperation(operation);
-    showCollaborationMessage(result.status === 'offline'
-      ? 'Alteração aguardando a reconexão.'
-      : 'Confirmação pendente. A alteração será verificada com o servidor.');
+    showOperation(result.status === 'offline' ? 'recovery.offline' : 'recovery.pending');
     if (result.status === 'rate') reportOperationResult(result);
     const retry = operation.retryCount ?? 0;
     if (result.status !== 'offline' && retry < 4 && !retryTimers.has(operation)) {
@@ -677,7 +695,7 @@ try {
         }
         if (!lock.granted) {
           if (lock.ownerName && !operation.confirmedByUser) deferOperation(operation);
-          reportOperationResult({ message: lock.reason ?? `Objeto bloqueado por ${lock.ownerName}.` });
+          reportOperationResult(lock.ownerName ? { key: 'recovery.lockedBy', args: { name: lock.ownerName } } : { key: 'recovery.locked' });
           return;
         }
         try {
@@ -685,7 +703,7 @@ try {
         } finally {
           if (sameConnection() && client.heldLocks.has(id)) {
             try { await client.releaseEditLock(id); }
-            catch (error) { showCollaborationMessage(error.message); }
+            catch (error) { showOperation(backendErrorKey(error)); }
           }
         }
         return;
@@ -702,7 +720,7 @@ try {
         editLocks.delete(id);
         abandonCreation(id);
         discardProvisionalView(id);
-        reportOperationResult({ message: 'A criação já havia sido confirmada e o objeto foi excluído da sala.' });
+        reportOperationResult({ key: 'recovery.creationRemoved' });
       }
       renderEntityList();
       if (pendingOperations.length) void flushPendingOperations();
@@ -733,7 +751,7 @@ try {
         new Set([...pendingOperations, ...scheduledOperations]).size >= 200) {
       if (operation.kind === 'create') discardProvisionalView(operation.entity.id);
       if (operation.kind === 'update') restoreServerEntity(operation.entity.id);
-      reportOperationResult({ message: 'A fila de alterações está cheia. Aguarde as confirmações antes de editar novamente.' });
+      reportOperationResult({ key: 'recovery.queueFull' });
       return Promise.resolve();
     }
     if (operation.kind === 'create') provisionalCreations.set(operation.entity.id, operation);
@@ -794,7 +812,7 @@ try {
     // A temporary room gets its initial content from CreateTemporaryRoom, not
     // from the local edit journal. A reconnect keeps the room's own queue.
     if (joining && !activeRoom && snapshot.temporaryRoom) resetEntityOperations();
-    modelControls.cancel('Carregamento cancelado pela sincronização da cena.');
+    modelControls.cancel('models.cancel');
     for (const id of activeEdits.keys()) cancelContinuousEdit(id);
     cancelLocalInputs();
     serverEntities.clear();
@@ -831,7 +849,7 @@ try {
           (event === 'onSnapshot' || event === 'onEnvironment') ? message.entities : [];
         return prepareCatalogModels(entities, modelLibrary, isCatalogModel, deliverySignal);
       },
-      onRoomLoadError(error) { reportOperationResult({ message: error.message }); },
+      onRoomLoadError(error) { showOperation(backendErrorKey(error)); },
       onStatus: setCollaborationStatus,
       onSnapshot: applyRoomSnapshot,
       onRoomEnded: finishTemporaryRoom,
@@ -891,7 +909,7 @@ try {
         syncSelectedEntity();
         if (!lock.participantId && collaborationClient?.connected && pendingOperations.length > 0) {
           void flushPendingOperations().catch((error) => {
-            showCollaborationMessage(`Alterações aguardam sincronização: ${error.message}`);
+            showOperation(backendErrorKey(error));
           });
         }
       },
@@ -899,10 +917,10 @@ try {
         cancelContinuousEdit(entityId);
         restoreServerEntity(entityId);
         if (sceneControls.getSelectedEntity()?.id === entityId) syncSelectedEntity();
-        showCollaborationMessage('O bloqueio expirou; a última versão compartilhada foi restaurada.');
+        showOperation('recovery.lockLost');
       },
       onTransportError: (error) => {
-        showCollaborationMessage(`Falha ao renovar o bloqueio: ${error.message}`);
+        showOperation(backendErrorKey(error));
       },
     };
     const client = new CollaborationClient(Object.fromEntries(Object.entries(handlers).map(([event, handler]) =>
@@ -938,7 +956,7 @@ try {
       }).catch((error) => {
         if (edit.current()) {
           cancelContinuousEdit(id);
-          showCollaborationMessage(error.message);
+          showOperation(backendErrorKey(error));
         }
         return false;
       });
@@ -966,7 +984,7 @@ try {
     restoreServerEntity(id);
     operationQueue = operationQueue.then(async () => {
       if (edit.connected() && !activeEdits.has(id) && client.heldLocks.has(id)) await client.releaseEditLock(id);
-    }).catch((error) => showCollaborationMessage(`Falha ao finalizar a edição: ${error.message}`));
+    }).catch((error) => showOperation(backendErrorKey(error)));
   }
 
   function beginPointEdit(entity, cancel) {
@@ -1081,9 +1099,8 @@ try {
       endedScene = null;
     }
     returnToLocal({ ended: true });
-    roomEndNotice.textContent = (reason === 'closed' ? 'O criador encerrou a sala.' : 'A sala temporária expirou.') +
-      ' A última cena confirmada está disponível no modo individual.' +
-      (pending ? ' Alterações sem confirmação não foram recuperadas.' : '');
+    endingNotice = { reason, pending };
+    renderEndingNotice();
     endedExportButton.hidden = !endedScene;
     roomEndPanel.hidden = false;
   }
@@ -1112,7 +1129,7 @@ try {
     connectionAttemptInProgress = false;
     collaborationDialog.close();
     deleteConfirmation.cancel();
-    modelControls.cancel('Carregamento cancelado ao voltar ao modo local.');
+    modelControls.cancel('models.cancel');
     lightingSession.leave();
     particleSession.leave();
     if (confirmedSettings) {
@@ -1163,14 +1180,14 @@ try {
         } else if (choice.seedType === 'current') {
           const source = currentExportSource();
           if (source.privateNames.length && !window.confirm(
-            `Os modelos particulares ficarão fora da nova sala: ${source.privateNames.join(', ')}. Continuar?`,
+            t('recovery.omittedModels', { names: i18n.list(source.privateNames) }),
           )) return;
           seedDocument = createSceneExport(source);
           parseSceneDocument(seedDocument);
         }
         if (seedDocument) checkSharedSceneSize(seedDocument);
       } catch (error) {
-        showCollaborationMessage(error.message);
+        showCollaborationMessage(sceneFileMessage(error));
         return;
       }
     }
@@ -1181,7 +1198,7 @@ try {
     roomRequested = true;
     syncSelectedEntity();
     connectionAttemptInProgress = true;
-    modelControls.cancel('Carregamento cancelado ao conectar à sala.');
+    modelControls.cancel('models.cancel');
     modelControls.setParked(sceneControls.setPrivateModelsVisible(false));
     const attemptId = ++connectionAttemptId;
     const current = () => attemptId === connectionAttemptId && !signal.aborted;

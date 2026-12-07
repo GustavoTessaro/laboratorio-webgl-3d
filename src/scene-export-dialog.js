@@ -1,4 +1,5 @@
 import { createSceneExport, downloadSceneExport, normalizeSceneFilename } from './scene-export.js';
+import { t } from './i18n/index.js';
 
 export function bindSceneExportDialog(dialog, status, signal) {
   const form = dialog.querySelector('form');
@@ -19,10 +20,10 @@ export function bindSceneExportDialog(dialog, status, signal) {
     try {
       const file = normalizeSceneFilename(filename.value);
       downloadSceneExport(draft, file);
-      status.textContent = `Download solicitado para ${file}.`;
+      status.textContent = t('files.download', { name: file });
       dialog.close();
     } catch {
-      error.textContent = 'Não foi possível baixar o JSON. Tente novamente.';
+      error.textContent = t('files.downloadFailed');
       submit.disabled = false;
     }
   }, { signal });
@@ -40,7 +41,7 @@ export function bindSceneExportDialog(dialog, status, signal) {
       status.textContent = '';
       try { draft = source.document ?? createSceneExport(source); }
       catch {
-        status.textContent = 'Não foi possível preparar o JSON desta cena.';
+        status.textContent = t('files.exportFailed');
         return;
       }
       filename.value = normalizeSceneFilename(source.suggestedName);

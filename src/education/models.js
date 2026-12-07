@@ -30,13 +30,13 @@ export const modelTopic = {
       '  return raiz;',
     ];
     return {
-      title: t('education.models.title', { example: entry?.name ?? t('education.models.import') }),
+      title: t('education.models.title', { example: entry ? t(`models.${value.id}`) : t('education.models.import') }),
       source: t(source),
       details: [
         t('education.models.format'),
         t('education.models.hierarchy'),
         t('education.models.limits'),
-        t('education.models.privacy', { examples: i18n.list(Object.values(modelCatalog).map(({ name }) => name)) }),
+        t('education.models.privacy', { examples: i18n.list(Object.keys(modelCatalog).map(id => t(`models.${id}`))) }),
       ],
       values: [
         ...(entry ? [{ label: t('education.models.meshes'), value: entry.meshes }, { label: t('controls.vertices'), value: entry.vertices },

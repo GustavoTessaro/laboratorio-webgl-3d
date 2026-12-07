@@ -1,0 +1,14 @@
+export const modelTexts = {
+  'model-beacon': ['Farol modular', 'Modular beacon', 'Faro modular', 'Balise modulaire', 'Modulares Leuchtfeuer'],
+  'model-arch': ['Pórtico de blocos', 'Block arch', 'Pórtico de bloques', 'Portique de blocs', 'Blockportal'],
+  'model-satellite': ['Satélite de laboratório', 'Lab satellite', 'Satélite de laboratorio', 'Satellite de laboratoire', 'Laborsatellit'],
+  stats: ['Malhas: {meshes} · Vértices: {vertices} · Triângulos: {triangles} · Materiais: {materials} · Texturas: {textures}', 'Meshes: {meshes} · Vertices: {vertices} · Triangles: {triangles} · Materials: {materials} · Textures: {textures}', 'Mallas: {meshes} · Vértices: {vertices} · Triángulos: {triangles} · Materiales: {materials} · Texturas: {textures}', 'Maillages : {meshes} · Sommets : {vertices} · Triangles : {triangles} · Matériaux : {materials} · Textures : {textures}', 'Meshes: {meshes} · Eckpunkte: {vertices} · Dreiecke: {triangles} · Materialien: {materials} · Texturen: {textures}'],
+  static: ['Sem animações incorporadas', 'No embedded animations', 'Sin animaciones integradas', 'Sans animation intégrée', 'Keine eingebetteten Animationen'],
+  loading: ['Validando e carregando o modelo…', 'Validating and loading model…', 'Validando y cargando el modelo…', 'Validation et chargement du modèle…', 'Modell wird geprüft und geladen…'],
+  added: ['Modelo adicionado: {name}.', 'Model added: {name}.', 'Modelo añadido: {name}.', 'Modèle ajouté : {name}.', 'Modell hinzugefügt: {name}.'],
+  loadFailed: ['Não foi possível carregar o modelo. Verifique o formato, os recursos e os limites do arquivo.', 'Could not load the model. Check the file format, assets, and limits.', 'No se pudo cargar el modelo. Comprueba el formato, los recursos y los límites del archivo.', 'Impossible de charger le modèle. Vérifiez le format, les ressources et les limites du fichier.', 'Das Modell konnte nicht geladen werden. Prüfe Dateiformat, Ressourcen und Größenlimits.'],
+  fileLimit: ['O arquivo deve ter até {size} MiB.', 'The file must be at most {size} MiB.', 'El archivo debe tener como máximo {size} MiB.', 'Le fichier doit faire au plus {size} Mio.', 'Die Datei darf höchstens {size} MiB groß sein.'],
+  cancel: ['Carregamento cancelado.', 'Loading canceled.', 'Carga cancelada.', 'Chargement annulé.', 'Laden abgebrochen.'],
+  restored: ['Modelos particulares restaurados.', 'Private models restored.', 'Modelos privados restaurados.', 'Modèles privés restaurés.', 'Private Modelle wiederhergestellt.'],
+  parked: ['Modelos particulares reservados no modo individual: {count}.', 'Private models held in individual mode: {count}.', 'Modelos privados reservados en modo individual: {count}.', 'Modèles privés conservés en mode individuel : {count}.', 'Für den Einzelmodus zurückgehaltene private Modelle: {count}.'],
+};

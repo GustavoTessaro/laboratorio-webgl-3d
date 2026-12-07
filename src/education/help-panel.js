@@ -74,7 +74,7 @@ export function bindEducationHelp(dialog, triggerRoot, {
     ]));
     notes.textContent = lesson.notes;
     const references = lesson.links.filter(({ url }) => /^https:\/\/threejs\.org\/docs\//.test(url)).map(({ label, url }) => {
-      const link = item('a', label);
+      const link = item('a', t('education.apiLink', { api: label }));
       link.href = url;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';

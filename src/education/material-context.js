@@ -14,13 +14,13 @@ export function readMaterial(entity, { colorDraft, confirmed } = {}, textureOnly
   const inputColor = colorDraft ?? entity?.color;
   const color = available && /^#[0-9a-f]{6}$/i.test(inputColor) ? inputColor : SOLID_MATERIAL.color;
   const same = textureOnly ? sameTexture : sameMaterialSettings;
-  let source = 'Exemplo de referência';
+  let source = 'appearance.lesson.reference';
   if (available) {
     const drafting = (!textureOnly && colorDraft !== undefined) || (preview && !same(preview, entity.materialSettings));
     const changed = !confirmed || !same(settings, confirmed.materialSettings) ||
       (!textureOnly && (color !== confirmed.color || entity.materialMode !== confirmed.materialMode));
-    source = drafting ? 'Prévia do material · valores em edição' : confirmed === undefined ? 'Material aplicado ao objeto'
-      : changed ? 'Valores locais · aguardando confirmação da sala' : 'Material confirmado pela sala';
+    source = drafting ? 'appearance.lesson.preview' : confirmed === undefined ? 'appearance.lesson.applied'
+      : changed ? 'education.geometry.pending' : 'appearance.lesson.confirmed';
   }
   return {
     settings, color, wireframe: available && entity.materialMode === 'wireframe',

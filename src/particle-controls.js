@@ -1,20 +1,10 @@
+import { i18n, t } from './i18n/index.js';
 import { bindLocalInput } from './edit-gestures.js';
 import { PARTICLE_BUDGET, PARTICLE_TYPES, particleRules } from './graphics/particle-settings.js';
 
-const descriptions = {
-  fountain: ['Fonte', 'A velocidade lança os pontos para cima, a gravidade os traz de volta e o tempo de vida define a reciclagem.'],
-  rain: ['Chuva', 'Os pontos caem desde a altura do emissor. O vento desloca a chuva no eixo X.'],
-  snow: ['Neve', 'Os pontos caem lentamente e oscilam para os lados. A dispersão aumenta a oscilação.'],
-  galaxy: ['Galáxia', 'Os pontos giram em braços espirais. A dispersão aumenta a espessura do disco.'],
-};
-const labels = {
-  enabled: 'Ativar efeito', count: 'Quantidade', color: 'Cor', size: 'Tamanho dos pontos (px)',
-  opacity: 'Opacidade', speed: 'Velocidade', x: 'Emissor X', y: 'Emissor Y', z: 'Emissor Z',
-  seed: 'Semente pseudoaleatória', area: 'Largura da área', dispersion: 'Dispersão',
-  gravity: 'Gravidade', life: 'Tempo de vida (s)', wind: 'Vento no eixo X',
-  radius: 'Raio do disco', arms: 'Braços espirais',
-};
-const format = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
+const format = value => i18n.number(Number(value), { maximumFractionDigits: 2 });
+const fieldName = key => t(['color', 'opacity'].includes(key) ? `appearance.${key}` : `particle.${key}`);
+const effectName = kind => t(`particle.${kind}`);
 
 export function bindParticleControls(root, session, system, signal, onSelection = () => {}) {
   const document = root.ownerDocument;
@@ -41,8 +31,11 @@ export function bindParticleControls(root, session, system, signal, onSelection 
     element.textContent = name;
     return element;
   }
+  const typeOptions = [];
   for (const select of [addType, type]) {
-    select.replaceChildren(...PARTICLE_TYPES.map((kind) => option(kind, descriptions[kind][0])));
+    const options = PARTICLE_TYPES.map(kind => option(kind, effectName(kind)));
+    typeOptions.push(...options);
+    select.replaceChildren(...options);
   }
 
   function report(text = '') {
@@ -63,7 +56,7 @@ export function bindParticleControls(root, session, system, signal, onSelection 
     for (const [key, rule] of Object.entries(particleRules(effectType))) {
       const label = document.createElement('label');
       const title = document.createElement('span');
-      title.textContent = labels[key];
+      title.textContent = fieldName(key);
       const input = document.createElement('input');
       input.dataset.particleField = key;
       const output = document.createElement('output');
@@ -85,7 +78,7 @@ export function bindParticleControls(root, session, system, signal, onSelection 
           getEntity: () => selectedId,
           signal: fieldsLifetime.signal,
           preview(value) {
-            if (slider) output.value = format.format(Number(value));
+            if (slider) output.value = format(Number(value));
             attempt(() => session.preview(command(value)));
           },
           restore(_, willCommit) { if (!willCommit) session.cancel(); },
@@ -104,11 +97,12 @@ export function bindParticleControls(root, session, system, signal, onSelection 
         }, { signal: fieldsLifetime.signal });
       }
       fields.append(label);
-      controls.push({ key, input, output, toggle, slider, gesture });
+      controls.push({ key, title, input, output, toggle, slider, gesture });
     }
   }
 
   let selectionKey;
+  let selectionOptions = [];
   function sync(effects) {
     current = effects;
     const ids = Object.keys(effects);
@@ -117,16 +111,16 @@ export function bindParticleControls(root, session, system, signal, onSelection 
     const key = ids.map((id) => `${id}:${effects[id].type}`).join('|');
     if (selectionKey !== key) {
       selectionKey = key;
-      selection.replaceChildren(...(ids.length
-        ? ids.map((id, index) => option(id, `${index + 1} · ${descriptions[effects[id].type][0]}`))
-        : [option('', 'Nenhum efeito')]));
+      selectionOptions = ids.length
+        ? ids.map((id, index) => option(id, selectionLabel(effects, id, index)))
+        : [option('', t('particle.none'))];
+      selection.replaceChildren(...selectionOptions);
     }
     selection.value = selectedId ?? '';
     selection.disabled = !effect;
     editor.hidden = !effect;
     add.disabled = ids.length >= PARTICLE_BUDGET.effects;
-    const active = Object.values(effects).reduce((total, config) => total + (config.enabled ? config.count : 0), 0);
-    count.value = `${format.format(active)} de ${format.format(PARTICLE_BUDGET.total)} partículas visíveis · ${ids.length}/${PARTICLE_BUDGET.effects} efeitos`;
+    translateReadout(effects);
     if (renderedId !== selectedId || renderedType !== effect?.type) {
       const previous = controls;
       controls = [];
@@ -139,15 +133,40 @@ export function bindParticleControls(root, session, system, signal, onSelection 
     }
     if (!effect) return;
     type.value = effect.type;
-    hint.textContent = descriptions[effect.type][1];
-    play.textContent = system.isPlaying(selectedId) ? 'Pausar neste navegador' : 'Reproduzir neste navegador';
+
     for (const { key, input, output, toggle, slider, gesture } of controls) {
       if (gesture?.entity) continue;
       if (toggle) input.checked = effect[key];
       else input.value = String(effect[key]);
-      if (slider) output.value = format.format(effect[key]);
+      if (slider) output.value = format(effect[key]);
     }
   }
+
+  function selectionLabel(effects, id, index) {
+    return id ? `${format(index + 1)} ? ${effectName(effects[id].type)}` : t('particle.none');
+  }
+
+  function translateReadout(effects) {
+    const configs = Object.values(effects);
+    const active = configs.reduce((total, config) => total + (config.enabled ? config.count : 0), 0);
+    count.value = t('particle.counts', { active: format(active), max: format(PARTICLE_BUDGET.total),
+      count: format(configs.length), limit: format(PARTICLE_BUDGET.effects) });
+    const effect = effects[selectedId];
+    if (effect) {
+      hint.textContent = t(`particle.hint.${effect.type}`);
+      play.textContent = t(system.isPlaying(selectedId) ? 'controls.pauseLocal' : 'particle.resume');
+    }
+  }
+
+  i18n.subscribe(() => {
+    for (const option of typeOptions) option.textContent = effectName(option.value);
+    for (const [index, option] of selectionOptions.entries()) option.textContent = selectionLabel(current, option.value, index);
+    for (const { key, title, input, output, slider } of controls) {
+      title.textContent = fieldName(key);
+      if (slider) output.value = format(input.value);
+    }
+    translateReadout(current);
+  }, signal);
 
   function commit(operation, patch = null) {
     if (selectedId) attempt(() => session.commit({ operation, id: selectedId, patch }));

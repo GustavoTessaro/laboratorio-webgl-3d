@@ -59,7 +59,7 @@
 
       <dialog id="collaboration-dialog" class="collaboration-dialog" aria-labelledby="collaboration-title">
         <form id="collaboration-form" method="dialog">
-          <p class="eyebrow">LABORATÓRIO COMPARTILHADO</p>
+          <p class="eyebrow" data-i18n="interface.shared">LABORATÓRIO COMPARTILHADO</p>
           <h2 id="collaboration-title" data-i18n="room.dialog">Entrar na colaboração</h2>
           <label for="collaboration-mode" data-i18n="dialog.participation">Como você quer participar?</label>
           <select id="collaboration-mode" class="geometry-select">
@@ -116,7 +116,7 @@
           <input id="scene-export-name" name="filename" maxlength="100" autocomplete="off" />
           <p data-export-pending hidden data-i18n="dialog.confirmedOnly">Há alterações sem confirmação. O arquivo contém somente o estado confirmado disponível.</p>
           <div data-export-exclusions hidden>
-            <p>Os seguintes modelos particulares ficarão fora do arquivo. Guarde os arquivos originais para reutilizá-los.</p>
+            <p data-i18n="interface.excluded">Os seguintes modelos particulares ficarão fora do arquivo. Guarde os arquivos originais para reutilizá-los.</p>
             <ul></ul>
             <label class="scene-export-consent">
               <input type="checkbox" />
@@ -133,7 +133,7 @@
 
       <dialog id="scene-import-dialog" class="collaboration-dialog" aria-labelledby="scene-import-title">
         <h2 id="scene-import-title"><span data-i18n="controls.importScene">Importar cena</span></h2>
-        <p>A importação substituirá a cena individual atual, incluindo os modelos particulares abertos.</p>
+        <p data-i18n="interface.replaceImport">A importação substituirá a cena individual atual, incluindo os modelos particulares abertos.</p>
         <label for="scene-import-file" data-i18n="dialog.jsonFile">Arquivo de cena JSON</label>
         <input id="scene-import-file" type="file" accept=".json,application/json" />
         <p data-import-details role="status"></p>
@@ -207,7 +207,7 @@
         <section class="scene-panel" aria-labelledby="scene-title">
           <div class="scene-heading">
             <div>
-              <p class="eyebrow">EXPERIMENTO 01</p>
+              <p class="eyebrow" data-i18n="interface.experiment">EXPERIMENTO 01</p>
               <h1 id="scene-title" data-i18n="shell.scene">Primeira cena 3D</h1>
             </div>
             <span class="scene-status"><span aria-hidden="true"></span> <span data-i18n="shell.interactive">Cena interativa</span></span>
@@ -221,19 +221,19 @@
             >
               <div id="webgl-message" class="webgl-message" role="status" hidden>
                 <span class="message-icon" aria-hidden="true">!</span>
-                <h2>Não foi possível iniciar a cena 3D</h2>
-                <p>
+                <h2 data-i18n="interface.webglFailed">Não foi possível iniciar a cena 3D</h2>
+                <p data-i18n="interface.webglHint">
                   Seu navegador ou dispositivo não oferece suporte adequado ao WebGL.
                   Tente atualizar o navegador ou acessar por outro dispositivo.
                 </p>
               </div>
             </div>
             <div class="scene-hint">
-              <span>Clique/toque para selecionar</span>
+              <span data-i18n="interface.select">Clique/toque para selecionar</span>
               <span class="hint-separator">·</span>
-              <span>Arraste para orbitar</span>
+              <span data-i18n="interface.orbit">Arraste para orbitar</span>
               <span class="hint-separator">·</span>
-              <span>Role ou aproxime para zoom</span>
+              <span data-i18n="interface.zoom">Role ou aproxime para zoom</span>
             </div>
           </div>
         </section>
@@ -321,8 +321,8 @@
                   aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
               <details class="control-category" data-model-import name="controls-scene" data-control-section="models">
                 <summary class="control-section-title"><span data-i18n="controls.models">Modelos 3D</span></summary>
-                <p class="geometry-description">GLB reúne a hierarquia e os recursos em um arquivo binário. O glTF em JSON precisa trazer buffers e imagens em Base64. Arquivos particulares ficam somente no modo local.</p>
-                <p class="geometry-description">Malhas triangulares estáticas, PNG/JPEG incorporados, até 4 MiB por arquivo e até 512 KiB de JSON. Animações internas, recursos separados, URLs externas e extensões não são aceitos.</p>
+                <p class="geometry-description" data-i18n="interface.modelFormat">GLB reúne a hierarquia e os recursos em um arquivo binário. O glTF em JSON precisa trazer buffers e imagens em Base64. Arquivos particulares ficam somente no modo local.</p>
+                <p class="geometry-description" data-i18n="interface.modelLimits">Malhas triangulares estáticas, PNG/JPEG incorporados, até 4 MiB por arquivo e até 512 KiB de JSON. Animações internas, recursos separados, URLs externas e extensões não são aceitos.</p>
                 <label class="geometry-field">Importar arquivo particular
                   <input class="geometry-select" type="file" accept=".glb,.gltf" data-model-file />
                 </label>
@@ -330,9 +330,9 @@
                   <select class="geometry-select" data-model-example></select>
                 </label>
                 <div class="environment-actions">
-                  <button class="object-action" type="button" data-model-load>Adicionar exemplo</button>
-                  <button class="object-action" type="button" data-model-restore hidden>Restaurar particulares</button>
-                  <button class="object-action" type="button" data-model-cancel hidden>Cancelar carregamento</button>
+                  <button class="object-action" type="button" data-model-load data-i18n="interface.modelAdd">Adicionar exemplo</button>
+                  <button class="object-action" type="button" data-model-restore hidden data-i18n="interface.modelRestore">Restaurar particulares</button>
+                  <button class="object-action" type="button" data-model-cancel hidden data-i18n="interface.cancelLoad">Cancelar carregamento</button>
                 </div>
                 <p class="geometry-description" role="status" aria-live="polite" data-model-status></p>
                 <p class="geometry-description" data-model-info></p>
@@ -429,7 +429,7 @@
                 <summary id="objects-title" class="control-section-title"><span data-i18n="controls.objectGeometry">Geometria do objeto</span></summary>
                 <label class="geometry-field" for="object-shape"><span data-i18n="controls.shape">Forma</span></label>
                 <select id="object-shape" class="geometry-select" disabled></select>
-                <p class="geometry-description">Os parâmetros definem a malha. Para mudar a escala do objeto, use Posicionamento.</p>
+                <p class="geometry-description" data-i18n="interface.parameters">Os parâmetros definem a malha. Para mudar a escala do objeto, use Posicionamento.</p>
                 <div data-geometry-fields></div>
                 <button class="reset-appearance" type="button" data-reset-geometry disabled><span data-i18n="controls.restoreParameters">Restaurar parâmetros</span></button>
                 <p class="object-action-message" data-geometry-message role="status" hidden></p>
@@ -443,7 +443,7 @@
                   aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
               <details class="control-category appearance-controls" name="controls-object" data-control-section="appearance">
                 <summary id="appearance-title" class="control-section-title"><span data-i18n="controls.appearance">Aparência</span></summary>
-                <p class="geometry-description" data-model-appearance hidden>A aparência original do modelo é preservada. Materiais, shaders e cópia de propriedades ficam desabilitados para esta hierarquia.</p>
+                <p class="geometry-description" data-model-appearance hidden data-i18n="interface.modelAppearance">A aparência original do modelo é preservada. Materiais, shaders e cópia de propriedades ficam desabilitados para esta hierarquia.</p>
 
                 <label class="geometry-field" for="material-kind"><span data-i18n="controls.material">Modelo de material</span></label>
                 <select id="material-kind" class="geometry-select" data-material-property="kind">
@@ -522,14 +522,14 @@
                       aria-label="Ajuda sobre texturas e coordenadas UV" title="Ajuda sobre texturas e coordenadas UV"
                       aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
                   </legend>
-                  <p class="geometry-description">O mapa usa as coordenadas UV da malha e é combinado com a cor do objeto.</p>
+                  <p class="geometry-description" data-i18n="interface.textureMap">O mapa usa as coordenadas UV da malha e é combinado com a cor do objeto.</p>
                   <div class="texture-options" data-texture-options></div>
                   <p data-texture-status class="object-action-message" role="status" hidden></p>
                 </fieldset>
 
                 <fieldset class="appearance-group" data-texture-mapping hidden>
                   <legend><span data-i18n="controls.uv">Mapeamento UV</span></legend>
-                  <p class="geometry-description">Repita ou desloque a imagem nos eixos U e V. A rotação usa o centro da imagem.</p>
+                  <p class="geometry-description" data-i18n="interface.textureTransform">Repita ou desloque a imagem nos eixos U e V. A rotação usa o centro da imagem.</p>
                   <div data-texture-fields></div>
                   <button class="reset-appearance" type="button" data-reset-texture><span data-i18n="controls.resetUV">Restaurar mapeamento</span></button>
                 </fieldset>
@@ -566,7 +566,7 @@
                 <dialog class="collaboration-dialog" data-environment-dialog aria-labelledby="environment-replace-title">
                   <form method="dialog">
                     <h2 id="environment-replace-title" data-i18n="dialog.replaceTitle">Substituir a cena?</h2>
-                    <p>Os objetos e efeitos atuais serão removidos. A iluminação, o piso e a grade serão substituídos pelas configurações do ambiente.</p>
+                    <p data-i18n="interface.replacePreset">Os objetos e efeitos atuais serão removidos. A iluminação, o piso e a grade serão substituídos pelas configurações do ambiente.</p>
                     <div class="collaboration-dialog-actions">
                       <button class="object-action" value="cancel" autofocus data-i18n="dialog.cancel">Cancelar</button>
                       <button class="object-action object-action--danger" value="replace" data-i18n="dialog.confirmReplace">Confirmar substituição</button>
@@ -589,7 +589,7 @@
                   aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
               <details class="control-category particle-controls" name="controls-environment" data-control-section="particles">
                 <summary class="control-section-title"><span data-i18n="controls.particles">Partículas</span></summary>
-                <p class="geometry-description">Cada efeito anima pontos. A simulação roda neste navegador.</p>
+                <p class="geometry-description" data-i18n="interface.localParticles">Cada efeito anima pontos. A simulação roda neste navegador.</p>
                 <div class="add-object-options">
                   <select class="geometry-select" data-particle-add-type aria-label="Tipo de efeito para adicionar"></select>
                   <button class="add-object-option" type="button" data-particle-add><span data-i18n="controls.addEffect">Adicionar efeito</span></button>
@@ -758,7 +758,7 @@
                   aria-controls="education-help" aria-expanded="false">&lt;/&gt;</button>
               <details class="control-category inspector-controls" data-graphics-inspector name="controls-inspector" data-control-section="inspection" open>
                 <summary class="control-section-title"><span data-i18n="controls.inspector">Inspetor de Computação Gráfica</span></summary>
-                <p class="geometry-description" data-inspector-empty>Selecione um objeto para inspecionar a malha. Os dados da câmera e da cena continuam disponíveis.</p>
+                <p class="geometry-description" data-inspector-empty data-i18n="interface.selectInspect">Selecione um objeto para inspecionar a malha. Os dados da câmera e da cena continuam disponíveis.</p>
 
                 <details class="inspection-group" open>
                   <summary><span data-i18n="controls.geometry">Geometria</span></summary>
@@ -796,7 +796,7 @@
               </details>
               </div>
             </div>
-            <p class="panel-footer">INTERAJA COM A CENA USANDO O MOUSE OU TOQUE</p>
+            <p class="panel-footer" data-i18n="interface.interact">INTERAJA COM A CENA USANDO O MOUSE OU TOQUE</p>
           </div>
         </aside>
       </main>

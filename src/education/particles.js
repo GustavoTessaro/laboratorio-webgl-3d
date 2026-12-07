@@ -1,21 +1,11 @@
+import { i18n, t } from '../i18n/index.js';
 import { PARTICLE_BUDGET, PARTICLE_TYPES, particleDefaults, particleRules } from '../graphics/particle-settings.js';
-import { capture, importThree, literal, official, selectedFields, valueRows } from './example-values.js';
+import { capture, importThree, literal, official, selectedFields, localizedRows } from './example-values.js';
 
-const effects = {
-  fountain: ['Fonte', 'A fonte lança pontos para cima. A gravidade reduz a velocidade vertical até os pontos descerem.'],
-  rain: ['Chuva', 'Os pontos caem a partir do emissor. O vento desloca o conjunto na direção X.'],
-  snow: ['Neve', 'A queda mais lenta é acompanhada por uma oscilação lateral, controlada pela dispersão.'],
-  galaxy: ['Galáxia', 'A distribuição radial e os braços formam um disco em rotação. A dispersão espalha os pontos.'],
-};
-const labels = {
-  enabled: 'Ativo', count: 'Quantidade', color: 'Cor', size: 'Tamanho', opacity: 'Opacidade',
-  speed: 'Velocidade', x: 'Emissor X', y: 'Emissor Y', z: 'Emissor Z', seed: 'Semente pseudoaleatória',
-  area: 'Largura da área', dispersion: 'Dispersão', gravity: 'Gravidade', life: 'Tempo de vida',
-  wind: 'Vento X', radius: 'Raio do disco', arms: 'Braços',
-};
 const units = {
-  size: 'px', speed: 'unidades/s', x: 'unidades da cena', y: 'unidades da cena', z: 'unidades da cena',
-  area: 'unidades da cena', gravity: 'unidades/s²', life: 's', wind: 'unidades/s', radius: 'unidades da cena',
+  size: 'px', speed: 'particle.unit.velocity', x: 'education.spatial.units',
+  y: 'education.spatial.units', z: 'education.spatial.units', area: 'education.spatial.units',
+  gravity: 'particle.unit.acceleration', life: 's', wind: 'particle.unit.velocity', radius: 'education.spatial.units',
 };
 
 function particleExample(config) {
@@ -83,21 +73,22 @@ export const particleTopic = {
     const value = { type, ...selectedFields({ ...defaults, ...(active ? particle : null) }, keys) };
     const pending = confirmedParticle !== undefined && (confirmedParticle?.type !== type ||
       keys.some((key) => confirmedParticle[key] !== value[key]));
-    return capture(value, !active ? 'Exemplo de referência' : particleDraft ? 'Prévia do efeito · valores em edição'
-      : pending ? 'Alteração pendente · fora da cena confirmada'
-      : confirmedParticle ? 'Efeito confirmado pela sala' : 'Configuração atual do efeito');
+    return capture(value, !active ? 'appearance.lesson.reference' : particleDraft ? 'particle.lesson.preview'
+      : pending ? 'education.geometry.pending'
+      : confirmedParticle ? 'particle.lesson.confirmed' : 'particle.lesson.current');
   },
   present({ value: { type, ...parameters }, source }) {
-    const [name, description] = effects[type];
     return {
-      title: `Partículas · ${name}`, source,
+      title: t('particle.lesson.title', { name: t(`particle.${type}`) }), source: t(source),
       details: [
-        description,
-        'BufferGeometry contém os dados. Um BufferAttribute com três componentes guarda a posição XYZ de cada partícula. Points desenha esses vértices com PointsMaterial.',
-        `A semente reproduz a distribuição. A cada quadro, o delta avança o tempo e as posições alteradas seguem para a GPU. A atualização custa mais com mais pontos; há até ${PARTICLE_BUDGET.perEffect} por efeito e ${PARTICLE_BUDGET.total} por cena.`,
+        t(`particle.hint.${type}`),
+        t('particle.lesson.buffers'),
+        t('particle.lesson.budget', { effect: i18n.number(PARTICLE_BUDGET.perEffect), total: i18n.number(PARTICLE_BUDGET.total) }),
       ],
-      values: valueRows(parameters, labels, { ...units, ...(type === 'galaxy' ? { speed: 'fator de rotação' } : {}) }),
-      notes: 'O exemplo simplifica a distribuição e o movimento. O laboratório usa um sprite circular compartilhado, reutiliza buffers e limita uploads. Tempo e posições instantâneas não fazem parte da configuração persistida.',
+      values: localizedRows(parameters, key => t(['color', 'opacity'].includes(key) ? `appearance.${key}` : `particle.${key}`),
+        Object.fromEntries(Object.entries({ ...units, ...(type === 'galaxy' ? { speed: 'particle.unit.rotation' } : {}) })
+          .map(([key, unit]) => [key, unit.includes('.') ? t(unit) : unit]))),
+      notes: t('particle.lesson.notes'),
       code: particleExample({ type, ...parameters }),
       links: [official('Points'), official('PointsMaterial'), official('BufferGeometry'), official('BufferAttribute')],
     };

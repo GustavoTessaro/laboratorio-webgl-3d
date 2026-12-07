@@ -1,4 +1,5 @@
-import { readSceneFile, sceneSummary } from './scene-import.js';
+import { readSceneFile, sceneFileMessage, sceneSummary } from './scene-import.js';
+import { i18n, t } from './i18n/index.js';
 
 export function bindImportDialog(dialog, { apply, backup, canImport }, signal) {
   const open = document.querySelector('[data-import-scene]');
@@ -9,6 +10,12 @@ export function bindImportDialog(dialog, { apply, backup, canImport }, signal) {
   let snapshot;
   let generation = 0;
   let rebuild;
+  let describe = () => '';
+  function updateMessage(presentation) {
+    describe = presentation;
+    message.textContent = describe();
+  }
+  i18n.subscribe(() => { message.textContent = describe(); }, signal);
 
   function reset() {
     generation++;
@@ -23,7 +30,7 @@ export function bindImportDialog(dialog, { apply, backup, canImport }, signal) {
     if (!canImport() || dialog.open) return;
     reset();
     file.value = '';
-    message.textContent = '';
+    updateMessage(() => '');
     dialog.showModal();
     file.focus();
   }, { signal });
@@ -31,15 +38,15 @@ export function bindImportDialog(dialog, { apply, backup, canImport }, signal) {
     reset();
     if (!file.files[0]) return;
     const current = generation;
-    message.textContent = 'Validando arquivo…';
+    updateMessage(() => t('files.validating'));
     try {
       const result = await readSceneFile(file.files[0]);
       if (current !== generation || !dialog.open) return;
       snapshot = result.snapshot;
-      message.textContent = sceneSummary(snapshot) + '. Confirme para substituir a cena individual.';
+      updateMessage(() => t('files.confirm', { summary: sceneSummary(result.snapshot) }));
       submit.disabled = false;
     } catch (error) {
-      if (current === generation) message.textContent = error.message;
+      if (current === generation) updateMessage(() => sceneFileMessage(error));
     }
   }, { signal });
 
@@ -48,15 +55,15 @@ export function bindImportDialog(dialog, { apply, backup, canImport }, signal) {
     const attempt = new AbortController();
     rebuild = attempt;
     file.disabled = submit.disabled = true;
-    message.textContent = 'Preparando objetos e recursos…';
+    updateMessage(() => t('files.preparing'));
     try {
       await apply(snapshot, attempt.signal);
       if (attempt.signal.aborted) return;
-      status.textContent = 'Cena importada no modo individual.';
+      status.textContent = t('files.imported');
       dialog.close();
-    } catch (error) {
+    } catch {
       if (!attempt.signal.aborted) {
-        message.textContent = `Não foi possível importar a cena. ${error.message}`;
+        updateMessage(() => t('files.importError'));
         file.disabled = submit.disabled = false;
       }
     } finally {

@@ -1,5 +1,6 @@
-import { DEFAULT_TRAJECTORY, TRAJECTORY_TYPES, normalizeTrajectory, sameTrajectory } from '../graphics/trajectory-settings.js';
-import { capture, decimal, importThree, official, valueRows } from './example-values.js';
+import { t } from '../i18n/index.js';
+import { DEFAULT_TRAJECTORY, normalizeTrajectory, sameTrajectory } from '../graphics/trajectory-settings.js';
+import { capture, decimal, importThree, official, localizedRows } from './example-values.js';
 
 export const animationTopic = {
   id: 'animation',
@@ -11,22 +12,22 @@ export const animationTopic = {
       axis: animation?.axis ?? 'y',
       speed: preview ?? animation?.speed ?? 90,
     };
-    const source = !animation ? 'Exemplo de referência' : preview !== undefined ? 'Prévia da velocidade de rotação'
-      : confirmed === undefined ? 'Configuração da rotação'
+    const source = !animation ? 'appearance.lesson.reference' : preview !== undefined ? 'education.animation.preview'
+      : confirmed === undefined ? 'education.animation.current'
       : Object.entries(value).every(([key, setting]) => confirmed?.animation?.[key] === setting)
-        ? 'Rotação confirmada pela sala' : 'Valores locais · aguardando confirmação da sala';
+        ? 'education.animation.confirmed' : 'education.geometry.pending';
     return capture(value, source);
   },
   present({ value, source }) {
     return {
-      title: 'Animação · Render loop e rotação',
-      source,
+      title: t('education.animation.title'),
+      source: t(source),
       details: [
-        'O render loop desenha a cena a cada quadro. Multiplicar a velocidade pelo delta time, em segundos, mantém o giro proporcional ao tempo mesmo quando a taxa de quadros varia.',
-        'A transformação base guarda posição, orientação e escala. A pose animada resulta da configuração e da fase desta sessão. Desativar a rotação volta à orientação base.',
+        t('education.animation.loop'),
+        t('education.animation.base'),
       ],
-      values: valueRows(value, { enabled: 'Rotação ativa', axis: 'Eixo local', speed: 'Velocidade' }, { speed: '°/s → rad/s' }),
-      notes: 'O exemplo anima um objeto independente. O laboratório preserva a orientação base, limita o delta e combina o giro com a trajetória quando aplicável.',
+      values: localizedRows(value, key => t({ enabled: 'controls.autoRotate', axis: 'education.animation.axis', speed: 'particle.speed' }[key]), { speed: '?/s ? rad/s' }),
+      notes: t('education.animation.notes'),
       code: [
         importThree, '',
         `const velocidade = THREE.MathUtils.degToRad(${value.speed});`,
@@ -112,26 +113,28 @@ export const trajectoryTopic = {
     const { enabled, type, duration, reverse, mode, orient, points, plane, radius, radiusB, height, turns } = config;
     return capture({ enabled, type, duration, reverse, mode, orient, ...(points ? { points } : {
       plane, radius, ...(type === 'ellipse' ? { radiusB } : {}), ...(type === 'helix' ? { height, turns } : {}),
-    }) }, draft ? 'Prévia dos parâmetros da trajetória' : !active ? 'Exemplo de referência'
-      : confirmed === undefined ? 'Configuração atual da trajetória'
+    }) }, draft ? 'education.motion.preview' : !active ? 'appearance.lesson.reference'
+      : confirmed === undefined ? 'education.motion.current'
         : confirmed && sameTrajectory(confirmed.trajectory, active)
-          ? 'Trajetória confirmada pela sala' : 'Valores locais · aguardando confirmação da sala');
+          ? 'education.motion.confirmed' : 'education.geometry.pending');
   },
   present({ value, source }) {
     const { type, points, ...config } = value;
-    const labels = { enabled: 'Ativa', duration: 'Duração', reverse: 'Sentido invertido', mode: 'Reprodução',
-      orient: 'Orientar pela tangente', plane: 'Plano', radius: 'Raio', radiusB: 'Segundo raio', height: 'Altura', turns: 'Voltas' };
+    const labels = { radius: 'firstRadius', radiusB: 'secondRadius' };
     return {
-      title: `Trajetórias · ${TRAJECTORY_TYPES[type]}`, source,
+      title: t('education.motion.title', { name: t(`trajectory.${type}`) }), source: t(source),
       details: [
-        points ? 'Os pontos XYZ controlam a forma. Os pontos intermediários da Bézier puxam a curva; Catmull-Rom interpola os seus pontos de controle.'
-          : 'Seno e cosseno descrevem o giro no plano escolhido. A elipse usa dois raios. A hélice soma um avanço no eixo perpendicular ao plano.',
-        'O parâmetro t determina um ponto na curva. Comprimento de arco mede a distância percorrida. getPointAt usa essa distância para deixar o ritmo aproximadamente uniforme.',
-        'A tangente indica a direção do percurso. A posição animada é um deslocamento em relação à posição base e não substitui os dados da cena.',
+        points ? t('education.motion.points')
+          : t('education.motion.analytic'),
+        t('education.motion.arc'),
+        t('education.motion.tangent'),
       ],
-      values: [...valueRows(config, labels, { duration: 's', radius: 'unidades da cena', radiusB: 'unidades da cena', height: 'unidades da cena' }),
-        ...(points?.map(({ x, y, z }, i) => ({ label: `Ponto ${i + 1} · XYZ`, value: [x, y, z].map(decimal).join(' · ') })) ?? [])],
-      notes: 'O trecho mostra a curva e um atualizador local. O laboratório também valida limites, lida com tangentes degeneradas e combina orientação com rotação automática e prévias.',
+      values: [...localizedRows({ ...config, mode: t(`trajectory.${config.mode}`), ...(config.plane ? { plane: config.plane.toUpperCase() } : {}) },
+        key => t(`trajectory.${labels[key] ?? key}`), {
+          radius: t('education.spatial.units'), radiusB: t('education.spatial.units'), height: t('education.spatial.units'),
+        }),
+        ...(points?.map(({ x, y, z }, i) => ({ label: `${t('points.point', { index: i + 1 })} ? XYZ`, value: [x, y, z].map(decimal).join(' · ') })) ?? [])],
+      notes: t('education.motion.notes'),
       code: trajectoryExample(value), links: [official('Curve'), ...(type === 'bezier' ? [official('CubicBezierCurve3')]
         : type === 'catmull' ? [official('CatmullRomCurve3')] : [])],
     };

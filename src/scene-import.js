@@ -1,3 +1,4 @@
+import { i18n, t } from './i18n/index.js';
 import * as THREE from 'three';
 import { describeGeometry } from './graphics/geometries.js';
 import { DEFAULT_LIGHTING, changeLighting, lightingCatalog } from './graphics/lighting-settings.js';
@@ -98,7 +99,7 @@ function validateEntity(input) {
 export function parseSceneDocument(raw) {
   object(raw, ['format', 'schemaVersion', 'scene'], 'arquivo', ['format', 'schemaVersion', 'scene']);
   if (raw.format !== SCENE_FORMAT || raw.schemaVersion !== SCENE_SCHEMA_VERSION)
-    throw new Error('Formato ou versão de cena incompatível.');
+    throw new SceneFileError('files.incompatible');
   const { objects, lighting, particles } = object(raw.scene, ['objects', 'lighting', 'particles'], 'cena',
     ['objects', 'lighting', 'particles']);
   if (!Array.isArray(objects) || objects.length > MAX_ENTITIES) throw new Error(`A cena aceita até ${MAX_ENTITIES} objetos.`);
@@ -124,19 +125,35 @@ export function parseSceneDocument(raw) {
   return { entities, lighting: lights, particles: effects };
 }
 
+class SceneFileError extends Error {
+  constructor(key, values) {
+    super(t(key, values));
+    this.key = key;
+    this.values = values;
+  }
+}
+
+export function sceneFileMessage(error) {
+  return error instanceof SceneFileError ? t(error.key, error.values) : t('files.invalidScene');
+}
+
 export async function readSceneFile(file) {
-  if (!file || file.size > LOCAL_SCENE_BYTES) throw new Error('O arquivo JSON deve ter até 1 MiB.');
+  if (!file || file.size > LOCAL_SCENE_BYTES) throw new SceneFileError('files.localLimit', { limit: LOCAL_SCENE_BYTES / 1048576 });
   let raw;
   try { raw = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())); }
-  catch { throw new Error('Arquivo JSON inválido ou corrompido.'); }
+  catch { throw new SceneFileError('files.corrupt'); }
   return { raw, snapshot: parseSceneDocument(raw) };
 }
 
 export function checkSharedSceneSize(document) {
   if (new TextEncoder().encode(JSON.stringify(document)).length > SHARED_SCENE_BYTES)
-    throw new Error('A cena excede 192 KiB para criação compartilhada. Ela ainda pode ser importada no modo individual.');
+    throw new SceneFileError('files.sharedLimit', { limit: SHARED_SCENE_BYTES / 1024 });
 }
 
 export function sceneSummary({ entities, particles }) {
-  return `${entities.length} objetos · ${Object.keys(particles).length} efeitos de partículas`;
+  const count = Object.keys(particles).length;
+  return t('files.summary', {
+    objects: t('files.objects', { count: entities.length, number: i18n.number(entities.length) }),
+    effects: t('files.effects', { count, number: i18n.number(count) }),
+  });
 }

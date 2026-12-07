@@ -1,3 +1,4 @@
+import { i18n, t } from './i18n/index.js';
 import { bindLocalInput } from './edit-gestures.js';
 import { bindShaderControls } from './shader-controls.js';
 import {
@@ -5,22 +6,10 @@ import {
 } from './graphics/object-materials.js';
 
 const fields = [
-  ['opacity', 'Opacidade'], ['side', 'Faces visíveis'], ['transparent', 'Forçar transparência'],
-  ['roughness', 'Rugosidade', 'standard'], ['metalness', 'Metalicidade', 'standard'],
-  ['shininess', 'Brilho especular', 'phong'], ['specular', 'Cor especular', 'phong'],
-  ['emissive', 'Cor emissiva', 'lit'], ['emissiveIntensity', 'Intensidade emissiva', 'lit'],
+  ['opacity'], ['side'], ['transparent'], ['roughness', 'standard'], ['metalness', 'standard'],
+  ['shininess', 'phong'], ['specular', 'phong'], ['emissive', 'lit'], ['emissiveIntensity', 'lit'],
 ];
-const mapping = [
-  ['repeatU', 'Repetição U'], ['repeatV', 'Repetição V'], ['offsetU', 'Deslocamento U'],
-  ['offsetV', 'Deslocamento V'], ['textureRotation', 'Rotação (°)'],
-];
-const guidance = {
-  basic: 'Basic mostra a cor e a textura sem responder à iluminação.',
-  phong: 'Em Phong, brilho maior concentra o reflexo. A cor especular tinge esse reflexo.',
-  standard: 'No PBR, a rugosidade espalha o reflexo e a metalicidade altera sua interação com a cor.',
-  shader: 'O efeito calcula suas próprias cores e é independente das luzes da cena. A cor do objeto é usada como cor primária.',
-};
-const nf = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
+const format = value => i18n.number(Number(value), { maximumFractionDigits: 2 });
 
 export function bindMaterialControls(root, scene, signal, refresh, onPreview = () => {}) {
   const document = root.ownerDocument;
@@ -37,12 +26,19 @@ export function bindMaterialControls(root, scene, signal, refresh, onPreview = (
   hint.className = 'geometry-description';
   const opacityHint = document.createElement('p');
   opacityHint.className = 'geometry-description';
-  opacityHint.textContent = 'Opacidade abaixo de 1 ativa a transparência. A emissão clareia a superfície.';
+  opacityHint.textContent = t('appearance.opacityHint');
   materialFields.append(hint, opacityHint);
   let selected;
+  let statusKey;
   const controls = [];
+  const translations = [];
+  function bindText(node, key, attribute = 'textContent') {
+    node[attribute] = t(key);
+    translations.push({ node, key, attribute });
+  }
 
-  function report(message = '') {
+  function report(message = '', key) {
+    statusKey = key;
     shaderStatus.textContent = message;
     shaderStatus.hidden = !message;
   }
@@ -52,17 +48,18 @@ export function bindMaterialControls(root, scene, signal, refresh, onPreview = (
       showShaderStatus(entity);
     } catch (error) {
       scene.setMaterialSettings(entity, entity.materialSettings, true);
-      report(error.message);
+      const key = error.code === 'shaderWaveBounds' ? 'shader.waveBounds' : 'errors.validation';
+      report(t(key), key);
     }
     if (preview) onPreview();
     else refresh();
   }
   const shaderControls = bindShaderControls(root, scene, signal, update, report, onPreview);
 
-  function addField(group, [key, name, context]) {
+  function addField(group, [key, context]) {
     const label = document.createElement('label');
     const title = document.createElement('span');
-    title.textContent = name;
+    bindText(title, `appearance.${key}`);
     const limits = MATERIAL_RANGES[key];
     const input = document.createElement(key === 'side' ? 'select' : 'input');
     input.dataset.materialProperty = key;
@@ -70,10 +67,10 @@ export function bindMaterialControls(root, scene, signal, refresh, onPreview = (
     let gesture;
     if (key === 'side') {
       input.className = 'geometry-select';
-      for (const [value, text] of [['front', 'Frontal'], ['back', 'Traseira'], ['double', 'Dupla']]) {
+      for (const value of ['front', 'back', 'double']) {
         const option = document.createElement('option');
         option.value = value;
-        option.textContent = text;
+        bindText(option, `appearance.side.${value}`);
         input.append(option);
       }
       label.className = 'geometry-field material-field';
@@ -81,7 +78,7 @@ export function bindMaterialControls(root, scene, signal, refresh, onPreview = (
     } else if (key === 'transparent') {
       input.type = 'checkbox';
       label.className = 'custom-color-control';
-      label.title = 'Opacidade menor que 1 já ativa a transparência automaticamente.';
+      bindText(label, 'appearance.opacityHint', 'title');
       label.append(title, input);
     } else {
       const line = document.createElement('span');
@@ -99,7 +96,7 @@ export function bindMaterialControls(root, scene, signal, refresh, onPreview = (
         signal,
         getEntity: scene.getSelectedEntity,
         preview(value, entity) {
-          if (limits) output.value = nf.format(Number(value));
+          if (limits) output.value = format(Number(value));
           scene.setMaterialSettings(entity, { ...entity.materialSettings, [key]: parse(value) }, true);
           onPreview();
         },
@@ -116,17 +113,17 @@ export function bindMaterialControls(root, scene, signal, refresh, onPreview = (
     function showValue(settings) {
       if (key === 'transparent') input.checked = settings[key];
       else input.value = String(settings[key]);
-      if (limits) output.value = nf.format(settings[key]);
+      if (limits) output.value = format(settings[key]);
     }
     if (!gesture) input.addEventListener('change', () => {
       if (selected) update(selected, { [key]: key === 'transparent' ? input.checked : input.value });
     }, { signal });
-    controls.push({ label, input, context, gesture, showValue });
+    controls.push({ label, input, context, gesture, showValue, limits, output });
     group.append(label);
   }
 
   fields.forEach((field) => addField(materialFields, field));
-  mapping.forEach((field) => addField(textureFields, [...field, 'texture']));
+  Object.keys(TEXTURE_TRANSFORM).forEach(key => addField(textureFields, [key, 'texture']));
   const textureButtons = [null, ...Object.keys(textureCatalog)].map((id) => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -140,7 +137,7 @@ export function bindMaterialControls(root, scene, signal, refresh, onPreview = (
       button.append(image);
     }
     const name = document.createElement('span');
-    name.textContent = id ? textureCatalog[id].name : 'Sem textura';
+    bindText(name, `appearance.texture.${id ?? 'none'}`);
     button.append(name);
     button.addEventListener('click', () => {
       if (selected) update(selected, { textureId: id });
@@ -167,16 +164,26 @@ export function bindMaterialControls(root, scene, signal, refresh, onPreview = (
   function showTextureStatus() {
     const failed = selected?.mesh.userData?.textureStatus === 'error';
     textureStatus.hidden = !failed;
-    textureStatus.textContent = failed ? 'A imagem falhou ao carregar. A cor do objeto continua visível.' : '';
+    textureStatus.textContent = failed ? t('appearance.textureFailed') : '';
   }
   function showShaderStatus(entity = selected) {
-    report(entity?.mesh.userData?.shaderFallback ? 'O shader falhou neste navegador. A malha usa Basic como alternativa local.' : '');
+    report(entity?.mesh.userData?.shaderFallback ? t('appearance.shaderFallback') : '');
   }
   const onShaderStatus = () => showShaderStatus();
   signal.addEventListener('abort', () => {
     selected?.mesh.removeEventListener?.('texture-status', showTextureStatus);
     selected?.mesh.removeEventListener?.('shader-status', onShaderStatus);
   }, { once: true });
+
+  i18n.subscribe(() => {
+    for (const { node, key, attribute } of translations) node[attribute] = t(key);
+    opacityHint.textContent = t('appearance.opacityHint');
+    hint.textContent = t(`appearance.lesson.${selected?.materialSettings.kind ?? MATERIAL_DEFAULTS.kind}`);
+    for (const { limits, output, input } of controls) if (limits) output.value = format(input.value);
+    showTextureStatus();
+    if (statusKey) report(t(statusKey), statusKey);
+    else if (selected?.mesh.userData?.shaderFallback) showShaderStatus();
+  }, signal);
 
   return {
     cancel,
@@ -194,7 +201,7 @@ export function bindMaterialControls(root, scene, signal, refresh, onPreview = (
       const disabled = !entity || locked;
       kind.value = settings.kind;
       kind.disabled = reset.disabled = disabled;
-      hint.textContent = guidance[settings.kind];
+      hint.textContent = t(`appearance.lesson.${settings.kind}`);
       imageTexturePanel.hidden = settings.kind === 'shader';
       textureMapping.hidden = !settings.textureId || settings.kind === 'shader';
       shaderControls.sync(entity, settings, disabled);

@@ -1,3 +1,4 @@
+import { i18n, t } from '../i18n/index.js';
 import { environments } from '../graphics/environment-presets.js';
 import { WORKSPACE_SIZE } from '../graphics/scene-assets.js';
 import { SCENE_FORMAT, SCENE_SCHEMA_VERSION } from '../scene-export.js';
@@ -8,30 +9,30 @@ export const sceneTopic = {
   read({ environmentId, mode, objectCount, effectCount }) {
     const environment = environments.find(({ id }) => id === environmentId);
     return capture({ id: environment?.id, mode, objectCount, effectCount },
-      environment ? 'Ambiente público selecionado' : 'Arquivos de cena e composição');
+      environment ? 'education.scene.presetSource' : 'education.scene.filesSource');
   },
   present({ value, source }) {
     const preset = environments.find(({ id }) => id === value.id);
     const points = preset?.objects.map(({ position }) => [position.x, position.y, position.z]) ?? [[0, 1, 0], [2, 1, 0]];
     const grid = preset?.lighting?.environment?.gridVisible ?? true;
     return {
-      title: preset ? `Cena · ${preset.name}` : 'Cena · Ambientes, objetos e arquivos JSON',
-      source,
+      title: preset ? t('education.scene.title', { name: t(`environment.${preset.id}.name`) }) : t('education.scene.filesTitle'),
+      source: t(source),
       details: [
-        preset?.objective ?? 'THREE.Scene é a raiz que reúne objetos, luzes e auxiliares de referência.',
-        'Adicionar e remover objetos altera a hierarquia. Clonar uma malha permite mudar sua transformação independentemente, mas geometria e material podem continuar compartilhados.',
-        `Os ambientes disponíveis são ${environments.map(({ name }) => name).join(', ')}. O laboratório prepara a cena antes de acrescentar ou substituir objetos para poder validar recursos e limites.`,
-        'A cena individual fica no navegador. Na sala, o servidor confirma as alterações compartilhadas. Uma prévia é temporária. A exportação colaborativa usa o estado confirmado e importa e exporta descritores do laboratório em JSON, sem dados da sala ou modelos particulares.',
+        preset ? t(`environment.${preset.id}.objective`) : t('education.scene.root'),
+        t('education.scene.hierarchy'),
+        t('education.scene.presets', { names: i18n.list(environments.map(({ id }) => t(`environment.${id}.name`))) }),
+        t('education.scene.shared'),
       ],
       values: [
-        ...(value.mode ? [{ label: 'Modo atual', value: value.mode }, { label: 'Objetos na cena', value: value.objectCount },
-          { label: 'Efeitos na cena', value: value.effectCount }] : []),
-        ...(preset ? [{ label: 'Objetos do ambiente', value: preset.objects.length },
-          { label: 'Efeitos de partículas', value: preset.particles?.length ?? 0 }] : []),
-        { label: 'Formato dos arquivos do laboratório', value: SCENE_FORMAT },
-        { label: 'Versão do schema JSON', value: SCENE_SCHEMA_VERSION },
+        ...(value.mode ? [{ label: t('education.scene.mode'), value: t(`room.${value.mode}`) }, { label: t('education.scene.objects'), value: value.objectCount },
+          { label: t('education.scene.effects'), value: value.effectCount }] : []),
+        ...(preset ? [{ label: t('education.scene.presetObjects'), value: preset.objects.length },
+          { label: t('education.scene.presetEffects'), value: preset.particles?.length ?? 0 }] : []),
+        { label: t('education.scene.format'), value: SCENE_FORMAT },
+        { label: t('education.scene.schema'), value: SCENE_SCHEMA_VERSION },
       ],
-      notes: 'As caixas do exemplo indicam posições numa composição. Ambientes, validação JSON, confirmação colaborativa e persistência são recursos do laboratório. Os arquivos de cena não são o formato de THREE.ObjectLoader.',
+      notes: t('education.scene.notes'),
       code: [
         importThree, '', 'let cena = new THREE.Scene();',
         `const grade = new THREE.GridHelper(${WORKSPACE_SIZE}, 40);`,
@@ -46,7 +47,7 @@ export const sceneTopic = {
         'function remover(objeto) { cena.remove(objeto); }',
         'function substituir(cenaPreparada) { cena = cenaPreparada; }',
         '',
-        '// O validador e os descritores públicos pertencem à aplicação.',
+        `// ${t('education.scene.comment')}`,
         'async function lerArquivo(arquivo, validar) {',
         '  const documento = JSON.parse(await arquivo.text());',
         '  return validar(documento);',

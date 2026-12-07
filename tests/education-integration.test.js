@@ -100,7 +100,7 @@ test('context distinguishes room previews, pending settings, selection changes a
       if (id === 'lighting') return {
         lightingGroup: scope, lighting: { ...DEFAULT_LIGHTING, spot }, confirmedLighting: DEFAULT_LIGHTING, lightingDraft,
       };
-      return { environmentId: sceneScope === 'environment' ? 'geometry-lab' : null, mode: 'temporária', objectCount: 2 };
+      return { environmentId: sceneScope === 'environment' ? 'geometry-lab' : null, mode: 'temporary', objectCount: 2 };
     },
   });
   function state(id, scope) { return educationCatalog.resolve(id).read(read(id, scope)); }
@@ -112,7 +112,7 @@ test('context distinguishes room previews, pending settings, selection changes a
   entity.trajectoryMotion.elapsed = 99;
   assert.equal(state('trajectories').key, key);
   entity.trajectoryDraft = { ...trajectory, points: [{ x: 1, y: 2, z: 3 }, ...trajectory.points.slice(1)] };
-  assert.match(state('trajectories').source, /Prévia/);
+  assert.equal(state('trajectories').source, 'education.motion.preview');
   assert.match(educationCatalog.resolve('trajectories').present(state('trajectories')).code, /Vector3\(1, 2, 3\)/);
   const preset = state('scene', 'environment');
   sceneScope = undefined;

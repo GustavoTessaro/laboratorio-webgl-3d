@@ -45,7 +45,7 @@ test('geometry examples follow selection, current segments and the draft or conf
   assert.equal(topic.read({ entity: { geometrySpec: changed }, confirmed }).source, 'education.geometry.pending');
 });
 
-test('localized spatial lessons change prose without changing URLs or executable examples', () => {
+test('all thirteen localized lessons change prose without changing URLs or executable examples', () => {
   const samples = [
     ['geometry', { entity: { geometrySpec: describeGeometry('pyramid') } }],
     ['transforms', {}],
@@ -54,6 +54,13 @@ test('localized spatial lessons change prose without changing URLs or executable
     ['models', { entity: { privateModel: true, name: 'do-not-display.glb' } }],
     ['inspection', {}],
     ['lighting', { lightingGroup: 'spot' }],
+    ['materials', {}],
+    ['textures', {}],
+    ['shaders', {}],
+    ['particles', {}],
+    ['animation', {}],
+    ['trajectories', {}],
+    ['scene', { mode: 'public', environmentId: 'geometry-lab', objectCount: 3, effectCount: 0 }],
   ];
   const prior = i18n.locale;
   try {
@@ -69,7 +76,10 @@ test('localized spatial lessons change prose without changing URLs or executable
         assert.doesNotMatch(JSON.stringify(lesson), /do-not-display\.glb/);
         assert.deepEqual(lesson.links, baseline.links);
         assert.equal(withoutComments(lesson.code), withoutComments(baseline.code));
-        assert.notEqual(lesson.title, 'education.geometry.title');
+        for (const prose of [lesson.title, lesson.source, lesson.notes, ...lesson.details, ...lesson.values.map(row => row.label)]) {
+          assert.ok(prose);
+          assert.doesNotMatch(prose, /^(education|scene|particle|appearance|trajectory|shader|models|environment).[w.-]+$/);
+        }
         if (locale !== 'pt-BR') assert.notDeepEqual(lesson.details, baseline.details);
         const checked = spawnSync(process.execPath, ['--input-type=module', '--check'], { input: lesson.code, encoding: 'utf8' });
         assert.equal(checked.status, 0, checked.stderr);

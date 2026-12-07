@@ -1,8 +1,9 @@
+import { i18n, t } from './i18n/index.js';
 import { MAX_ENTITIES } from './graphics/entity-capacity.js';
 import { loadModelAsset } from './graphics/model-assets.js';
 import { modelCatalog, modelLimits, PRIVATE_MODEL } from './graphics/model-settings.js';
 
-const format = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
+const format = value => i18n.number(value, { maximumFractionDigits: 2 });
 
 export function bindModelControls(root, { scene, library, allowsPrivate, onExampleChange = () => {} }, signal) {
   const file = root.querySelector('[data-model-file]');
@@ -15,11 +16,26 @@ export function bindModelControls(root, { scene, library, allowsPrivate, onExamp
   let pending;
   let parked = 0;
   let selected;
+  let statusKey;
+  let statusValues;
+  let statusModelId;
+  const options = [];
+  function show(key, values, modelId) {
+    statusKey = key;
+    statusValues = values;
+    statusModelId = modelId;
+    renderStatus();
+  }
+  function renderStatus() {
+    const values = statusModelId ? { name: t(`models.${statusModelId}`) } : statusValues;
+    status.textContent = statusKey ? t(statusKey, values) : '';
+  }
 
-  for (const [id, item] of Object.entries(modelCatalog)) {
+  for (const id of Object.keys(modelCatalog)) {
     const option = root.ownerDocument.createElement('option');
     option.value = id;
-    option.textContent = item.name;
+    option.textContent = t(`models.${id}`);
+    options.push(option);
     select.append(option);
   }
 
@@ -36,34 +52,34 @@ export function bindModelControls(root, { scene, library, allowsPrivate, onExamp
     const details = item?.info ?? example;
     if (!details) return;
     info.textContent = [
-      item?.name ?? example.name,
-      `${format.format(details.bytes / 1024)} KiB`,
-      `${details.meshes} malhas`, `${format.format(details.vertices)} vértices`, `${format.format(details.triangles)} triângulos`,
-      `${details.materials} materiais`, `${details.textures} texturas`, 'Sem animações incorporadas',
-      selected?.privateModel ? 'Arquivo particular, somente neste navegador' : 'Laboratório WebGL 3D · CC0 1.0',
+      item?.name ?? t(`models.${select.value}`),
+      `${format(details.bytes / 1024)} KiB`,
+      t('models.stats', Object.fromEntries(['meshes', 'vertices', 'triangles', 'materials', 'textures'].map(key => [key, format(details[key])]))),
+      t('models.static'),
+      selected?.privateModel ? t('education.models.private') : 'Laboratório WebGL 3D · CC0 1.0',
     ].join(' · ');
   }
 
-  function cancel(message = '') {
+  function cancel(key) {
     if (!pending) return;
     pending.abort();
     pending = undefined;
-    status.textContent = message;
+    show(key);
     sync();
   }
 
-  async function run(action) {
+  async function run(action, modelId) {
     cancel();
     const controller = new AbortController();
     pending = controller;
-    status.textContent = 'Validando e carregando o modelo…';
+    show('models.loading');
     sync();
     try {
       const result = await action(controller.signal);
       controller.signal.throwIfAborted();
-      status.textContent = `${result.name} adicionado à cena.`;
-    } catch (error) {
-      if (!controller.signal.aborted) status.textContent = error.message;
+      show('models.added', { name: result.name }, modelId);
+    } catch {
+      if (!controller.signal.aborted) show('models.loadFailed');
     } finally {
       if (pending === controller) {
         pending = undefined;
@@ -76,8 +92,8 @@ export function bindModelControls(root, { scene, library, allowsPrivate, onExamp
     const input = file.files?.[0];
     file.value = '';
     if (!input || !allowsPrivate()) return;
+    if (input.size > modelLimits.fileBytes) { show('models.fileLimit', { size: modelLimits.fileBytes / 1048576 }); return; }
     void run(async (loadSignal) => {
-      if (input.size > modelLimits.fileBytes) throw new Error('O arquivo deve ter até 4 MiB.');
       const name = input.name.replace(/\.(gltf|glb)$/i, '').trim().slice(0, 64) || 'Modelo particular';
       const asset = await loadModelAsset(await input.arrayBuffer(), name, loadSignal);
       try {
@@ -96,15 +112,20 @@ export function bindModelControls(root, { scene, library, allowsPrivate, onExamp
       await library.load(type);
       loadSignal.throwIfAborted();
       return scene.createEntity(type);
-    });
+    }, type);
   }, { signal });
-  cancelButton.addEventListener('click', () => cancel('Carregamento cancelado.'), { signal });
+  cancelButton.addEventListener('click', () => cancel('models.cancel'), { signal });
   restore.addEventListener('click', () => {
     parked = scene.setPrivateModelsVisible(true);
-    status.textContent = parked ? `${parked} modelo(s) continuam reservados até haver espaço na cena.` : 'Modelos particulares restaurados.';
+    show(parked ? 'models.parked' : 'models.restored', { count: format(parked) });
     sync();
   }, { signal });
   signal.addEventListener('abort', () => cancel(), { once: true });
+  i18n.subscribe(() => {
+    for (const option of options) option.textContent = t(`models.${option.value}`);
+    renderStatus();
+    sync();
+  }, signal);
   sync();
   return {
     get exampleId() { return select.value; },
@@ -112,7 +133,7 @@ export function bindModelControls(root, { scene, library, allowsPrivate, onExamp
     sync(entity = selected) { selected = entity; sync(); },
     setParked(count) {
       parked = count;
-      if (count) status.textContent = `${count} modelo(s) particular(es) ficam reservados no modo local.`;
+      if (count) show('models.parked', { count: format(count) });
       sync();
     },
   };
