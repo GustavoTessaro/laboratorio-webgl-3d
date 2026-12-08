@@ -66,7 +66,7 @@ O laboratório foi pensado para aproximar a teoria da prática: cada alteração
 | 🏞️ **Ambientes** | Sete cenas predefinidas para experimentação. |
 | 🔑 **Salas temporárias** | Criação de espaços independentes e convites por código ou link. |
 | 💾 **Importação e exportação** | Cenas em JSON, schema 2 com leitura do schema 1. |
-| 💬 **Chats** | Global e por sala, implementados e testados localmente; desativados na hospedagem atual. |
+| 💬 **Chats** | Global e por sala habilitados na hospedagem atual, com histórico temporário em memória. |
 | 🌐 **Internacionalização** | Cinco idiomas, com troca sem recarregar a página. |
 | 🎓 **Ajuda educacional** | Explicações contextuais e exemplos de código em 14 tópicos. |
 
@@ -177,7 +177,7 @@ O SignalR oferece WebSockets, Server-Sent Events e Long Polling. As edições co
 
 O projeto implementa dois canais: **Global**, independente da sala gráfica, e **Sala**, restrito aos participantes admitidos naquela sala. Há histórico, mensagens não lidas e recuperação após reconexão. As mensagens ficam em memória, com retenção de até 24 horas e 100 mensagens por canal, sem persistência de histórico no SQL.
 
-> Os chats estão implementados e validados localmente, mas permanecem desativados na Azure enquanto a validação operacional não é concluída.
+> Os chats Global e da Sala estão habilitados na Azure. O Chat Global pode ser usado sem ingressar em uma sala gráfica.
 
 ### 💾 Cenas e arquivos
 
@@ -393,9 +393,9 @@ npm run build
 A versão 2.2.0 está publicada. Conforme os relatórios de validação disponíveis em 08/12/2026:
 
 - O modo individual está validado para a demonstração acadêmica.
-- A colaboração em produção foi parcialmente validada; ainda há cenários pendentes de gestos gráficos, aparência avançada, conflitos físicos e ingresso por link.
-- O limite de dez registros temporários persistidos inclui registros retidos após encerramento. A liberação efetiva de capacidade pela limpeza normal em produção permanece sob investigação.
-- Os chats estão desativados em produção.
+- A validação em produção confirmou ingresso por link, editores gráficos colaborativos, materiais, texturas, UV e shaders compartilhados, além de transições entre gravidade e trajetória.
+- O limite de dez registros temporários persistidos inclui registros retidos após encerramento. A limpeza oportunista liberou capacidade em produção.
+- Os chats Global e da Sala estão habilitados em produção. O piloto confirmou envio e recebimento, isolamento entre os canais e recuperação do histórico após reconexão.
 - A infraestrutura gratuita está sujeita a quotas e à latência de retomada do banco serverless. Não há garantia de capacidade para uma turma inteira.
 - Testes em GPU física, dispositivos móveis reais, leitores de tela e revisão humana das traduções permanecem pendentes na matriz formal.
 
